@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState, useTransition } from 'react';
+import { useEffect, useMemo, useRef, useState, useTransition } from 'react';
 
 import type { DataProtectionLaw } from '@/lib/dpa2018/applies';
 import type { ResolvedRef } from '@/lib/legal-refs';
@@ -93,9 +93,39 @@ export function AssessmentForm({
   );
   const visibleCount = scoped.length;
   const answeredCount = scoped.filter(([key]) => !isBlank(answers[key])).length;
-  const outstanding = scoped.filter(
-    ([key, q]) => q.required && isBlank(answers[key])
-  ).length;
+  /**
+   * The required questions still unanswered, in the order the form shows
+   * them. Submit stays clickable and names these rather than sitting greyed
+   * out: a long template such as a DPIA can leave somebody hunting for the one
+   * question they missed.
+   */
+  const unanswered = sections.flatMap((s) =>
+    s.questions.filter((q) => {
+      const state = evaluation.questions[q.key];
+      return (
+        state?.visible &&
+        state.required &&
+        inScope.has(q.key) &&
+        isBlank(answers[q.key])
+      );
+    })
+  );
+  // Counts attempts rather than flagging one, so a second click moves focus
+  // back to the list and a screen reader reads it again.
+  const [finishAttempts, setFinishAttempts] = useState(0);
+  const stillToAnswer = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (finishAttempts > 0) stillToAnswer.current?.focus();
+  }, [finishAttempts]);
+
+  function finish(then: () => Promise<SaveResult>) {
+    if (unanswered.length === 0) return save(then);
+    setFinishAttempts((n) => n + 1);
+    // What was typed is kept, as Save would keep it, even though it cannot be
+    // submitted yet.
+    if (Object.keys(dirty).length > 0) save();
+    else setMessage(null);
+  }
 
   function set(key: string, value: AnswerValue) {
     setAnswers((a) => ({ ...a, [key]: value }));
@@ -138,8 +168,8 @@ export function AssessmentForm({
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="font-mono text-xs text-ink-soft">
             {answeredCount} of {visibleCount} answered
-            {outstanding > 0
-              ? ` · ${outstanding} still required`
+            {unanswered.length > 0
+              ? ` · ${unanswered.length} still required`
               : ' · nothing outstanding'}
           </p>
           {!readOnly ? (
@@ -155,13 +185,8 @@ export function AssessmentForm({
               {onFinish ? (
                 <button
                   type="button"
-                  onClick={() => save(onFinish)}
-                  disabled={pending || outstanding > 0}
-                  title={
-                    outstanding > 0
-                      ? `${outstanding} required question(s) still unanswered`
-                      : undefined
-                  }
+                  onClick={() => finish(onFinish)}
+                  disabled={pending}
                   className="rounded bg-brand px-3 py-1.5 text-sm font-medium text-white disabled:opacity-40 hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
                 >
                   {finishLabel}
@@ -179,6 +204,42 @@ export function AssessmentForm({
           </p>
         ) : null}
       </div>
+
+      {/*
+       * Below the sticky bar rather than in it, so a long list does not stay
+       * pinned over the questions while they are answered. Not a live region:
+       * it would read every remaining question out again after each answer.
+       * Focus brings it into view and has it read instead.
+       */}
+      {finishAttempts > 0 && unanswered.length > 0 ? (
+        <div className="rounded border border-red-800/30 bg-red-50 px-4 py-3 text-sm text-red-800">
+          <p
+            ref={stillToAnswer}
+            tabIndex={-1}
+            className="scroll-mt-32 focus:outline-none"
+          >
+            {unanswered.length === 1
+              ? 'One required question still needs an answer:'
+              : `${unanswered.length} required questions still need an answer:`}
+          </p>
+          <ul className="mt-1 list-disc space-y-0.5 pl-5">
+            {unanswered.map((q) => (
+              <li key={q.key}>
+                <a
+                  href={`#question-${q.key}`}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    goTo(q.key);
+                  }}
+                  className="underline hover:text-brand"
+                >
+                  {q.label}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
 
       {sections.map((section) => (
         <section
@@ -222,6 +283,18 @@ export function AssessmentForm({
       ) : null}
     </div>
   );
+}
+
+/** Bring a question into view and put the cursor in its answer. */
+function goTo(key: string) {
+  const field = document.getElementById(`question-${key}`);
+  if (!field) return;
+  // From its top, clear of the sticky bar (`scroll-mt-32`): centring a long
+  // question would push its label out of sight above.
+  field.scrollIntoView({ block: 'start' });
+  field
+    .querySelector<HTMLElement>('input, textarea, select, button')
+    ?.focus({ preventScroll: true });
 }
 
 function isBlank(v: AnswerValue | undefined): boolean {
@@ -274,7 +347,7 @@ function Field({
         <div
           className="flex gap-2"
           role="group"
-          aria-labelledby={id}
+          aria-labelledby={`${id}-label`}
         >
           {[
             { v: true, label: 'Yes' },
@@ -390,9 +463,12 @@ function Field({
   const refs = citedFor(question.legalRefs, legalRefs, law);
 
   return (
-    <div className="space-y-2 border-l-2 border-line pl-4">
+    <div
+      id={`question-${question.key}`}
+      className="scroll-mt-32 space-y-2 border-l-2 border-line pl-4"
+    >
       <label
-        id={id}
+        id={`${id}-label`}
         htmlFor={id}
         className="block text-sm font-medium"
       >
