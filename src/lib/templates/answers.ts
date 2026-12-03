@@ -133,8 +133,14 @@ export function checkForSubmission(
       });
       continue;
     }
+    // Named by its label, since this reaches the person submitting, who never
+    // sees question keys.
     const problem = validateAnswer(question, value);
-    if (problem) invalid.push(problem);
+    if (problem)
+      invalid.push({
+        questionKey: question.key,
+        message: `${question.label}: ${problem.message}`
+      });
   }
 
   return {

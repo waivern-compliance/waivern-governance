@@ -272,6 +272,26 @@ describe('answering', () => {
     assert.equal(loaded!.answers.purpose, 'null');
   });
 
+  it('reads them back as typed through a query that loads related rows too', async () => {
+    const { org, assessment } = await world('jsonish-with');
+    await saveAnswers({
+      assessmentId: assessment.id,
+      organisationId: org.id,
+      answers: { activity_name: '123456' },
+      actor: ACTOR
+    });
+    // Related rows come back nested inside one JSON value, a second way in
+    // for the double decode.
+    const found = await db.query.assessments.findFirst({
+      where: (a, { eq }) => eq(a.id, assessment.id),
+      with: { answers: true }
+    });
+    const answer = found!.answers.find(
+      (a) => a.questionKey === 'activity_name'
+    );
+    assert.equal(answer!.value, '123456');
+  });
+
   it('moves a draft to in progress on first save', async () => {
     const { org, assessment } = await world('status');
     assert.equal(assessment.status, 'draft');

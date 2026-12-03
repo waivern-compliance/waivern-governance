@@ -79,9 +79,12 @@ export class SubmissionIncomplete extends Error {
     readonly missing: AnswerProblem[],
     readonly invalid: AnswerProblem[]
   ) {
+    // What is wrong with each answer, not just which ones: a list of keys left
+    // people unable to tell what would be accepted.
     super(
-      `${missing.length} unanswered, ${invalid.length} invalid: ` +
-        [...missing, ...invalid].map((p) => p.questionKey).join(', ')
+      `Not ready to submit. ${[...missing, ...invalid]
+        .map((p) => p.message)
+        .join('. ')}.`
     );
   }
 }

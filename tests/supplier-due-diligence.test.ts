@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
 import type { ResolvedRef } from '@/lib/legal-refs';
+import { checkForSubmission } from '@/lib/templates/answers';
 import { citedFor } from '@/lib/templates/cited';
 import { offeredTo, SYSTEM_TEMPLATES } from '@/lib/templates/library';
 import {
@@ -206,6 +207,27 @@ describe('supplier due diligence', () => {
         1
       );
     }
+  });
+});
+
+describe('submitting the light questions', () => {
+  it('accepts a certificate given as its number alone', () => {
+    const check = checkForSubmission(LIGHT.schema, {
+      ...SOUND,
+      evidence_iso27001: '123456'
+    });
+    assert.deepEqual(check.invalid, []);
+  });
+
+  it('names a refused answer by its question and says why', () => {
+    const check = checkForSubmission(LIGHT.schema, {
+      ...SOUND,
+      evidence_iso27001: 123456
+    });
+    assert.deepEqual(
+      check.invalid.map((p) => p.message),
+      ['Your ISO/IEC 27001 certificate: Expected an evidence reference']
+    );
   });
 });
 
