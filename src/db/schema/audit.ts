@@ -2,7 +2,6 @@ import {
   bigint,
   index,
   integer,
-  jsonb,
   pgTable,
   text,
   timestamp,
@@ -10,6 +9,7 @@ import {
   uuid
 } from 'drizzle-orm/pg-core';
 
+import { jsonb } from '../jsonb';
 import { actorKind, recordType } from './enums';
 import { organisations, users } from './tenancy';
 

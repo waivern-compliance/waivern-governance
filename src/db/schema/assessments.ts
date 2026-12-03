@@ -2,7 +2,6 @@ import { relations, sql } from 'drizzle-orm';
 import {
   index,
   integer,
-  jsonb,
   pgTable,
   text,
   timestamp,
@@ -14,6 +13,7 @@ import type { SourceAnswer, SourceEvent } from '@/lib/import/types';
 import type { AnswerValue, EvaluationResult } from '@/lib/templates/logic';
 import type { ScoreResult } from '@/lib/templates/scoring';
 
+import { jsonb } from '../jsonb';
 import {
   assessmentStatus,
   recordType,

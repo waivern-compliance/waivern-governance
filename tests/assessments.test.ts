@@ -7,6 +7,7 @@ import { entities, organisations } from '@/db/schema';
 import { verifyAuditChain } from '@/lib/audit';
 import { sha256Hex } from '@/lib/canonical';
 import { SYSTEM_TEMPLATES } from '@/lib/templates/library';
+import { questionsOf } from '@/lib/templates/logic';
 import {
   AnswersRejected,
   assessmentHistory,
@@ -32,6 +33,14 @@ const ACTOR = {
   actorUserId: null,
   actorLabel: 'test'
 };
+
+/** A shipped DPIA question's label, as people see it in a refusal. */
+function dpiaLabel(key: string): string {
+  const dpia = SYSTEM_TEMPLATES.find((t) => t.kind === 'dpia')!;
+  return questionsOf(dpia.definition.schema).find(
+    ({ question }) => question.key === key
+  )!.question.label;
+}
 
 function messageChain(err: unknown): string {
   const parts: string[] = [];
@@ -220,7 +229,14 @@ describe('answering', () => {
         answers: { lawful_basis: 'vibes' },
         actor: ACTOR
       }),
-      /not one of the options/
+      (e) => {
+        // Worded for the person: the question by its label, never its key.
+        assert.equal(
+          (e as Error).message,
+          `Not saved. '${dpiaLabel('lawful_basis')}': "vibes" is not one of the options.`
+        );
+        return true;
+      }
     );
   });
 
@@ -258,6 +274,40 @@ describe('answering', () => {
     assert.equal(result.saved, 2);
   });
 
+  it('reads back text that looks like a number or a yes as the text typed', async () => {
+    const { org, assessment } = await world('jsonish');
+    await saveAnswers({
+      assessmentId: assessment.id,
+      organisationId: org.id,
+      answers: { activity_name: '123456', nature: 'true', purpose: 'null' },
+      actor: ACTOR
+    });
+    const loaded = await loadAssessment(assessment.id, org.id);
+    assert.equal(loaded!.answers.activity_name, '123456');
+    assert.equal(loaded!.answers.nature, 'true');
+    assert.equal(loaded!.answers.purpose, 'null');
+  });
+
+  it('reads them back as typed through a query that loads related rows too', async () => {
+    const { org, assessment } = await world('jsonish-with');
+    await saveAnswers({
+      assessmentId: assessment.id,
+      organisationId: org.id,
+      answers: { activity_name: '123456' },
+      actor: ACTOR
+    });
+    // Related rows come back nested inside one JSON value, a second way in
+    // for the double decode.
+    const found = await db.query.assessments.findFirst({
+      where: (a, { eq }) => eq(a.id, assessment.id),
+      with: { answers: true }
+    });
+    const answer = found!.answers.find(
+      (a) => a.questionKey === 'activity_name'
+    );
+    assert.equal(answer!.value, '123456');
+  });
+
   it('moves a draft to in progress on first save', async () => {
     const { org, assessment } = await world('status');
     assert.equal(assessment.status, 'draft');
@@ -287,8 +337,33 @@ describe('submitting', () => {
         organisationId: org.id,
         actor: ACTOR
       }),
-      (e) => e instanceof SubmissionIncomplete && e.missing.length > 0
+      (e) => {
+        assert.ok(e instanceof SubmissionIncomplete && e.missing.length > 0);
+        assert.match(e.message, /^Not ready to submit\. /);
+        assert.ok(
+          e.message.includes(`'${dpiaLabel('nature')}': needs an answer`),
+          'names a missing question by its label'
+        );
+        assert.doesNotMatch(e.message, /\bnature\b:/);
+        return true;
+      }
     );
+  });
+
+  it('accepts a reference given as digits alone', async () => {
+    const { org, assessment } = await world('digits');
+    await saveAnswers({
+      assessmentId: assessment.id,
+      organisationId: org.id,
+      answers: { ...COMPLETE_DPIA, lia_reference: '20260007' },
+      actor: ACTOR
+    });
+    const submitted = await submitAssessment({
+      assessmentId: assessment.id,
+      organisationId: org.id,
+      actor: ACTOR
+    });
+    assert.equal(submitted.revision, 1);
   });
 
   it('scores and snapshots a complete assessment', async () => {
@@ -464,7 +539,7 @@ describe('contributor links', () => {
         allowedSection: redeemed.link.sectionKey,
         actor
       }),
-      /Outside the section you were asked about/
+      /outside the section you were asked about/
     );
   });
 

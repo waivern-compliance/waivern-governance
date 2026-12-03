@@ -3,7 +3,6 @@ import {
   boolean,
   index,
   integer,
-  jsonb,
   pgTable,
   text,
   timestamp,
@@ -15,6 +14,7 @@ import type { BreachClassification } from '@/lib/breach/statutory';
 import type { DataProtectionLaw } from '@/lib/dpa2018/applies';
 import type { Regime } from '@/lib/dpa2018/part3';
 
+import { jsonb } from '../jsonb';
 import {
   breachDecisionKind,
   breachDecisionOutcome,

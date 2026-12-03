@@ -2,7 +2,6 @@ import { relations, sql } from 'drizzle-orm';
 import {
   boolean,
   index,
-  jsonb,
   pgTable,
   text,
   timestamp,
@@ -12,6 +11,7 @@ import {
 
 import type { FoiAct, FoiRegime, TimeProfile } from '@/lib/foi/statutory';
 
+import { jsonb } from '../jsonb';
 import {
   informationRequestDecisionKind,
   informationRequestOutcome,

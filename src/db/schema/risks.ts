@@ -2,7 +2,6 @@ import { relations, sql } from 'drizzle-orm';
 import {
   index,
   integer,
-  jsonb,
   pgTable,
   text,
   timestamp,
@@ -12,6 +11,7 @@ import {
 
 import type { SourceEvent } from '@/lib/import/types';
 
+import { jsonb } from '../jsonb';
 import { assessments } from './assessments';
 import {
   appetiteLevel,

@@ -3,7 +3,6 @@ import {
   boolean,
   index,
   integer,
-  jsonb,
   pgTable,
   primaryKey,
   text,
@@ -15,6 +14,7 @@ import {
 import type { AssetClassification, HostingModel } from '@/lib/assets/register';
 import type { AssetDetailValues } from '@/lib/assets/types';
 
+import { jsonb } from '../jsonb';
 import { supplierContracts } from './contracts';
 import { importBatches, importSources } from './imports';
 import { processingActivities, suppliers } from './integration';

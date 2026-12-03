@@ -2,7 +2,6 @@ import { relations } from 'drizzle-orm';
 import {
   index,
   integer,
-  jsonb,
   pgTable,
   text,
   timestamp,
@@ -10,6 +9,7 @@ import {
   type AnyPgColumn
 } from 'drizzle-orm/pg-core';
 
+import { jsonb } from '../jsonb';
 import { documents } from './documents';
 import {
   extractionFindingKind,

@@ -4,7 +4,6 @@ import {
   check,
   index,
   integer,
-  jsonb,
   pgTable,
   text,
   timestamp,
@@ -19,6 +18,7 @@ import type {
   AdmSpecialCondition
 } from '@/lib/gdpr/automated-decisions';
 
+import { jsonb } from '../jsonb';
 import {
   aiAssuranceKind,
   aiAssuranceResult,

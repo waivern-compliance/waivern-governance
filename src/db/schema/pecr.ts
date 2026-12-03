@@ -3,7 +3,6 @@ import {
   boolean,
   index,
   integer,
-  jsonb,
   pgTable,
   text,
   timestamp,
@@ -13,6 +12,7 @@ import {
 
 import type { EprivacyScope } from '@/lib/ie-eprivacy/scope';
 
+import { jsonb } from '../jsonb';
 import {
   consentScanStatus,
   storageBasis,

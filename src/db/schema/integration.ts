@@ -3,7 +3,6 @@ import {
   boolean,
   index,
   integer,
-  jsonb,
   pgTable,
   text,
   timestamp,
@@ -46,6 +45,7 @@ import type { RetireReason } from '@/lib/retirement';
 import type { ReviewOutcome } from '@/lib/thirdparty/review';
 import type { SupplierTier } from '@/lib/thirdparty/tier';
 
+import { jsonb } from '../jsonb';
 import { assessments } from './assessments';
 import {
   deliveryStatus,

@@ -39,6 +39,18 @@ const sample = () =>
     )
   );
 
+/**
+ * The sample report as though the scan ran today. Anything counted from the
+ * scan date would otherwise drift as the fixture's fixed date ages.
+ */
+const scannedToday = () => {
+  const report = sample();
+  const now = new Date();
+  report.generated_at = now.toISOString();
+  report.metadata.test_date = now.toISOString().slice(0, 10);
+  return report;
+};
+
 async function world(label: string) {
   const [org] = await db
     .insert(organisations)
@@ -267,7 +279,7 @@ describe('rescan reminders', () => {
     assert.match(reminder.title, /overdue a cookie scan/);
     assert.equal(reminder.status, 'open');
 
-    await ingest(w);
+    await ingest(w, scannedToday());
     const [closed] = await tasksOf(w, 'pecr_rescan');
     assert.equal(closed.status, 'done');
     assert.equal(closed.completedByLabel, 'pecr test');

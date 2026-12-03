@@ -20,6 +20,7 @@ import type { DataProtectionLaw } from '@/lib/dpa2018/applies';
 import { nextReference } from '@/lib/references';
 import {
   checkForSubmission,
+  problemWith,
   validateAnswer,
   type AnswerProblem
 } from '@/lib/templates/answers';
@@ -70,7 +71,9 @@ export class AssessmentNotEditable extends Error {
 
 export class AnswersRejected extends Error {
   constructor(readonly problems: AnswerProblem[]) {
-    super(problems.map((p) => `${p.questionKey}: ${p.message}`).join('; '));
+    // Worded for the person whose answers they were (`problemWith`): the
+    // question keys mean nothing to them.
+    super(`Not saved. ${problems.map((p) => p.message).join('. ')}.`);
   }
 }
 
@@ -79,9 +82,12 @@ export class SubmissionIncomplete extends Error {
     readonly missing: AnswerProblem[],
     readonly invalid: AnswerProblem[]
   ) {
+    // What is wrong with each answer, not just which ones: a list of keys left
+    // people unable to tell what would be accepted.
     super(
-      `${missing.length} unanswered, ${invalid.length} invalid: ` +
-        [...missing, ...invalid].map((p) => p.questionKey).join(', ')
+      `Not ready to submit. ${[...missing, ...invalid]
+        .map((p) => p.message)
+        .join('. ')}.`
     );
   }
 }
@@ -310,20 +316,24 @@ export async function saveAnswers(input: {
       if (!entry) {
         problems.push({
           questionKey: key,
-          message: 'No such question in this template'
+          message: `'${key}' is not a question in this template`
         });
         continue;
       }
       if (input.allowedSection && entry.section.key !== input.allowedSection) {
-        problems.push({
-          questionKey: key,
-          message: 'Outside the section you were asked about'
-        });
+        problems.push(
+          problemWith(
+            entry.question,
+            'outside the section you were asked about'
+          )
+        );
       } else if (input.byContributor && entry.section.organisationOnly) {
-        problems.push({
-          questionKey: key,
-          message: 'This section is for the organisation to answer'
-        });
+        problems.push(
+          problemWith(
+            entry.question,
+            'this section is for the organisation to answer'
+          )
+        );
       }
     }
     if (problems.length) throw new AnswersRejected(problems);
@@ -337,14 +347,17 @@ export async function saveAnswers(input: {
     for (const [key, value] of Object.entries(input.answers)) {
       const entry = index.get(key)!;
       if (!evaluation.questions[key]?.visible) {
-        shapeProblems.push({
-          questionKey: key,
-          message: 'This question is not currently being asked'
-        });
+        shapeProblems.push(
+          problemWith(
+            entry.question,
+            'this question is not currently being asked'
+          )
+        );
         continue;
       }
       const problem = validateAnswer(entry.question, value);
-      if (problem) shapeProblems.push(problem);
+      if (problem)
+        shapeProblems.push(problemWith(entry.question, problem.message));
     }
     if (shapeProblems.length) throw new AnswersRejected(shapeProblems);
 

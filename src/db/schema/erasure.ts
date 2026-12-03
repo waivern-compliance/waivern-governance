@@ -1,7 +1,6 @@
 import {
   index,
   integer,
-  jsonb,
   pgTable,
   text,
   timestamp,
@@ -9,6 +8,7 @@ import {
   uuid
 } from 'drizzle-orm/pg-core';
 
+import { jsonb } from '../jsonb';
 import { organisations, users } from './tenancy';
 
 /**
