@@ -226,7 +226,7 @@ describe('submitting the light questions', () => {
     });
     assert.deepEqual(
       check.invalid.map((p) => p.message),
-      ['Your ISO/IEC 27001 certificate: Expected an evidence reference']
+      ["'Your ISO/IEC 27001 certificate': Expected an evidence reference"]
     );
   });
 });

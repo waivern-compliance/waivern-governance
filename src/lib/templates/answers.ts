@@ -5,6 +5,21 @@ import type { Question, TemplateSchema } from './schema';
 
 export type AnswerProblem = { questionKey: string; message: string };
 
+/**
+ * A problem with one answer, worded for the person who gave it. They see
+ * questions, never keys, and quoting the label keeps one that ends in a
+ * question mark readable.
+ */
+export function problemWith(
+  question: Pick<Question, 'key' | 'label'>,
+  reason: string
+): AnswerProblem {
+  return {
+    questionKey: question.key,
+    message: `'${question.label}': ${reason}`
+  };
+}
+
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 const COUNTRY_CODES = new Set<string>(COUNTRIES.map((c) => c.value));
 const DATA_CATEGORY_VALUES = new Set<string>(
@@ -127,20 +142,11 @@ export function checkForSubmission(
 
     const value = answers[question.key];
     if (state.required && isBlank(value)) {
-      missing.push({
-        questionKey: question.key,
-        message: `${question.label} needs an answer`
-      });
+      missing.push(problemWith(question, 'needs an answer'));
       continue;
     }
-    // Named by its label, since this reaches the person submitting, who never
-    // sees question keys.
     const problem = validateAnswer(question, value);
-    if (problem)
-      invalid.push({
-        questionKey: question.key,
-        message: `${question.label}: ${problem.message}`
-      });
+    if (problem) invalid.push(problemWith(question, problem.message));
   }
 
   return {

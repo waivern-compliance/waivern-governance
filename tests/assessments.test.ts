@@ -7,6 +7,7 @@ import { entities, organisations } from '@/db/schema';
 import { verifyAuditChain } from '@/lib/audit';
 import { sha256Hex } from '@/lib/canonical';
 import { SYSTEM_TEMPLATES } from '@/lib/templates/library';
+import { questionsOf } from '@/lib/templates/logic';
 import {
   AnswersRejected,
   assessmentHistory,
@@ -32,6 +33,14 @@ const ACTOR = {
   actorUserId: null,
   actorLabel: 'test'
 };
+
+/** A shipped DPIA question's label, as people see it in a refusal. */
+function dpiaLabel(key: string): string {
+  const dpia = SYSTEM_TEMPLATES.find((t) => t.kind === 'dpia')!;
+  return questionsOf(dpia.definition.schema).find(
+    ({ question }) => question.key === key
+  )!.question.label;
+}
 
 function messageChain(err: unknown): string {
   const parts: string[] = [];
@@ -220,7 +229,14 @@ describe('answering', () => {
         answers: { lawful_basis: 'vibes' },
         actor: ACTOR
       }),
-      /not one of the options/
+      (e) => {
+        // Worded for the person: the question by its label, never its key.
+        assert.equal(
+          (e as Error).message,
+          `Not saved. '${dpiaLabel('lawful_basis')}': "vibes" is not one of the options.`
+        );
+        return true;
+      }
     );
   });
 
@@ -321,7 +337,16 @@ describe('submitting', () => {
         organisationId: org.id,
         actor: ACTOR
       }),
-      (e) => e instanceof SubmissionIncomplete && e.missing.length > 0
+      (e) => {
+        assert.ok(e instanceof SubmissionIncomplete && e.missing.length > 0);
+        assert.match(e.message, /^Not ready to submit\. /);
+        assert.ok(
+          e.message.includes(`'${dpiaLabel('nature')}': needs an answer`),
+          'names a missing question by its label'
+        );
+        assert.doesNotMatch(e.message, /\bnature\b:/);
+        return true;
+      }
     );
   });
 
@@ -514,7 +539,7 @@ describe('contributor links', () => {
         allowedSection: redeemed.link.sectionKey,
         actor
       }),
-      /Outside the section you were asked about/
+      /outside the section you were asked about/
     );
   });
 
