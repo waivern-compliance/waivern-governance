@@ -2,7 +2,6 @@ import { relations, sql } from 'drizzle-orm';
 import {
   boolean,
   index,
-  jsonb,
   pgTable,
   text,
   timestamp,
@@ -10,6 +9,7 @@ import {
   uuid
 } from 'drizzle-orm/pg-core';
 
+import { jsonb } from '../jsonb';
 import {
   complaintEventKind,
   complaintOutcome,

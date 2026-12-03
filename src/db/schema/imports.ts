@@ -2,7 +2,6 @@ import { sql } from 'drizzle-orm';
 import {
   index,
   integer,
-  jsonb,
   pgEnum,
   pgTable,
   text,
@@ -19,6 +18,7 @@ import type {
 } from '@/lib/import/types';
 
 import { bytea } from '../columns';
+import { jsonb } from '../jsonb';
 import { entities, organisations, users } from './tenancy';
 
 /**

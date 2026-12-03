@@ -3,7 +3,6 @@ import {
   boolean,
   index,
   integer,
-  jsonb,
   pgTable,
   text,
   timestamp,
@@ -13,6 +12,7 @@ import {
 
 import type { TemplateDefinition } from '@/lib/templates/schema';
 
+import { jsonb } from '../jsonb';
 import { templateKind, templateStatus } from './enums';
 import { organisations, users } from './tenancy';
 

@@ -258,6 +258,20 @@ describe('answering', () => {
     assert.equal(result.saved, 2);
   });
 
+  it('reads back text that looks like a number or a yes as the text typed', async () => {
+    const { org, assessment } = await world('jsonish');
+    await saveAnswers({
+      assessmentId: assessment.id,
+      organisationId: org.id,
+      answers: { activity_name: '123456', nature: 'true', purpose: 'null' },
+      actor: ACTOR
+    });
+    const loaded = await loadAssessment(assessment.id, org.id);
+    assert.equal(loaded!.answers.activity_name, '123456');
+    assert.equal(loaded!.answers.nature, 'true');
+    assert.equal(loaded!.answers.purpose, 'null');
+  });
+
   it('moves a draft to in progress on first save', async () => {
     const { org, assessment } = await world('status');
     assert.equal(assessment.status, 'draft');
@@ -289,6 +303,22 @@ describe('submitting', () => {
       }),
       (e) => e instanceof SubmissionIncomplete && e.missing.length > 0
     );
+  });
+
+  it('accepts a reference given as digits alone', async () => {
+    const { org, assessment } = await world('digits');
+    await saveAnswers({
+      assessmentId: assessment.id,
+      organisationId: org.id,
+      answers: { ...COMPLETE_DPIA, lia_reference: '20260007' },
+      actor: ACTOR
+    });
+    const submitted = await submitAssessment({
+      assessmentId: assessment.id,
+      organisationId: org.id,
+      actor: ACTOR
+    });
+    assert.equal(submitted.revision, 1);
   });
 
   it('scores and snapshots a complete assessment', async () => {

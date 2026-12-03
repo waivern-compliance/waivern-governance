@@ -1,7 +1,6 @@
 import { sql } from 'drizzle-orm';
 import {
   index,
-  jsonb,
   pgTable,
   primaryKey,
   text,
@@ -18,6 +17,7 @@ import type {
 import type { GatewayKind, SharingDirection } from '@/lib/dpa2018/sharing';
 import type { LawfulBasis } from '@/lib/gdpr/lawful-basis';
 
+import { jsonb } from '../jsonb';
 import { importBatches, importSources } from './imports';
 import { processingActivities, suppliers } from './integration';
 import { entities, organisations, users } from './tenancy';

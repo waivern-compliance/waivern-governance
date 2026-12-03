@@ -2,7 +2,6 @@ import { sql } from 'drizzle-orm';
 import {
   index,
   integer,
-  jsonb,
   pgTable,
   primaryKey,
   text,
@@ -13,6 +12,7 @@ import {
 
 import type { SourceEvent } from '@/lib/import/types';
 
+import { jsonb } from '../jsonb';
 import { aiUseCases } from './ai';
 import { documents } from './documents';
 import { policyStatus, policyVersionStatus } from './enums';

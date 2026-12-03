@@ -1,7 +1,6 @@
 import { relations, sql } from 'drizzle-orm';
 import {
   index,
-  jsonb,
   pgTable,
   text,
   timestamp,
@@ -9,6 +8,7 @@ import {
   uuid
 } from 'drizzle-orm/pg-core';
 
+import { jsonb } from '../jsonb';
 import { adequacyStatus, transferRiskLevel } from './enums';
 import { organisations, users } from './tenancy';
 

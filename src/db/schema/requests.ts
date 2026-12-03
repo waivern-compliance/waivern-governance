@@ -3,7 +3,6 @@ import {
   boolean,
   index,
   integer,
-  jsonb,
   pgTable,
   text,
   timestamp,
@@ -20,6 +19,7 @@ import type { Regime } from '@/lib/dpa2018/part3';
 import type { Part3Restriction } from '@/lib/dpa2018/part3-rights';
 
 import { bytea } from '../columns';
+import { jsonb } from '../jsonb';
 import {
   dataProtectionJurisdiction,
   dsrDecisionKind,

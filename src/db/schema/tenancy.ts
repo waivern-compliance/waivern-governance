@@ -3,7 +3,6 @@ import {
   boolean,
   index,
   integer,
-  jsonb,
   pgTable,
   text,
   timestamp,
@@ -23,6 +22,7 @@ import type {
 import { DEFAULT_LIFESPAN_THRESHOLD_MONTHS } from '@/lib/ie-eprivacy/storage';
 import type { SupplierTier } from '@/lib/thirdparty/tier';
 
+import { jsonb } from '../jsonb';
 import {
   aiFramework,
   appRole,

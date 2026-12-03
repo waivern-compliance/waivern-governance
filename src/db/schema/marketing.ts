@@ -2,7 +2,6 @@ import { relations } from 'drizzle-orm';
 import {
   boolean,
   index,
-  jsonb,
   pgTable,
   text,
   timestamp,
@@ -13,6 +12,7 @@ import {
 import type { CallNumbers } from '@/lib/ie-eprivacy/marketing';
 import type { EprivacyScope } from '@/lib/ie-eprivacy/scope';
 
+import { jsonb } from '../jsonb';
 import {
   marketingActivityStatus,
   marketingBasis,

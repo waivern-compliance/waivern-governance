@@ -3,7 +3,6 @@ import {
   boolean,
   index,
   integer,
-  jsonb,
   pgTable,
   text,
   timestamp,
@@ -13,6 +12,7 @@ import {
 
 import type { RoutingCondition } from '@/lib/workflow/routing';
 
+import { jsonb } from '../jsonb';
 import { assessments } from './assessments';
 import {
   appRole,
