@@ -11,6 +11,8 @@ import {
 } from '@/db/schema';
 import { appRole } from '@/db/schema/enums';
 import {
+  entityAllowsEmail,
+  entityAuthorisationRequired,
   isEmailedKind,
   memberEmail,
   memberEmailConfig,
@@ -22,6 +24,8 @@ import { log } from '@/lib/log';
 import { pathFor } from '@/lib/records';
 import { isUndeliverable } from '@/lib/trial-rules';
 
+import { authorisedEntityIds } from './entity-email';
+
 /**
  * Hands recorded notifications (`notification`) to email, for the people who
  * asked for them. Run by the sweep, after the governance work.
@@ -29,8 +33,11 @@ import { isUndeliverable } from '@/lib/trial-rules';
  * Where member email is not switched on, nothing is read or marked: the
  * notifications stay the record they always were. Where it is, each one is
  * dealt with once and its `outcome` says what happened — how many people were
- * emailed, or why nobody was. A send that fails is left to be tried again on
- * the next sweep, until it is too old to be worth sending.
+ * emailed, or why nobody was. Where Waivern runs the service, that includes
+ * its legal entity not being authorised for email: the check is here, where
+ * every notice passes, so nothing that queues one can get round it. A send
+ * that fails is left to be tried again on the next sweep, until it is too old
+ * to be worth sending.
  */
 
 const BATCH = 200;
@@ -123,10 +130,14 @@ export async function deliverNotifications(
     config?: EmailConfig | null;
     fetch?: typeof fetch;
     now?: Date;
+    /** Whether each legal entity must be authorised for email first. */
+    entityAuthorisation?: boolean;
   } = {}
 ): Promise<DeliveryResult> {
   const config =
     options.config === undefined ? memberEmailConfig() : options.config;
+  const requireAuthorisation =
+    options.entityAuthorisation ?? entityAuthorisationRequired();
   const result: DeliveryResult = { emailed: 0, dealtWith: 0, failed: 0 };
   if (!config) return result;
   const now = options.now ?? new Date();
@@ -167,6 +178,9 @@ export async function deliverNotifications(
           .where(inArray(tasks.id, taskIds))
       : [];
     const taskById = new Map(taskRows.map((t) => [t.id, t]));
+    const authorised = requireAuthorisation
+      ? await authorisedEntityIds(organisationId)
+      : null;
 
     const plans: Planned[] = [];
     for (const n of pending) {
@@ -182,6 +196,15 @@ export async function deliverNotifications(
         continue;
       }
       const task = n.taskId ? (taskById.get(n.taskId) ?? null) : null;
+      if (
+        !entityAllowsEmail(n.entityId ?? task?.entityId ?? null, authorised)
+      ) {
+        plans.push({
+          id: n.id,
+          outcome: 'not emailed: legal entity not authorised for email'
+        });
+        continue;
+      }
       const people = await recipientsOf(
         organisationId,
         n.recipient,

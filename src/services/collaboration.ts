@@ -168,6 +168,7 @@ export async function postComment(input: {
           organisationId: input.organisationId,
           recipient: member.email,
           kind: 'mention',
+          entityId: input.entityId,
           subject: `${input.actor.actorLabel} mentioned you on ${input.subjectLabel}`,
           // The body carries the comment, so somebody reading it in mail knows
           // whether it needs them before deciding to open anything.

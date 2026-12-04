@@ -11,8 +11,9 @@ import { isUndeliverable } from '@/lib/trial-rules';
  *   hosted service: from anybody else's copy they would come from Waivern's
  *   account and go to Waivern's people.
  * - Alert and action emails to an organisation's own people
- *   (`lib/email/member.ts`), never on the shared hosted service, and only
- *   where the deployment and the person have both switched them on.
+ *   (`lib/email/member.ts`), only where the deployment and the person have
+ *   both switched them on and, where Waivern runs the service, Waivern has
+ *   authorised the legal entity they are about.
  *
  * Both need `RESEND_API_KEY` and `EMAIL_FROM`; without them sending is a quiet
  * no-op, as it is in development and tests.

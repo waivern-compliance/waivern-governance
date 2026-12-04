@@ -4,14 +4,17 @@ import { notFound, redirect } from 'next/navigation';
 import { auth } from '@/auth';
 import { HomeLink } from '@/components/HomeLink';
 import { Wordmark } from '@/components/Wordmark';
+import { memberEmailState } from '@/lib/email/member';
 import { missingEmailSettings } from '@/lib/email/resend';
 import { isPlatformAdmin, platformAdmins } from '@/lib/platform';
 import { hasEnded, MAX_EXTENSION_DAYS, timeLeft } from '@/lib/trial';
+import { emailAccounts } from '@/services/entity-email';
 import { DIRECT, requestQueue } from '@/services/organisation-requests';
 import { trialQueue } from '@/services/trials';
 
 import { CreateOrganisation } from './CreateOrganisation';
 import { Decision } from './Decision';
+import { EntityEmail } from './EntityEmail';
 import { TestEmail } from './TestEmail';
 import { TrialDecision } from './TrialDecision';
 
@@ -32,11 +35,13 @@ export default async function Platform() {
   if (!session?.user?.email) redirect('/sign-in');
   if (!isPlatformAdmin(session.user.email)) notFound();
 
-  const [{ pending, decided }, trialsWaiting] = await Promise.all([
+  const [{ pending, decided }, trialsWaiting, accounts] = await Promise.all([
     requestQueue(),
-    trialQueue()
+    trialQueue(),
+    emailAccounts()
   ]);
   const missing = missingEmailSettings();
+  const memberEmail = memberEmailState();
 
   return (
     <>
@@ -221,6 +226,77 @@ export default async function Platform() {
             </ul>
           </section>
         ) : null}
+
+        <section
+          className="space-y-3"
+          aria-labelledby="entity-email-heading"
+        >
+          <h2
+            id="entity-email-heading"
+            className="text-sm font-semibold uppercase tracking-wider text-ink-soft"
+          >
+            Alert and action emails to organisations&rsquo; people
+          </h2>
+          <p className="max-w-prose text-sm text-ink-soft">
+            Off for every legal entity until switched on here. Once it is on,
+            each person still chooses on their own profile whether to get them.
+            Switching it off stops them at the next send; nothing already queued
+            for that entity goes.
+          </p>
+          {memberEmail !== 'on' ? (
+            <p className="max-w-prose text-sm text-red-800">
+              {memberEmail === 'off'
+                ? 'NOTIFICATION_EMAILS is not "true" here, so nothing is sent, even for legal entities switched on below.'
+                : 'NOTIFICATION_EMAILS is on, but there is no Resend key or sender, so nothing is sent.'}
+            </p>
+          ) : null}
+          {accounts.length === 0 ? (
+            <p className="text-sm text-ink-soft">No organisations yet.</p>
+          ) : (
+            <ul className="divide-y divide-line rounded border border-line bg-surface">
+              {accounts.map((account) => {
+                const on = account.entities.filter((e) => e.authorisedAt);
+                return (
+                  <li
+                    key={account.id}
+                    className="px-4 py-3"
+                  >
+                    <details>
+                      <summary className="flex cursor-pointer flex-wrap items-baseline justify-between gap-2 text-sm">
+                        <span className="font-medium">{account.name}</span>
+                        <span className="font-mono text-[11px] text-ink-soft">
+                          on for {on.length} of {account.entities.length}
+                        </span>
+                      </summary>
+                      <ul className="mt-3 space-y-3">
+                        {account.entities.map((e) => (
+                          <li
+                            key={e.id}
+                            className="flex flex-wrap items-start justify-between gap-3 text-sm"
+                          >
+                            <span>
+                              {e.name}
+                              <span className="block text-xs text-ink-soft">
+                                {e.authorisedAt
+                                  ? `On since ${day(e.authorisedAt)}, by ${e.authorisedByEmail}`
+                                  : 'Off'}
+                              </span>
+                            </span>
+                            <EntityEmail
+                              entityId={e.id}
+                              entityName={e.name}
+                              authorised={Boolean(e.authorisedAt)}
+                            />
+                          </li>
+                        ))}
+                      </ul>
+                    </details>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </section>
 
         <section className="space-y-3 border-t border-line pt-6">
           <h2 className="text-sm font-semibold uppercase tracking-wider text-ink-soft">

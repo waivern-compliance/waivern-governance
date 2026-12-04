@@ -1058,6 +1058,20 @@
       "when": 1795449229481,
       "tag": "0150_user_tour_outcome",
       "breakpoints": true
+    },
+    {
+      "idx": 151,
+      "version": "7",
+      "when": 1796392895130,
+      "tag": "0151_entity_email_authorisation",
+      "breakpoints": true
+    },
+    {
+      "idx": 152,
+      "version": "7",
+      "when": 1796392897205,
+      "tag": "0152_entity_email_authorisation_guards",
+      "breakpoints": true
     }
   ]
 }

@@ -389,7 +389,7 @@ const DEDICATED: Array<[string, string]> = [
   ],
   [
     'Email alerts for your people',
-    'Alert and action emails to the people who ask for them: new work, overdue work, mentions and decisions. They are not offered on the shared service.'
+    'Alert and action emails to the people who ask for them: new work, overdue work, mentions and decisions. On the shared service they come only for the legal entities Waivern has switched them on for.'
   ],
   [
     'Help when you need it',

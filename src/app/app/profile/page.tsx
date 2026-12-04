@@ -4,11 +4,13 @@ import { redirect } from 'next/navigation';
 
 import {
   EMAILED_KINDS,
+  entityAuthorisationRequired,
   memberEmailState,
   STALE_AFTER_HOURS
 } from '@/lib/email/member';
 import { getActiveSession } from '@/lib/session';
 import { TOUR_START_HREF } from '@/lib/tour/steps';
+import { entityEmailFor } from '@/services/entity-email';
 import { emailNotificationsFor } from '@/services/member-email';
 
 import { EmailNotificationsForm } from './EmailNotificationsForm';
@@ -22,11 +24,20 @@ export default async function ProfilePage() {
   const active = await getActiveSession();
   if (!active) redirect('/sign-in');
 
-  const [choice, state] = [
-    await emailNotificationsFor(active.userId),
-    memberEmailState()
-  ];
-  const hosted = state === 'hosted';
+  const state = memberEmailState();
+  const [choice, reached] = await Promise.all([
+    emailNotificationsFor(active.userId),
+    entityAuthorisationRequired()
+      ? entityEmailFor(
+          active.membership.organisationId,
+          active.membership.grants
+        )
+      : null
+  ]);
+  // Where Waivern runs the service, each legal entity needs its say-so too.
+  const notAuthorised = reached?.filter((e) => !e.authorised) ?? [];
+  const noneAuthorised =
+    reached !== null && notAuthorised.length === reached.length;
 
   return (
     <main className="mx-auto max-w-3xl space-y-8 px-6 py-12">
@@ -77,26 +88,23 @@ export default async function ProfilePage() {
           ))}
         </ul>
 
-        <EmailNotificationsForm
-          on={!hosted && choice.on}
-          disabled={hosted}
-        />
+        <EmailNotificationsForm on={choice.on} />
 
-        {hosted ? (
-          <p className="max-w-prose rounded border border-line bg-surface p-4 text-sm">
+        {state !== 'on' ? (
+          <p className="max-w-prose text-sm text-ink-soft">
+            Email has not been switched on for this instance yet, so nothing is
+            sent. Your choice is kept, and emails start when it is. Notices
+            older than {STALE_AFTER_HOURS} hours are not sent then.
+          </p>
+        ) : noneAuthorised ? (
+          <div className="max-w-prose rounded border border-line bg-surface p-4 text-sm">
             <strong className="block">
-              Not available on the free hosted service.
+              Not switched on for {active.membership.organisationName}.
             </strong>
-            Alert and action emails come with an instance of your own: one
-            Waivern hosts for your organisation alone, or one you host
-            yourselves. See{' '}
-            <Link
-              href="/security#dedicated"
-              className={linkClass}
-            >
-              a dedicated instance of your own
-            </Link>
-            , or ask your administrator. Until then, your{' '}
+            Waivern switches alert and action emails on for each legal entity on
+            its hosted service. Until it does for yours, nothing is emailed,
+            whatever you choose here; your choice is kept for when it does. Ask
+            your administrator about it. Until then, your{' '}
             <Link
               href="/app/tasks"
               className={linkClass}
@@ -104,20 +112,29 @@ export default async function ProfilePage() {
               Tasks
             </Link>{' '}
             page shows everything waiting on you.
-          </p>
-        ) : state !== 'on' ? (
-          <p className="max-w-prose text-sm text-ink-soft">
-            Email has not been switched on for this instance yet, so nothing is
-            sent. Your choice is kept, and emails start when it is. Notices
-            older than {STALE_AFTER_HOURS} hours are not sent then.
-          </p>
-        ) : choice.on ? (
-          <p className="max-w-prose text-sm text-ink-soft">
-            Emails go to{' '}
-            <span className="break-all font-mono">{active.email}</span>, usually
-            within the hour.
-          </p>
-        ) : null}
+          </div>
+        ) : (
+          <>
+            {notAuthorised.length > 0 ? (
+              <div className="max-w-prose rounded border border-line bg-surface p-4 text-sm">
+                <strong className="block">
+                  Not switched on for every legal entity.
+                </strong>
+                Waivern has not switched email on for{' '}
+                {notAuthorised.map((e) => e.name).join(', ')}, so work for{' '}
+                {notAuthorised.length === 1 ? 'it' : 'them'} is not emailed,
+                whatever you choose here. Ask your administrator about it.
+              </div>
+            ) : null}
+            {choice.on ? (
+              <p className="max-w-prose text-sm text-ink-soft">
+                Emails go to{' '}
+                <span className="break-all font-mono">{active.email}</span>,
+                usually within the hour.
+              </p>
+            ) : null}
+          </>
+        )}
       </section>
 
       <section className="space-y-2">

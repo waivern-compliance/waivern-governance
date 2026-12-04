@@ -13,6 +13,10 @@ import { log } from '@/lib/log';
 import { isPlatformAdmin, platformAdmins } from '@/lib/platform';
 import { requestOrigin } from '@/lib/request-origin';
 import {
+  EntityEmailRefused,
+  setEntityEmailAuthorisation
+} from '@/services/entity-email';
+import {
   approveRequest,
   createOrganisation,
   declineRequest,
@@ -153,6 +157,36 @@ export async function decideTrialAction(
     return { ok: true, message: 'Declined. They will see why.' };
   } catch (error) {
     if (error instanceof TrialRefused)
+      return { ok: false, message: error.message };
+    throw error;
+  }
+}
+
+/**
+ * Authorise a legal entity's people to be sent alert and action emails, or
+ * withdraw it. Waivern's decision, so a platform administrator's alone.
+ */
+export async function setEntityEmailAction(
+  entityId: string,
+  authorised: boolean,
+  _prev: DecisionResult
+): Promise<DecisionResult> {
+  const email = await operator();
+  try {
+    const { entityName } = await setEntityEmailAuthorisation({
+      entityId,
+      authorised,
+      operatorEmail: email
+    });
+    revalidatePath('/platform');
+    return {
+      ok: true,
+      message: authorised
+        ? `Email is on for ${entityName}. Its people get what they have asked for on their profiles.`
+        : `Email is off for ${entityName}.`
+    };
+  } catch (error) {
+    if (error instanceof EntityEmailRefused)
       return { ok: false, message: error.message };
     throw error;
   }

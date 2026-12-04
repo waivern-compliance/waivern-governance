@@ -132,6 +132,7 @@ export const TABLES: readonly TableRule[] = [
   own('reference_counter'),
   own('framework_profile_item'),
   own('entity_agreement'),
+  own('entity_email_authorisation'),
 
   // Risk.
   own('risk'),

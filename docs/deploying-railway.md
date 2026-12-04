@@ -196,7 +196,7 @@ Then:
 | `PLATFORM_ADMINS` | optional: Waivern operators' emails, comma-separated |
 | `WAIVERN_HOSTED` | `true` on Waivern's own hosted service only; see below |
 | `RESEND_API_KEY` / `EMAIL_FROM` | optional: the Resend account and sender for any email; see below |
-| `NOTIFICATION_EMAILS` | optional, `true` on a dedicated or self-hosted instance: alert and action emails to people who opt in; see below |
+| `NOTIFICATION_EMAILS` | optional, `true` to send alert and action emails to people who opt in; on Waivern's hosted service, only for legal entities switched on at `/platform`; see below |
 | `CLAMAV_HOST` / `CLAMAV_PORT` | optional: virus scanning of uploads; see *Virus scanning* below |
 
 `PLATFORM_ADMINS` names who may approve requests for new organisations, at
@@ -238,8 +238,8 @@ It sends one message to the `PLATFORM_ADMINS` and says on the page whether it
 went, which settings are missing (by name, never value), or why Resend refused
 it — `validation_error` usually means `EMAIL_FROM` is not at a verified domain.
 
-**Alert and action emails to an organisation's people.** On a dedicated or
-self-hosted instance, set `NOTIFICATION_EMAILS=true` alongside `RESEND_API_KEY`
+**Alert and action emails to an organisation's people.** Set
+`NOTIFICATION_EMAILS=true` alongside `RESEND_API_KEY`
 and `EMAIL_FROM`. Each person then chooses on their profile (`/app/profile`)
 whether they want them; the choice starts off. They cover new work naming the
 person or a role they hold, overdue work, mentions, and decisions on
@@ -248,9 +248,14 @@ task's description or a comment's words. The sweep sends them, so they arrive
 within one sweep of the event; notices older than 48 hours are not sent, so
 switching this on later does not empty a backlog into people's inboxes.
 
-On Waivern's shared hosted service (`WAIVERN_HOSTED=true`) these are never
-sent, whatever `NOTIFICATION_EMAILS` says, and the choice on the profile page
-is greyed out with a note that they come with an instance of your own.
+Where Waivern runs the service (`WAIVERN_HOSTED=true`), each legal entity also
+needs a platform administrator to switch email on for it, under *Alert and
+action emails to organisations' people* on `/platform`. Every entity starts
+off, so setting `NOTIFICATION_EMAILS=true` there sends nothing until one is
+switched on. A notice about one legal entity goes only if that entity is on;
+one about the whole organisation (an export of all its data, a legal entity
+deleted) goes once any of its entities is. People whose entity is off see so
+on their profile. Each change is recorded in the organisation's audit trail.
 
 **Do not set `ALLOW_DEV_SIGN_IN`.** The build fails if it is present in
 production, deliberately: a no-password bypass that can reach production is

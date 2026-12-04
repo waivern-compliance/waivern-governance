@@ -281,6 +281,14 @@ export const notifications = pgTable(
     subject: text('subject').notNull(),
     body: text('body').notNull(),
     taskId: uuid('task_id').references(() => tasks.id, { onDelete: 'cascade' }),
+    /**
+     * The legal entity it is about, where it is about one: on Waivern's
+     * shared service it is emailed only if that entity is authorised for
+     * email. Null for a notice about the whole organisation.
+     */
+    entityId: uuid('entity_id').references(() => entities.id, {
+      onDelete: 'cascade'
+    }),
     idempotencyKey: text('idempotency_key').notNull(),
     sentAt: timestamp('sent_at', { withTimezone: true }),
     /**

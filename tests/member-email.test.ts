@@ -120,7 +120,7 @@ async function world() {
 
 describe('whether member email can be sent at all', () => {
   const sending = { RESEND_API_KEY: 're_x', EMAIL_FROM: 'a@b.example' };
-  it('needs the switch, a key and a sender, and is never sent on the shared hosted service', () => {
+  it('needs the switch, a key and a sender, wherever it runs', () => {
     assert.equal(
       memberEmailState({ ...sending, NOTIFICATION_EMAILS: 'true' }),
       'on'
@@ -140,15 +140,7 @@ describe('whether member email can be sent at all', () => {
         NOTIFICATION_EMAILS: 'true',
         WAIVERN_HOSTED: 'true'
       }),
-      'hosted'
-    );
-    assert.equal(
-      memberEmailConfig({
-        ...sending,
-        NOTIFICATION_EMAILS: 'true',
-        WAIVERN_HOSTED: 'true'
-      }),
-      null
+      'on'
     );
   });
 });
