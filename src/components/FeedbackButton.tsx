@@ -41,8 +41,10 @@ export function FeedbackButton({ email }: { email: string }) {
     return () => window.removeEventListener('keydown', onKey);
   }, [open]);
 
+  // Raised clear of the cookie consent widget, which Cookiebot pins to the
+  // same bottom-right corner on every page.
   return (
-    <div className="fixed bottom-[max(1rem,env(safe-area-inset-bottom))] right-[max(1rem,env(safe-area-inset-right))] z-40 flex flex-col items-end gap-2 print:hidden">
+    <div className="fixed bottom-[max(5rem,calc(env(safe-area-inset-bottom)+4rem))] right-[max(1rem,env(safe-area-inset-right))] z-40 flex flex-col items-end gap-2 print:hidden">
       {open ? (
         <section
           role="dialog"
