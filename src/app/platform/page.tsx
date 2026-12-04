@@ -4,7 +4,10 @@ import { notFound, redirect } from 'next/navigation';
 import { auth } from '@/auth';
 import { HomeLink } from '@/components/HomeLink';
 import { Wordmark } from '@/components/Wordmark';
-import { memberEmailState } from '@/lib/email/member';
+import {
+  memberEmailState,
+  notificationEmailsProblem
+} from '@/lib/email/member';
 import { missingEmailSettings } from '@/lib/email/resend';
 import { isPlatformAdmin, platformAdmins } from '@/lib/platform';
 import { hasEnded, MAX_EXTENSION_DAYS, timeLeft } from '@/lib/trial';
@@ -246,7 +249,7 @@ export default async function Platform() {
           {memberEmail !== 'on' ? (
             <p className="max-w-prose text-sm text-red-800">
               {memberEmail === 'off'
-                ? 'NOTIFICATION_EMAILS is not "true" here, so nothing is sent, even for legal entities switched on below.'
+                ? `${notificationEmailsProblem()}, so nothing is sent, even for legal entities switched on below. Set it on the application service and deploy again.`
                 : 'NOTIFICATION_EMAILS is on, but there is no Resend key or sender, so nothing is sent.'}
             </p>
           ) : null}
