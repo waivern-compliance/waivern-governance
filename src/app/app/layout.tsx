@@ -64,7 +64,7 @@ export default async function AppLayout({
                   id="organisation-switcher"
                   name="organisationId"
                   defaultValue={active.membership.organisationId}
-                  className="rounded border border-white/25 bg-navy px-2 py-1 font-mono text-[11px] text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+                  className="rounded border border-white/25 bg-navy px-2.5 py-1 font-mono text-xs text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
                 >
                   {active.organisations.map((o) => (
                     <option
@@ -77,7 +77,7 @@ export default async function AppLayout({
                 </select>
                 <button
                   type="submit"
-                  className="rounded border border-white/25 px-2 py-1 text-[11px] text-white hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+                  className="rounded border border-white/25 px-2.5 py-1 text-xs text-white hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
                 >
                   Switch
                 </button>

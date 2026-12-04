@@ -85,7 +85,7 @@ export function ReviewForm({
         />
       </div>
       <label className="block space-y-1">
-        <span className="text-xs font-medium uppercase tracking-wider text-ink-soft">
+        <span className="block text-xs font-medium uppercase tracking-wider text-ink-soft">
           What did you check, and what did you find?
         </span>
         <textarea
@@ -104,7 +104,7 @@ export function ReviewForm({
         <button
           type="submit"
           disabled={pending}
-          className="rounded bg-brand px-3 py-1.5 text-sm font-medium text-white disabled:opacity-40 hover:opacity-90"
+          className="rounded border border-brand bg-brand px-3 py-1.5 text-sm font-medium text-white disabled:opacity-40 hover:opacity-90"
         >
           Record
         </button>
@@ -141,7 +141,7 @@ function Pick({
 }) {
   return (
     <label className="block space-y-1">
-      <span className="text-xs font-medium uppercase tracking-wider text-ink-soft">
+      <span className="block text-xs font-medium uppercase tracking-wider text-ink-soft">
         {label}
       </span>
       <select

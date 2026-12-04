@@ -62,7 +62,7 @@ export function RaiseRiskForm({
         />
       ) : null}
       <label className="block space-y-1">
-        <span className="text-xs font-medium uppercase tracking-wider text-ink-soft">
+        <span className="block text-xs font-medium uppercase tracking-wider text-ink-soft">
           Title
         </span>
         <input
@@ -72,7 +72,7 @@ export function RaiseRiskForm({
         />
       </label>
       <label className="block space-y-1">
-        <span className="text-xs font-medium uppercase tracking-wider text-ink-soft">
+        <span className="block text-xs font-medium uppercase tracking-wider text-ink-soft">
           What could go wrong, and for whom?
         </span>
         <textarea
@@ -83,7 +83,7 @@ export function RaiseRiskForm({
         />
       </label>
       <label className="block space-y-1">
-        <span className="text-xs font-medium uppercase tracking-wider text-ink-soft">
+        <span className="block text-xs font-medium uppercase tracking-wider text-ink-soft">
           Category
         </span>
         <select
@@ -139,7 +139,7 @@ export function RaiseRiskForm({
       >
         {entities.length > 1 ? (
           <label className="block space-y-1">
-            <span className="text-xs font-medium uppercase tracking-wider text-ink-soft">
+            <span className="block text-xs font-medium uppercase tracking-wider text-ink-soft">
               Entity
             </span>
             <select
@@ -159,7 +159,7 @@ export function RaiseRiskForm({
           </label>
         ) : null}
         <label className="block space-y-1">
-          <span className="text-xs font-medium uppercase tracking-wider text-ink-soft">
+          <span className="block text-xs font-medium uppercase tracking-wider text-ink-soft">
             Inherent likelihood
           </span>
           <select
@@ -179,7 +179,7 @@ export function RaiseRiskForm({
           </select>
         </label>
         <label className="block space-y-1">
-          <span className="text-xs font-medium uppercase tracking-wider text-ink-soft">
+          <span className="block text-xs font-medium uppercase tracking-wider text-ink-soft">
             Inherent impact
           </span>
           <select

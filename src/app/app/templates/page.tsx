@@ -221,7 +221,7 @@ export default async function Templates({
             className="space-y-3 border-t border-line p-4"
           >
             <label className="block space-y-1">
-              <span className="text-xs font-medium uppercase tracking-wider text-ink-soft">
+              <span className="block text-xs font-medium uppercase tracking-wider text-ink-soft">
                 What is it called?
               </span>
               <input
@@ -232,7 +232,7 @@ export default async function Templates({
             </label>
             <div className="grid gap-3 sm:grid-cols-2">
               <label className="block space-y-1">
-                <span className="text-xs font-medium uppercase tracking-wider text-ink-soft">
+                <span className="block text-xs font-medium uppercase tracking-wider text-ink-soft">
                   Kind
                 </span>
                 <select
@@ -254,7 +254,7 @@ export default async function Templates({
                 </select>
               </label>
               <label className="block space-y-1">
-                <span className="text-xs font-medium uppercase tracking-wider text-ink-soft">
+                <span className="block text-xs font-medium uppercase tracking-wider text-ink-soft">
                   Jurisdiction, if it matters
                 </span>
                 <input
@@ -265,7 +265,7 @@ export default async function Templates({
               </label>
             </div>
             <label className="block space-y-1">
-              <span className="text-xs font-medium uppercase tracking-wider text-ink-soft">
+              <span className="block text-xs font-medium uppercase tracking-wider text-ink-soft">
                 What is it for?
               </span>
               <textarea
@@ -276,7 +276,7 @@ export default async function Templates({
             </label>
             <button
               type="submit"
-              className="rounded bg-brand px-4 py-2 text-sm font-medium text-white hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+              className="rounded border border-brand bg-brand px-4 py-2 text-sm font-medium text-white hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
             >
               Create it
             </button>

@@ -124,7 +124,7 @@ export default async function ThirdPartiesPage({
             className="space-y-3 border-t border-line p-4"
           >
             <label className="block space-y-1">
-              <span className="text-xs font-medium uppercase tracking-wider text-ink-soft">
+              <span className="block text-xs font-medium uppercase tracking-wider text-ink-soft">
                 Who are they?
               </span>
               <input
@@ -134,7 +134,7 @@ export default async function ThirdPartiesPage({
               />
             </label>
             <label className="block space-y-1">
-              <span className="text-xs font-medium uppercase tracking-wider text-ink-soft">
+              <span className="block text-xs font-medium uppercase tracking-wider text-ink-soft">
                 What do they do for you?
               </span>
               <textarea
@@ -144,7 +144,7 @@ export default async function ThirdPartiesPage({
               />
             </label>
             <label className="block space-y-1">
-              <span className="text-xs font-medium uppercase tracking-wider text-ink-soft">
+              <span className="block text-xs font-medium uppercase tracking-wider text-ink-soft">
                 Categories{' '}
                 <span className="font-normal normal-case tracking-normal">
                   analytics, hosting, payroll - one per line
@@ -166,7 +166,7 @@ export default async function ThirdPartiesPage({
             </label>
             <button
               type="submit"
-              className="rounded bg-brand px-4 py-2 text-sm font-medium text-white hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+              className="rounded border border-brand bg-brand px-4 py-2 text-sm font-medium text-white hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
             >
               Add to the register
             </button>

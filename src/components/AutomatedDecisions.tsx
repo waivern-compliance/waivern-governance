@@ -243,7 +243,7 @@ export function AutomatedDecisions({
             className="flex flex-wrap items-end gap-2 border-t border-line pt-3"
           >
             <label className="block flex-1 space-y-1">
-              <span className="text-xs font-medium uppercase tracking-wider text-ink-soft">
+              <span className="block text-xs font-medium uppercase tracking-wider text-ink-soft">
                 Link a processing activity
               </span>
               <select

@@ -39,7 +39,7 @@ export function AbandonDraft({
           version {version + 1}.
         </p>
         <label className="block space-y-1">
-          <span className="text-xs font-medium uppercase tracking-wider text-ink-soft">
+          <span className="block text-xs font-medium uppercase tracking-wider text-ink-soft">
             Why is it being abandoned?
           </span>
           <textarea

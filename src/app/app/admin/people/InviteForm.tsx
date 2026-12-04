@@ -39,7 +39,7 @@ export function InviteForm({
       >
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="block space-y-1">
-            <span className="text-xs font-medium uppercase tracking-wider text-ink-soft">
+            <span className="block text-xs font-medium uppercase tracking-wider text-ink-soft">
               Their email address
             </span>
             <input
@@ -50,7 +50,7 @@ export function InviteForm({
             />
           </label>
           <label className="block space-y-1">
-            <span className="text-xs font-medium uppercase tracking-wider text-ink-soft">
+            <span className="block text-xs font-medium uppercase tracking-wider text-ink-soft">
               Their name, if you know it
             </span>
             <input
@@ -61,7 +61,7 @@ export function InviteForm({
         </div>
 
         <label className="block space-y-1">
-          <span className="text-xs font-medium uppercase tracking-wider text-ink-soft">
+          <span className="block text-xs font-medium uppercase tracking-wider text-ink-soft">
             Role
           </span>
           <select
@@ -83,7 +83,7 @@ export function InviteForm({
 
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="block space-y-1">
-            <span className="text-xs font-medium uppercase tracking-wider text-ink-soft">
+            <span className="block text-xs font-medium uppercase tracking-wider text-ink-soft">
               Confine to one entity
             </span>
             <select
@@ -103,7 +103,7 @@ export function InviteForm({
             </select>
           </label>
           <label className="block space-y-1">
-            <span className="text-xs font-medium uppercase tracking-wider text-ink-soft">
+            <span className="block text-xs font-medium uppercase tracking-wider text-ink-soft">
               Show the platform as
             </span>
             <select
@@ -140,7 +140,7 @@ export function InviteForm({
         <button
           type="submit"
           disabled={pending}
-          className="rounded bg-brand px-4 py-2 text-sm font-medium text-white hover:opacity-90 disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+          className="rounded border border-brand bg-brand px-4 py-2 text-sm font-medium text-white hover:opacity-90 disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
         >
           {pending ? 'Granting…' : 'Grant access'}
         </button>

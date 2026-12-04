@@ -71,7 +71,7 @@ export function ChangeRequestForm({
       <button
         type="submit"
         disabled={pending}
-        className="rounded bg-brand px-4 py-2 text-sm font-medium text-white hover:opacity-90 disabled:opacity-50"
+        className="rounded border border-brand bg-brand px-4 py-2 text-sm font-medium text-white hover:opacity-90 disabled:opacity-50"
       >
         {pending ? 'Sending…' : 'Send to the administrators'}
       </button>

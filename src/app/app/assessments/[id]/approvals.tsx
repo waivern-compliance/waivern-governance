@@ -134,7 +134,7 @@ export function Approvals({
               >
                 {g.boardName ? (
                   <label className="block space-y-1">
-                    <span className="text-xs font-medium uppercase tracking-wider text-ink-soft">
+                    <span className="block text-xs font-medium uppercase tracking-wider text-ink-soft">
                       The {g.boardName} meeting that decided
                     </span>
                     <input
@@ -146,7 +146,7 @@ export function Approvals({
                   </label>
                 ) : null}
                 <label className="block space-y-1">
-                  <span className="text-xs font-medium uppercase tracking-wider text-ink-soft">
+                  <span className="block text-xs font-medium uppercase tracking-wider text-ink-soft">
                     {g.boardName ? "The board's reasoning" : 'Your reasoning'}
                   </span>
                   <textarea

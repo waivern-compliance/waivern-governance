@@ -175,7 +175,7 @@ export default async function RopaPage({
             className="space-y-3 border-t border-line p-4"
           >
             <label className="block space-y-1">
-              <span className="text-xs font-medium uppercase tracking-wider text-ink-soft">
+              <span className="block text-xs font-medium uppercase tracking-wider text-ink-soft">
                 What is the processing called?
               </span>
               <input
@@ -186,7 +186,7 @@ export default async function RopaPage({
               />
             </label>
             <label className="block space-y-1">
-              <span className="text-xs font-medium uppercase tracking-wider text-ink-soft">
+              <span className="block text-xs font-medium uppercase tracking-wider text-ink-soft">
                 Why do you do it?{' '}
                 <span className="font-normal normal-case tracking-normal">
                   one purpose per line
@@ -200,7 +200,7 @@ export default async function RopaPage({
             </label>
             <div className="grid gap-3 sm:grid-cols-2">
               <label className="block space-y-1">
-                <span className="text-xs font-medium uppercase tracking-wider text-ink-soft">
+                <span className="block text-xs font-medium uppercase tracking-wider text-ink-soft">
                   Your role
                 </span>
                 <select
@@ -218,7 +218,7 @@ export default async function RopaPage({
                 </select>
               </label>
               <label className="block space-y-1">
-                <span className="text-xs font-medium uppercase tracking-wider text-ink-soft">
+                <span className="block text-xs font-medium uppercase tracking-wider text-ink-soft">
                   Entity
                 </span>
                 <select
@@ -238,7 +238,7 @@ export default async function RopaPage({
               </label>
             </div>
             <label className="block space-y-1">
-              <span className="text-xs font-medium uppercase tracking-wider text-ink-soft">
+              <span className="block text-xs font-medium uppercase tracking-wider text-ink-soft">
                 Anything worth noting
               </span>
               <textarea
@@ -263,7 +263,7 @@ export default async function RopaPage({
             </label>
             <button
               type="submit"
-              className="rounded bg-brand px-4 py-2 text-sm font-medium text-white hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+              className="rounded border border-brand bg-brand px-4 py-2 text-sm font-medium text-white hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
             >
               Add to the register
             </button>

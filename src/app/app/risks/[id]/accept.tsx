@@ -135,7 +135,7 @@ export function AcceptPanel({
           className="space-y-3 rounded border border-line bg-surface p-4"
         >
           <label className="block space-y-1">
-            <span className="text-xs font-medium uppercase tracking-wider text-ink-soft">
+            <span className="block text-xs font-medium uppercase tracking-wider text-ink-soft">
               Why is this acceptable?
             </span>
             <textarea
@@ -147,7 +147,7 @@ export function AcceptPanel({
             />
           </label>
           <label className="block space-y-1">
-            <span className="text-xs font-medium uppercase tracking-wider text-ink-soft">
+            <span className="block text-xs font-medium uppercase tracking-wider text-ink-soft">
               Review by
             </span>
             <input
@@ -164,7 +164,7 @@ export function AcceptPanel({
           <button
             type="submit"
             disabled={pending}
-            className="rounded bg-brand px-4 py-2 text-sm font-medium text-white disabled:opacity-40 hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+            className="rounded border border-brand bg-brand px-4 py-2 text-sm font-medium text-white disabled:opacity-40 hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
           >
             {live ? 'Replace this acceptance' : 'Accept this risk'}
           </button>

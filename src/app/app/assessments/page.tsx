@@ -73,10 +73,10 @@ export default async function AssessmentsPage() {
       {mayCreate ? (
         <form
           action={startAssessment}
-          className="grid gap-3 rounded border border-line bg-surface p-4 sm:grid-cols-[1fr_auto_auto_auto] sm:items-end"
+          className="grid gap-3 rounded border border-line bg-surface p-4 sm:grid-cols-2 sm:items-end lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_auto]"
         >
-          <label className="block space-y-1">
-            <span className="text-xs font-medium uppercase tracking-wider text-ink-soft">
+          <label className="block space-y-1 sm:col-span-2 lg:col-span-3">
+            <span className="block text-xs font-medium uppercase tracking-wider text-ink-soft">
               Title
             </span>
             <input
@@ -86,14 +86,14 @@ export default async function AssessmentsPage() {
               className="w-full rounded border border-line bg-ground px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-brand"
             />
           </label>
-          <label className="block space-y-1">
-            <span className="text-xs font-medium uppercase tracking-wider text-ink-soft">
+          <label className="block space-y-1 sm:col-span-2 lg:col-span-1">
+            <span className="block text-xs font-medium uppercase tracking-wider text-ink-soft">
               Template
             </span>
             <select
               name="templateVersionId"
               required
-              className="rounded border border-line bg-ground px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-brand"
+              className="w-full rounded border border-line bg-ground px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-brand"
             >
               {templates.map(({ template, version }) => (
                 <option
@@ -106,13 +106,13 @@ export default async function AssessmentsPage() {
             </select>
           </label>
           <label className="block space-y-1">
-            <span className="text-xs font-medium uppercase tracking-wider text-ink-soft">
+            <span className="block text-xs font-medium uppercase tracking-wider text-ink-soft">
               Entity
             </span>
             <select
               name="entityId"
               required
-              className="rounded border border-line bg-ground px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-brand"
+              className="w-full rounded border border-line bg-ground px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-brand"
             >
               {orgEntities.map((e) => (
                 <option
@@ -126,7 +126,7 @@ export default async function AssessmentsPage() {
           </label>
           <button
             type="submit"
-            className="rounded bg-brand px-4 py-2 text-sm font-medium text-white hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+            className="rounded border border-brand bg-brand px-4 py-2 text-sm font-medium text-white hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand sm:justify-self-start lg:justify-self-auto"
           >
             Start
           </button>
