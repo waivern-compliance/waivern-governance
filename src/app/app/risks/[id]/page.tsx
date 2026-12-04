@@ -327,7 +327,7 @@ export default async function RiskPage({
             className="grid gap-3 rounded border border-line bg-surface p-4 sm:grid-cols-[auto_auto_auto] sm:items-end"
           >
             <label className="block space-y-1">
-              <span className="text-xs font-medium uppercase tracking-wider text-ink-soft">
+              <span className="block text-xs font-medium uppercase tracking-wider text-ink-soft">
                 Likelihood
               </span>
               <select
@@ -349,7 +349,7 @@ export default async function RiskPage({
               </select>
             </label>
             <label className="block space-y-1">
-              <span className="text-xs font-medium uppercase tracking-wider text-ink-soft">
+              <span className="block text-xs font-medium uppercase tracking-wider text-ink-soft">
                 Impact
               </span>
               <select
@@ -417,7 +417,7 @@ export default async function RiskPage({
             className="grid gap-3 rounded border border-line bg-surface p-4 sm:grid-cols-[1fr_auto] sm:items-end"
           >
             <label className="block space-y-1">
-              <span className="text-xs font-medium uppercase tracking-wider text-ink-soft">
+              <span className="block text-xs font-medium uppercase tracking-wider text-ink-soft">
                 Why is this no longer a risk?
               </span>
               <input

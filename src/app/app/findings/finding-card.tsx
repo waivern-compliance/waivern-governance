@@ -117,7 +117,7 @@ export function FindingCard({
           className="space-y-3 rounded border border-line bg-ground p-3"
         >
           <label className="block space-y-1">
-            <span className="text-xs font-medium uppercase tracking-wider text-ink-soft">
+            <span className="block text-xs font-medium uppercase tracking-wider text-ink-soft">
               Risk title
             </span>
             <input
@@ -128,7 +128,7 @@ export function FindingCard({
             />
           </label>
           <label className="block space-y-1">
-            <span className="text-xs font-medium uppercase tracking-wider text-ink-soft">
+            <span className="block text-xs font-medium uppercase tracking-wider text-ink-soft">
               What could go wrong, and for whom?
             </span>
             <textarea
@@ -141,7 +141,7 @@ export function FindingCard({
           </label>
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="block space-y-1">
-              <span className="text-xs font-medium uppercase tracking-wider text-ink-soft">
+              <span className="block text-xs font-medium uppercase tracking-wider text-ink-soft">
                 Inherent likelihood
               </span>
               <select
@@ -167,7 +167,7 @@ export function FindingCard({
               </select>
             </label>
             <label className="block space-y-1">
-              <span className="text-xs font-medium uppercase tracking-wider text-ink-soft">
+              <span className="block text-xs font-medium uppercase tracking-wider text-ink-soft">
                 Inherent impact
               </span>
               <select
@@ -201,7 +201,7 @@ export function FindingCard({
             <button
               type="submit"
               disabled={pending}
-              className="rounded bg-brand px-3 py-1.5 text-sm font-medium text-white disabled:opacity-40 hover:opacity-90"
+              className="rounded border border-brand bg-brand px-3 py-1.5 text-sm font-medium text-white disabled:opacity-40 hover:opacity-90"
             >
               Add to the register
             </button>
@@ -227,7 +227,7 @@ export function FindingCard({
           className="flex flex-wrap items-end gap-2 rounded border border-line bg-ground p-3"
         >
           <label className="flex-1 space-y-1">
-            <span className="text-xs font-medium uppercase tracking-wider text-ink-soft">
+            <span className="block text-xs font-medium uppercase tracking-wider text-ink-soft">
               Why is this not a risk here?
             </span>
             <input

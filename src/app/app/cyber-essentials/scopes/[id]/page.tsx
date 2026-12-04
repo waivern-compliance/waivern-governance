@@ -439,7 +439,7 @@ export default async function ScopePage({
           />
           <button
             type="submit"
-            className="rounded bg-brand px-4 py-2 text-sm font-medium text-white hover:opacity-90"
+            className="rounded border border-brand bg-brand px-4 py-2 text-sm font-medium text-white hover:opacity-90"
           >
             Save the scope
           </button>

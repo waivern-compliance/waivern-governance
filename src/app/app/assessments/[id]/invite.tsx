@@ -55,10 +55,10 @@ export function InviteContributor({
             else setError(result.error);
           });
         }}
-        className="grid gap-3 rounded border border-line bg-surface p-4 sm:grid-cols-[1fr_auto_auto] sm:items-end"
+        className="grid gap-3 rounded border border-line bg-surface p-4 sm:grid-cols-[minmax(0,3fr)_minmax(0,2fr)_auto] sm:items-end"
       >
         <label className="block space-y-1">
-          <span className="text-xs font-medium uppercase tracking-wider text-ink-soft">
+          <span className="block text-xs font-medium uppercase tracking-wider text-ink-soft">
             Email
           </span>
           <input
@@ -70,12 +70,12 @@ export function InviteContributor({
           />
         </label>
         <label className="block space-y-1">
-          <span className="text-xs font-medium uppercase tracking-wider text-ink-soft">
+          <span className="block text-xs font-medium uppercase tracking-wider text-ink-soft">
             Section
           </span>
           <select
             name="sectionKey"
-            className="rounded border border-line bg-ground px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-brand"
+            className="w-full rounded border border-line bg-ground px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-brand"
           >
             <option value="">Whole assessment</option>
             {sections.map((s) => (

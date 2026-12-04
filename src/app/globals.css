@@ -70,3 +70,20 @@ body {
     animation: tour-draw 600ms ease-out 150ms backwards;
   }
 }
+
+/* ---- Selects --------------------------------------------------------------
+   Safari draws a native select at its own height and ignores its padding, so
+   selects sat visibly shorter than the inputs and buttons beside them. Drawing
+   the arrow here lets padding size a select as it sizes everything else.
+   Unlayered, so the extra room for the arrow wins over a `px-*` utility.
+   Sized in `em` to follow each select's text, and drawn at over 3:1 against
+   both the light fields and the navy masthead (WCAG 1.4.11).
+   -------------------------------------------------------------------------- */
+select:not([multiple]):not([size]) {
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%236b7486' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E");
+  background-position: right 0.5em center;
+  background-repeat: no-repeat;
+  background-size: 1em;
+  padding-right: 2em;
+}

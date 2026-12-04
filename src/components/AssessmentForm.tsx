@@ -187,7 +187,7 @@ export function AssessmentForm({
                   type="button"
                   onClick={() => finish(onFinish)}
                   disabled={pending}
-                  className="rounded bg-brand px-3 py-1.5 text-sm font-medium text-white disabled:opacity-40 hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+                  className="rounded border border-brand bg-brand px-3 py-1.5 text-sm font-medium text-white disabled:opacity-40 hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
                 >
                   {finishLabel}
                 </button>

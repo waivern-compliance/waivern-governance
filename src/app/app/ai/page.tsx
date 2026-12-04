@@ -156,7 +156,7 @@ export default async function AiRegisterPage({
             className="space-y-3 border-t border-line p-4"
           >
             <label className="block space-y-1">
-              <span className="text-xs font-medium uppercase tracking-wider text-ink-soft">
+              <span className="block text-xs font-medium uppercase tracking-wider text-ink-soft">
                 What is it called?
               </span>
               <input
@@ -166,7 +166,7 @@ export default async function AiRegisterPage({
               />
             </label>
             <label className="block space-y-1">
-              <span className="text-xs font-medium uppercase tracking-wider text-ink-soft">
+              <span className="block text-xs font-medium uppercase tracking-wider text-ink-soft">
                 What is it for?
               </span>
               <textarea
@@ -195,7 +195,7 @@ export default async function AiRegisterPage({
                 defaultValue="proposed"
               />
               <label className="block space-y-1">
-                <span className="text-xs font-medium uppercase tracking-wider text-ink-soft">
+                <span className="block text-xs font-medium uppercase tracking-wider text-ink-soft">
                   Entity
                 </span>
                 <select
@@ -215,7 +215,7 @@ export default async function AiRegisterPage({
               </label>
             </div>
             <label className="block space-y-1">
-              <span className="text-xs font-medium uppercase tracking-wider text-ink-soft">
+              <span className="block text-xs font-medium uppercase tracking-wider text-ink-soft">
                 How it is deployed
               </span>
               <select
@@ -237,7 +237,7 @@ export default async function AiRegisterPage({
               </select>
             </label>
             <label className="block space-y-1">
-              <span className="text-xs font-medium uppercase tracking-wider text-ink-soft">
+              <span className="block text-xs font-medium uppercase tracking-wider text-ink-soft">
                 Product or model, if known
               </span>
               <input
@@ -262,7 +262,7 @@ export default async function AiRegisterPage({
             </label>
             <button
               type="submit"
-              className="rounded bg-brand px-4 py-2 text-sm font-medium text-white hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+              className="rounded border border-brand bg-brand px-4 py-2 text-sm font-medium text-white hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
             >
               Add to the register
             </button>
@@ -392,7 +392,7 @@ function Select({
 }) {
   return (
     <label className="block space-y-1">
-      <span className="text-xs font-medium uppercase tracking-wider text-ink-soft">
+      <span className="block text-xs font-medium uppercase tracking-wider text-ink-soft">
         {label}
       </span>
       <select

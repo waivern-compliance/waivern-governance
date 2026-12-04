@@ -182,7 +182,7 @@ export function RecordForm({
         <button
           type="submit"
           disabled={pending}
-          className="rounded bg-brand px-4 py-2 text-sm font-medium text-white hover:opacity-90 disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+          className="rounded border border-brand bg-brand px-4 py-2 text-sm font-medium text-white hover:opacity-90 disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
         >
           {pending ? 'Saving…' : 'Save draft'}
         </button>
@@ -204,7 +204,7 @@ export function ApproveButton({ recordId }: { recordId: string }) {
       <button
         type="submit"
         disabled={pending}
-        className="rounded bg-brand px-4 py-2 text-sm font-medium text-white hover:opacity-90 disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+        className="rounded border border-brand bg-brand px-4 py-2 text-sm font-medium text-white hover:opacity-90 disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
       >
         {pending ? 'Approving…' : 'Approve this version'}
       </button>
@@ -222,7 +222,7 @@ export function PublishForm({ recordId }: { recordId: string }) {
       className="grid gap-2 sm:grid-cols-[1fr_auto] sm:items-end"
     >
       <label className="block space-y-1">
-        <span className="text-xs font-medium uppercase tracking-wider text-ink-soft">
+        <span className="block text-xs font-medium uppercase tracking-wider text-ink-soft">
           Where it is published
         </span>
         <input

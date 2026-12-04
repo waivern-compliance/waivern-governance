@@ -798,7 +798,7 @@ export default async function UseCasePage({
                 <form action={startRecordAction.bind(null, id)}>
                   <button
                     type="submit"
-                    className="rounded bg-brand px-3 py-2 text-sm font-medium text-white hover:opacity-90"
+                    className="rounded border border-brand bg-brand px-3 py-2 text-sm font-medium text-white hover:opacity-90"
                   >
                     {currentRecord ? 'Start a new version' : 'Start a record'}
                   </button>
@@ -857,7 +857,7 @@ export default async function UseCasePage({
               options={{ '': 'Nobody yet', ...people(members) }}
             />
             <label className="block space-y-1">
-              <span className="text-xs font-medium uppercase tracking-wider text-ink-soft">
+              <span className="block text-xs font-medium uppercase tracking-wider text-ink-soft">
                 Team responsible
               </span>
               <input
@@ -867,7 +867,7 @@ export default async function UseCasePage({
               />
             </label>
             <label className="block space-y-1">
-              <span className="text-xs font-medium uppercase tracking-wider text-ink-soft">
+              <span className="block text-xs font-medium uppercase tracking-wider text-ink-soft">
                 Next review
               </span>
               <input
@@ -937,7 +937,7 @@ function Choice({
 }) {
   return (
     <label className="block space-y-1">
-      <span className="text-xs font-medium uppercase tracking-wider text-ink-soft">
+      <span className="block text-xs font-medium uppercase tracking-wider text-ink-soft">
         {label}
       </span>
       <select
