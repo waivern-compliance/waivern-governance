@@ -220,7 +220,18 @@ export const aiUseCaseIn = z.object({
   modelName: z.string().max(200).optional(),
   deployedIn: z.array(z.string().max(200)).max(50).default([]),
   processesPersonalData: z.boolean().optional(),
-  dataCategories: z.array(z.string().max(100)).max(100).default([]),
+  /**
+   * From the platform's catalogue, unlike a processing activity's, which keeps
+   * the source's own words. Discovery tools fill this in, and free text let
+   * "contact", "Contact details" and "contact_details" sit side by side as if
+   * they were different categories. Checked against the catalogue when the
+   * record is ingested, so one wrong value skips its record, not the batch.
+   */
+  dataCategories: z
+    .array(z.string().trim().max(100))
+    .max(100)
+    .default([])
+    .transform((categories) => [...new Set(categories)]),
   /** Articles 22A–22C, as on a processing activity. Sent replaces; left out leaves it alone. */
   automatedDecisions: automatedDecisionsWire.optional()
 });

@@ -107,6 +107,7 @@ import {
   guessMapping,
   knownChoice,
   RATINGS,
+  splitList,
   translates,
   type RecordType
 } from '@/lib/import/fields';
@@ -501,18 +502,21 @@ function valuesIn(
     const seen = new Map<string, string>();
     let unsaid = 0;
     for (const cells of table.rows) {
-      const v = String(cells[at] ?? '').trim();
-      const key = v.toLowerCase();
-      if (!v || seen.has(key)) continue;
-      if (f.kind === 'choice' && knownChoice(f, v)) continue;
-      if (!said[key]) {
-        if (unsaid >= TRANSLATION_LIMIT) {
-          if (!beyond.includes(f.key)) beyond.push(f.key);
-          continue;
+      const cell = String(cells[at] ?? '').trim();
+      // A choices cell holds several values, each said on its own.
+      for (const v of f.kind === 'choices' ? splitList(cell) : [cell]) {
+        const key = v.toLowerCase();
+        if (!v || seen.has(key)) continue;
+        if (f.kind !== 'rating' && knownChoice(f, v)) continue;
+        if (!said[key]) {
+          if (unsaid >= TRANSLATION_LIMIT) {
+            if (!beyond.includes(f.key)) beyond.push(f.key);
+            continue;
+          }
+          unsaid += 1;
         }
-        unsaid += 1;
+        seen.set(key, v);
       }
-      seen.set(key, v);
     }
     found[f.key] = [...seen.values()].sort((a, b) =>
       a.localeCompare(b, 'en', { numeric: true })

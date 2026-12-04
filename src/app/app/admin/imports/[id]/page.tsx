@@ -7,7 +7,8 @@ import {
   CARRIES_FILES,
   CASE_HISTORY,
   FIELDS,
-  translates
+  translates,
+  type FieldDef
 } from '@/lib/import/fields';
 import { mayImport } from '@/lib/rbac';
 import { SCALES } from '@/lib/risk/scale';
@@ -83,12 +84,12 @@ export default async function ImportBatchPage({
       : null;
   const beyond = new Set(batch.previewNotes?.valuesBeyond ?? []);
   const valueFields = (
-    kind: 'rating' | 'choice',
+    kinds: ReadonlyArray<FieldDef['kind']>,
     optionsFor: (key: string) => Array<{ value: string; label: string }>
   ) =>
     (translating?.fields ?? []).flatMap(({ key, values }) => {
       const field = defs.find((f) => f.key === key);
-      return field?.kind === kind
+      return field && kinds.includes(field.kind)
         ? [
             {
               key,
@@ -357,7 +358,7 @@ export default async function ImportBatchPage({
                   SCALES[translating.scale].inSentence
                 } scale. Say what each value in the file is on it. A number or word already on the scale is read as it is; a value left unsaid stops its row.`}
                 emptyLabel="As written"
-                fields={valueFields('rating', (key) =>
+                fields={valueFields(['rating'], (key) =>
                   SCALES[translating.scale!][
                     /impact/i.test(key) ? 'impact' : 'likelihood'
                   ].map((p) => ({
@@ -371,7 +372,7 @@ export default async function ImportBatchPage({
               title="What each value means here."
               intro="These values are not ones Govern knows. Say what each one is; your choices are kept for the next file from this source. A value left unsaid stops its row."
               emptyLabel="Not said"
-              fields={valueFields('choice', (key) =>
+              fields={valueFields(['choice', 'choices'], (key) =>
                 (defs.find((f) => f.key === key)?.choices ?? []).map((c) => ({
                   value: c.value,
                   label: c.label

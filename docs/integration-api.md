@@ -629,7 +629,7 @@ been told about:
   "deploymentPattern": "public_api", "lifecycleStage": "pilot",
   "supplierName": "OpenModel Ltd", "modelName": "om-large-2",
   "deployedIn": ["Complaints workbench"],
-  "processesPersonalData": true, "dataCategories": ["contact", "correspondence"]
+  "processesPersonalData": true, "dataCategories": ["contact_details", "correspondence"]
 }] }
 ```
 
@@ -639,6 +639,15 @@ first recording its stage (`proposed` if not given). It never changes, on a
 later push, who owns the system, its AI governance officer, its transparency
 scope, its review date or its lifecycle stage: moving a system live is a
 decision with a gate, and an integration does not take it.
+
+`dataCategories` takes values from the platform's catalogue, and a record with
+any other value is skipped with the reason: `contact_details`,
+`account_identifiers`, `device_identifiers`, `location`, `viewing_history`,
+`financial`, `employment`, `contractual`, `correspondence`, `social_care`,
+`education`, `safeguarding`, `images_audio`, `health`, `racial_ethnic`,
+`political`, `religious`, `trade_union`, `genetic_biometric`,
+`sex_life_orientation`, `criminal_offence` and `children`. A processing
+activity's `dataCategories` are kept as the producer writes them.
 
 `supplierName` links the system to a supplier on the third-party register where
 one matches by name. An unknown name is kept as the vendor rather than creating
