@@ -35,8 +35,36 @@ export type MemberEmailState =
 
 type Env = Record<string, string | undefined>;
 
+/**
+ * Whether `NOTIFICATION_EMAILS` says "true". Quotes, spaces and capitals are
+ * forgiven: a hosting dashboard's value field keeps `"true"` or `True` exactly
+ * as typed, and an operator who has plainly meant yes should not be left
+ * wondering why nothing is sent.
+ */
+export function notificationEmailsOn(env: Env = process.env): boolean {
+  return (
+    (env.NOTIFICATION_EMAILS ?? '')
+      .trim()
+      .replace(/^(['"])(.*)\1$/, '$2')
+      .trim()
+      .toLowerCase() === 'true'
+  );
+}
+
+/**
+ * Why member email is off, for the platform page: the setting missing, or
+ * what it holds instead. The value is a switch, not a secret, and seeing it
+ * exactly, quotes and spaces included, is what tells an operator what to fix.
+ */
+export function notificationEmailsProblem(env: Env = process.env): string {
+  const raw = env.NOTIFICATION_EMAILS;
+  return raw === undefined
+    ? 'NOTIFICATION_EMAILS is not set on this service'
+    : `NOTIFICATION_EMAILS is ${JSON.stringify(raw)} on this service, not "true"`;
+}
+
 export function memberEmailState(env: Env = process.env): MemberEmailState {
-  if (env.NOTIFICATION_EMAILS !== 'true') return 'off';
+  if (!notificationEmailsOn(env)) return 'off';
   return transportConfig(env) ? 'on' : 'not_configured';
 }
 

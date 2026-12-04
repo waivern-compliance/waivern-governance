@@ -15,7 +15,8 @@ import {
 import {
   memberEmail,
   memberEmailConfig,
-  memberEmailState
+  memberEmailState,
+  notificationEmailsProblem
 } from '@/lib/email/member';
 import type { EmailConfig } from '@/lib/email/resend';
 import {
@@ -141,6 +142,35 @@ describe('whether member email can be sent at all', () => {
         WAIVERN_HOSTED: 'true'
       }),
       'on'
+    );
+  });
+});
+
+describe('reading NOTIFICATION_EMAILS', () => {
+  const sending = { RESEND_API_KEY: 're_x', EMAIL_FROM: 'a@b.example' };
+  it('forgives the quotes, spaces and capitals a dashboard keeps', () => {
+    for (const value of ['true', '"true"', "'true'", ' true ', 'True', 'TRUE'])
+      assert.equal(
+        memberEmailState({ ...sending, NOTIFICATION_EMAILS: value }),
+        'on',
+        value
+      );
+    for (const value of ['', 'false', 'yes', '1', '"true', 'truee'])
+      assert.equal(
+        memberEmailState({ ...sending, NOTIFICATION_EMAILS: value }),
+        'off',
+        value
+      );
+  });
+
+  it('says whether it is missing or what it holds instead', () => {
+    assert.equal(
+      notificationEmailsProblem({}),
+      'NOTIFICATION_EMAILS is not set on this service'
+    );
+    assert.equal(
+      notificationEmailsProblem({ NOTIFICATION_EMAILS: 'on' }),
+      'NOTIFICATION_EMAILS is "on" on this service, not "true"'
     );
   });
 });
