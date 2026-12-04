@@ -5,6 +5,9 @@ import { eq } from 'drizzle-orm';
 import { db, sql as pg } from '@/db/client';
 import { aiUseCases, entities, organisations, risks } from '@/db/schema';
 import type { ImportMapping } from '@/lib/import/types';
+import type { AuthedConnection } from '@/lib/integration/auth';
+import { aiUseCaseIn } from '@/lib/integration/contracts';
+import { createConnection } from '@/services/connections';
 import {
   commitImport,
   loadImport,
@@ -12,6 +15,7 @@ import {
   uploadImport,
   valuesToTranslate
 } from '@/services/imports';
+import { ingestAiUseCases } from '@/services/ingest';
 
 const SYSTEM = {
   actorKind: 'system' as const,
@@ -247,5 +251,99 @@ describe("translating a platform's own words for a choice", () => {
       .where(eq(risks.organisationId, org.id));
     assert.equal(risk.inherentLikelihood, 4);
     assert.equal(risk.status, 'treating');
+  });
+});
+
+describe("an AI system's categories of personal data", () => {
+  const CATEGORIES = [
+    'ID,Name,Purpose,Type,Provenance,Data categories',
+    'AI-1,Chatbot,Answer customers,LLM,In house,Contact details; correspondence; Payroll; contact_details'
+  ].join('\n');
+
+  it("reads each category by Govern's name or value, and refuses one it does not know until said", async () => {
+    const org = await anOrg('import-categories');
+    const batch = await upload(org.id, CATEGORIES);
+    assert.deepEqual(await preview(org.id, batch.id), { refuse: 1 });
+    const { rows } = (await loadImport(batch.id, org.id))!;
+    assert.match(
+      rows[0].reason ?? '',
+      /Categories of personal data: "Payroll" is not one Govern knows/
+    );
+    const offered = await valuesToTranslate(org.id, batch.id);
+    assert.deepEqual(
+      offered.fields.find((f) => f.key === 'dataCategories')?.values,
+      ['Payroll']
+    );
+
+    assert.deepEqual(
+      await preview(org.id, batch.id, {
+        dataCategories: { payroll: 'financial' }
+      }),
+      { create: 1 }
+    );
+    await commitImport({
+      organisationId: org.id,
+      batchId: batch.id,
+      actor: SYSTEM
+    });
+    const [system] = await db
+      .select()
+      .from(aiUseCases)
+      .where(eq(aiUseCases.organisationId, org.id));
+    assert.deepEqual(system.dataCategories, [
+      'contact_details',
+      'correspondence',
+      'financial'
+    ]);
+  });
+
+  it('skips only the record with a category off the catalogue through the integration API, and keeps each once', async () => {
+    const org = await anOrg('api-categories');
+    const [entity] = await db
+      .select()
+      .from(entities)
+      .where(eq(entities.organisationId, org.id));
+    const conn = await createConnection({
+      organisationId: org.id,
+      kind: 'waivern_portal',
+      name: 'Portal',
+      defaultEntityId: entity.id,
+      actor: SYSTEM
+    });
+    const portal: AuthedConnection = {
+      id: conn.id,
+      organisationId: org.id,
+      kind: 'waivern_portal',
+      name: 'Portal',
+      defaultEntityId: entity.id
+    };
+    const system = (externalRef: string, dataCategories: string[]) =>
+      aiUseCaseIn.parse({
+        externalRef,
+        name: externalRef,
+        purpose: 'Answer customers',
+        systemType: 'generative',
+        provenance: 'third_party_api',
+        dataCategories
+      });
+
+    const outcome = await ingestAiUseCases(portal, [
+      system('sys-1', ['contact', 'health']),
+      system('sys-2', ['health', 'contact_details', 'health'])
+    ]);
+    assert.equal(outcome.created, 1);
+    assert.deepEqual(
+      outcome.skipped.map((s) => s.externalRef),
+      ['sys-1']
+    );
+    assert.match(outcome.skipped[0].reason, /"contact" is not/);
+    const [kept] = await db
+      .select()
+      .from(aiUseCases)
+      .where(eq(aiUseCases.organisationId, org.id));
+    assert.deepEqual(
+      [kept.externalRef, kept.dataCategories],
+      ['sys-2', ['health', 'contact_details']]
+    );
   });
 });

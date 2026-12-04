@@ -53,6 +53,7 @@ import {
 } from '@/lib/integration/duaa';
 import { nextReference } from '@/lib/references';
 import { RetireRefused } from '@/lib/retirement';
+import { isDataCategory } from '@/lib/templates/catalogues';
 
 import { createUseCase } from './ai-register';
 import {
@@ -565,6 +566,15 @@ export async function ingestAiUseCases(
         outcome.skipped.push({
           externalRef: r.externalRef,
           reason: entity.reason
+        });
+        continue;
+      }
+
+      const offList = r.dataCategories.filter((c) => !isDataCategory(c));
+      if (offList.length > 0) {
+        outcome.skipped.push({
+          externalRef: r.externalRef,
+          reason: `Categories of personal data must be Govern's own values, and ${offList.map((c) => `"${c}"`).join(', ')} ${offList.length === 1 ? 'is' : 'are'} not. The integration API guide lists them.`
         });
         continue;
       }

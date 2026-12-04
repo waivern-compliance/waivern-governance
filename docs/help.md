@@ -2188,7 +2188,7 @@ They are marked as such throughout. A scanner can see what data moves; it cannot
 
 ### AI systems from the Portal
 
-The Portal can record AI systems on the AI register and refresh what they are - name, purpose, type, deployment, model and data. It sets a system's stage only when first recording it. Who owns a system, its governance officer, its transparency scope, its review date and its stage are decisions taken here, and a later push never changes them.
+The Portal can record AI systems on the AI register and refresh what they are - name, purpose, type, deployment, model and data. Its categories of personal data must be Govern's own, the same list a DPIA asks about; a record with any other is skipped and the rest of the push still goes through. It sets a system's stage only when first recording it. Who owns a system, its governance officer, its transparency scope, its review date and its stage are decisions taken here, and a later push never changes them.
 
 The Portal reads the register back, with each system's gaps and its latest approved assessment, so documents it generates say what is and is not in place.
 
@@ -2210,7 +2210,7 @@ Preview shows what every row would become: new, an update to a record imported b
 
 Several values in one cell, such as data categories, are read when separated by semicolons, bars or line breaks. Dates are read as 2026-03-31 or 31/03/2026. A value that cannot be read stops that row, with the reason, rather than being guessed: fix it in the file and import again.
 
-A value for a field with set choices, such as a status, a stage or a type of AI system, is read when it is one of Govern's values or a common word for one. A platform's own words, such as "In review", are for you to say the meaning of: after a preview, the matching step lists each value Govern did not recognise, field by field, and asks what it is here. Your answers are saved for that platform, so the next file from it is read the same way. A value left unsaid stops its row.
+A value for a field with set choices, such as a status, a stage or a type of AI system, or an AI system's categories of personal data, is read when it is one of Govern's values or a common word for one. A platform's own words, such as "In review", are for you to say the meaning of: after a preview, the matching step lists each value Govern did not recognise, field by field, and asks what it is here. Your answers are saved for that platform, so the next file from it is read the same way. A value left unsaid stops its row. Several categories in one cell are separated by semicolons, and each is read on its own.
 
 Where the organisation has switched on its model for matching imported files, Suggest a matching asks it which column holds which field. It fills only the fields left empty, each marked as suggested, and notes where it would have chosen another column than the one already matched. Nothing is sent until you press it, and its suggestion counts for nothing until you preview: check each field first.
 

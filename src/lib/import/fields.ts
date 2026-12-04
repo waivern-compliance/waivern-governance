@@ -16,6 +16,7 @@ import {
   riskIn,
   vendorIn
 } from '@/lib/integration/contracts';
+import { DATA_CATEGORIES } from '@/lib/templates/catalogues';
 
 import type { ImportMapping, ImportRecord } from './types';
 
@@ -85,6 +86,8 @@ type FieldKind =
   | 'role'
   | 'transfers'
   | 'choice'
+  /** Several values from a choice list in one cell, separated as a list's are. */
+  | 'choices'
   | 'yesno'
   | 'number'
   /** A rating on the source's own scale, read onto this organisation's when matched. */
@@ -104,7 +107,7 @@ export type FieldDef = {
   everyRow?: boolean;
   /** Header names that usually mean this field, to match a column at first. */
   aliases: string[];
-  /** For a choice: the values it accepts. */
+  /** For a choice or choices: the values it accepts. */
   choices?: Choice[];
 };
 
@@ -554,8 +557,10 @@ export const FIELDS: Record<RecordType, FieldDef[]> = {
     {
       key: 'dataCategories',
       label: 'Categories of personal data',
-      kind: 'list',
-      aliases: ['data categories', 'categories of data', 'data types']
+      kind: 'choices',
+      hint: "Govern's categories, by name, separated by semicolons.",
+      aliases: ['data categories', 'categories of data', 'data types'],
+      choices: DATA_CATEGORIES.map((c) => choice(c.value, c.label))
     }
   ],
   information_asset: [
@@ -2793,7 +2798,7 @@ export const RATINGS: ReadonlySet<string> = new Set(
  * words for a status ("In review") otherwise refuse every row that uses them.
  */
 export const translates = (f: FieldDef): boolean =>
-  f.kind === 'rating' || f.kind === 'choice';
+  f.kind === 'rating' || f.kind === 'choice' || f.kind === 'choices';
 
 const norm = (s: string) =>
   s
@@ -2916,6 +2921,15 @@ export function readChoice(
       .map((c) => c.label)
       .join(', ')}.`
   );
+}
+
+/** Each value in a choices cell, read as a choice, without repeats. */
+export function readChoices(
+  field: FieldDef,
+  value: string,
+  said: Record<string, string> = {}
+): string[] {
+  return [...new Set(splitList(value).map((v) => readChoice(field, v, said)))];
 }
 
 export function readNumber(field: FieldDef, value: string): number {
@@ -3097,11 +3111,13 @@ export function convertRow(
                 ? readTransfers(raw)
                 : f.kind === 'choice'
                   ? readChoice(f, raw, mapping.values?.[f.key])
-                  : f.kind === 'yesno'
-                    ? readYesNo(f, raw)
-                    : f.kind === 'number'
-                      ? readNumber(f, raw)
-                      : raw;
+                  : f.kind === 'choices'
+                    ? readChoices(f, raw, mapping.values?.[f.key])
+                    : f.kind === 'yesno'
+                      ? readYesNo(f, raw)
+                      : f.kind === 'number'
+                        ? readNumber(f, raw)
+                        : raw;
     }
     data.externalRef = sourceRef!;
     // Evidence is a document unless the row only gives a link.

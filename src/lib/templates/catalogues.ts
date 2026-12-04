@@ -43,6 +43,15 @@ export const DATA_CATEGORIES = [
   { value: 'children', label: 'Data about children' }
 ] as const;
 
+export type DataCategory = (typeof DATA_CATEGORIES)[number]['value'];
+
+const DATA_CATEGORY_VALUES: ReadonlySet<string> = new Set(
+  DATA_CATEGORIES.map((c) => c.value)
+);
+
+export const isDataCategory = (value: string): value is DataCategory =>
+  DATA_CATEGORY_VALUES.has(value);
+
 /**
  * Categories of data subject (Article 30(1)(c)), including those public
  * services hold. The Part 3 ones are the categories section 38(3) asks a
