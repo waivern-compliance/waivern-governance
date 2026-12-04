@@ -29,6 +29,13 @@ const SETTINGS: Array<{
     capability: 'member.manage'
   },
   {
+    href: '/app/admin/emails',
+    title: 'Emails sent',
+    detail:
+      'Every email sent from here about the legal entities you own: to whom, what it said, and whether it reached the mail service.',
+    capability: 'email.read'
+  },
+  {
     href: '/app/admin/ai-framework',
     title: 'AI governance framework',
     detail:

@@ -18,6 +18,8 @@ const config: EmailConfig = {
   apiKey: 're_test',
   from: 'govern@waivern.example'
 };
+// These are about the transport; recording is covered by email-log.test.ts.
+const record = { notRecorded: 'platform-admins' } as const;
 const email = {
   to: [
     'Ops@Waivern.example',
@@ -60,12 +62,15 @@ describe('when email is sent at all', () => {
 
   it('does nothing, quietly, when not configured or nobody is to be told', async () => {
     const { fake, calls } = resend(200, { id: 'm' });
-    assert.deepEqual(await sendEmail(email, { config: null, fetch: fake }), {
-      sent: false,
-      reason: 'not_configured'
-    });
     assert.deepEqual(
-      await sendEmail({ ...email, to: [' '] }, { config, fetch: fake }),
+      await sendEmail(email, { config: null, fetch: fake, record }),
+      {
+        sent: false,
+        reason: 'not_configured'
+      }
+    );
+    assert.deepEqual(
+      await sendEmail({ ...email, to: [' '] }, { config, fetch: fake, record }),
       { sent: false, reason: 'no_recipients' }
     );
     assert.equal(calls.length, 0);
@@ -75,7 +80,7 @@ describe('when email is sent at all', () => {
 describe('sending through Resend', () => {
   it('posts one message to each address once, with the API key', async () => {
     const { fake, calls } = resend(200, { id: 'abc' });
-    assert.deepEqual(await sendEmail(email, { config, fetch: fake }), {
+    assert.deepEqual(await sendEmail(email, { config, fetch: fake, record }), {
       sent: true,
       messageId: 'abc'
     });
@@ -100,14 +105,17 @@ describe('sending through Resend', () => {
       name: 'validation_error',
       message: 'Invalid from'
     });
-    assert.deepEqual(await sendEmail(email, { config, fetch: refused.fake }), {
-      sent: false,
-      reason: 'resend_validation_error'
-    });
+    assert.deepEqual(
+      await sendEmail(email, { config, fetch: refused.fake, record }),
+      {
+        sent: false,
+        reason: 'resend_validation_error'
+      }
+    );
     const down = (async () => {
       throw new TypeError('fetch failed');
     }) as unknown as typeof fetch;
-    assert.deepEqual(await sendEmail(email, { config, fetch: down }), {
+    assert.deepEqual(await sendEmail(email, { config, fetch: down, record }), {
       sent: false,
       reason: 'unreachable'
     });

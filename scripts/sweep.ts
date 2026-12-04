@@ -26,6 +26,7 @@ async function main() {
       r.countryReviewsRaised +
       r.dpaReviewsRaised +
       r.conversationsForgotten +
+      r.emailsForgotten +
       r.breachDeadlinesRaised +
       r.requestDeadlinesRaised +
       r.foiDeadlinesRaised +
@@ -108,6 +109,8 @@ async function main() {
             `${r.documentsQuarantined} file(s) quarantined as infected`,
           r.conversationsForgotten &&
             `${r.conversationsForgotten} assistant conversation(s) forgotten`,
+          r.emailsForgotten &&
+            `${r.emailsForgotten} sent email(s) past retention deleted`,
           r.webhooksDelivered && `${r.webhooksDelivered} webhook(s) delivered`,
           r.webhooksFailed && `${r.webhooksFailed} webhook(s) failed`,
           r.notificationsEmailed &&

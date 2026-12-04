@@ -159,6 +159,7 @@ export const TABLES: readonly TableRule[] = [
   own('sla_policy'),
   own('schedule'),
   own('notification'),
+  own('email_message'),
   own('comment'),
   own('template'),
   child('template_version', 'template', 'template_id'),

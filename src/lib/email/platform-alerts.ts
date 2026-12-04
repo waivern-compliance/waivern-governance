@@ -132,10 +132,17 @@ export function describeTestOutcome(
   }
 }
 
-/** Send to every platform administrator. Never throws; see `sendEmail`. */
+/**
+ * Send to every platform administrator. Never throws; see `sendEmail`. Not
+ * recorded in any organisation's log of emails: no organisation's people
+ * receive it.
+ */
 export async function alertPlatformAdmins(
   message: Omit<Email, 'to'>,
-  options?: Parameters<typeof sendEmail>[1]
+  options: Omit<Parameters<typeof sendEmail>[1], 'record'> = {}
 ): Promise<SendOutcome> {
-  return sendEmail({ ...message, to: platformAdmins() }, options);
+  return sendEmail(
+    { ...message, to: platformAdmins() },
+    { ...options, record: { notRecorded: 'platform-admins' } }
+  );
 }

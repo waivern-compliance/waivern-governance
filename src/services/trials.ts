@@ -274,7 +274,14 @@ export async function requestTrialLink(input: {
         ? trialGoneEmail()
         : trialHasAccountEmail();
   const send: Send =
-    input.send ?? ((mail) => sendEmail(mail, { config: transportConfig() }));
+    input.send ??
+    ((mail) =>
+      // Not in any organisation's log of emails: sign-up comes before there
+      // is an organisation, and the address belongs to nobody in one yet.
+      sendEmail(mail, {
+        config: transportConfig(),
+        record: { notRecorded: 'sign-up' }
+      }));
   const sent = await send({ ...message, to: [email] });
   if (!sent.sent && !input.send && devLinks()) {
     // Development has no mail: the link goes to the server's own log, and

@@ -1072,6 +1072,20 @@
       "when": 1796392897205,
       "tag": "0152_entity_email_authorisation_guards",
       "breakpoints": true
+    },
+    {
+      "idx": 153,
+      "version": "7",
+      "when": 1796400538816,
+      "tag": "0153_email_message",
+      "breakpoints": true
+    },
+    {
+      "idx": 154,
+      "version": "7",
+      "when": 1796400541297,
+      "tag": "0154_email_message_guards",
+      "breakpoints": true
     }
   ]
 }

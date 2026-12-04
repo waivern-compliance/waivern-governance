@@ -4587,6 +4587,16 @@ const NOT_TENANT_SCOPED: Record<string, string> = {
     "platform job run by the sweep for the organisation it is given; reads and marks only that organisation's notifications",
   'agreement-notices.notifyAgreementChanges':
     'platform job run by the sweep for the organisation it is given; reads its agreements and owners and audits only there',
+  'email-log.openEmailRecord':
+    'writes inside withOrganisation for the organisation sendEmail names; isolation is tested in tests/email-log.test.ts',
+  'email-log.settleEmailRecord':
+    'updates inside withOrganisation, filtered by organisation (tests/email-log.test.ts)',
+  'email-log.emailLog':
+    "reads inside withOrganisation; another organisation's emails are refused in tests/email-log.test.ts",
+  'email-log.emailMessageFor':
+    "reads inside withOrganisation; another organisation's email is not found in tests/email-log.test.ts",
+  'email-log.forgetOldEmails':
+    'deletes inside withOrganisation, filtered by organisation (tests/email-log.test.ts)',
   'entity-email.authorisedEntityIds':
     'reads one organisation inside withOrganisation; the organisation cannot write it (tests/entity-email.test.ts)',
   'entity-email.entityEmailFor':
