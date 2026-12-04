@@ -156,3 +156,32 @@ export async function assertRecordIn(
     );
   }
 }
+
+/**
+ * The legal entity a record belongs to, read from the record itself, or null
+ * where it has none (or no such column): for anything that must not take the
+ * entity from the request, such as which entity a mention's email is about.
+ */
+export async function recordEntityId(
+  organisationId: string,
+  type: RecordType,
+  id: string,
+  executor: Reader = db
+): Promise<string | null> {
+  // to_jsonb, so a table without an entity_id column reads as null rather
+  // than failing.
+  const rows = OWN_TABLE.has(type)
+    ? await executor.execute<{ entity_id: string | null }>(sql`
+        select to_jsonb(t) ->> 'entity_id' as entity_id
+        from ${sql.identifier(type)} t
+        where t.id = ${id} and t.organisation_id = ${organisationId}`)
+    : THROUGH_PARENT[type]
+      ? await executor.execute<{ entity_id: string | null }>(sql`
+          select to_jsonb(p) ->> 'entity_id' as entity_id
+          from ${sql.identifier(type)} c
+          join ${sql.identifier(THROUGH_PARENT[type]!.parent)} p
+            on p.id = c.${sql.identifier(THROUGH_PARENT[type]!.key)}
+          where c.id = ${id} and p.organisation_id = ${organisationId}`)
+      : [];
+  return rows[0]?.entity_id ?? null;
+}

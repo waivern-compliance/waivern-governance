@@ -6,7 +6,11 @@ import { appendAuditEvent } from '@/lib/audit';
 import { pathFor } from '@/lib/records';
 
 import type { Actor } from './templates';
-import { assertEntityIn, assertRecordIn } from './tenancy-guards';
+import {
+  assertEntityIn,
+  assertRecordIn,
+  recordEntityId
+} from './tenancy-guards';
 import { queueNotification } from './workflow';
 
 /**
@@ -138,6 +142,14 @@ export async function postComment(input: {
     );
     if (input.entityId)
       await assertEntityIn(input.organisationId, input.entityId);
+    // Which entity a mention's email is about decides whether it may be sent
+    // on Waivern's hosted service, so it is read from the record, never taken
+    // from the form.
+    const recordEntity = await recordEntityId(
+      input.organisationId,
+      input.subjectType,
+      input.subjectId
+    );
 
     const members = await organisationMembers(input.organisationId);
     const { userIds } = findMentions(body, members);
@@ -168,7 +180,7 @@ export async function postComment(input: {
           organisationId: input.organisationId,
           recipient: member.email,
           kind: 'mention',
-          entityId: input.entityId,
+          entityId: recordEntity,
           subject: `${input.actor.actorLabel} mentioned you on ${input.subjectLabel}`,
           // The body carries the comment, so somebody reading it in mail knows
           // whether it needs them before deciding to open anything.

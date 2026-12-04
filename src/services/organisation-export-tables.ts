@@ -132,7 +132,12 @@ export const TABLES: readonly TableRule[] = [
   own('reference_counter'),
   own('framework_profile_item'),
   own('entity_agreement'),
-  own('entity_email_authorisation'),
+  own('entity_email_authorisation', {
+    withhold: {
+      authorised_by_email:
+        "The Waivern operator who switched email on: Waivern's own staff, not the organisation's data."
+    }
+  }),
 
   // Risk.
   own('risk'),

@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { notFound } from 'next/navigation';
 
 import { auth } from '@/auth';
+import { refusable } from '@/lib/edit-result';
 import {
   alertPlatformAdmins,
   describeTestOutcome,
@@ -12,10 +13,7 @@ import {
 import { log } from '@/lib/log';
 import { isPlatformAdmin, platformAdmins } from '@/lib/platform';
 import { requestOrigin } from '@/lib/request-origin';
-import {
-  EntityEmailRefused,
-  setEntityEmailAuthorisation
-} from '@/services/entity-email';
+import { setEntityEmailAuthorisation } from '@/services/entity-email';
 import {
   approveRequest,
   createOrganisation,
@@ -172,22 +170,20 @@ export async function setEntityEmailAction(
   _prev: DecisionResult
 ): Promise<DecisionResult> {
   const email = await operator();
-  try {
-    const { entityName } = await setEntityEmailAuthorisation({
+  let entityName = '';
+  const result = await refusable(async () => {
+    ({ entityName } = await setEntityEmailAuthorisation({
       entityId,
       authorised,
       operatorEmail: email
-    });
-    revalidatePath('/platform');
-    return {
-      ok: true,
-      message: authorised
-        ? `Email is on for ${entityName}. Its people get what they have asked for on their profiles.`
-        : `Email is off for ${entityName}.`
-    };
-  } catch (error) {
-    if (error instanceof EntityEmailRefused)
-      return { ok: false, message: error.message };
-    throw error;
-  }
+    }));
+  });
+  if (!result?.ok) return result;
+  revalidatePath('/platform');
+  return {
+    ok: true,
+    message: authorised
+      ? `Email is on for ${entityName}. Its people get what they have asked for on their profiles.`
+      : `Email is off for ${entityName}.`
+  };
 }

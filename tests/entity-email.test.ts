@@ -11,6 +11,8 @@ import {
   notifications,
   organisations,
   roleAssignments,
+  tasks,
+  trials,
   users
 } from '@/db/schema';
 import {
@@ -18,8 +20,10 @@ import {
   entityAuthorisationRequired
 } from '@/lib/email/member';
 import type { EmailConfig } from '@/lib/email/resend';
+import { postComment } from '@/services/collaboration';
 import {
   authorisedEntityIds,
+  emailAccounts,
   entityEmailFor,
   EntityEmailRefused,
   setEntityEmailAuthorisation
@@ -369,5 +373,69 @@ describe('authorising a legal entity', () => {
       ]),
       [{ id: w.branch.id, name: 'Branch', authorised: false }]
     );
+  });
+});
+
+describe('which legal entity a mention is about', () => {
+  it('is read from the record, whatever entity the form names', async () => {
+    const w = await world();
+    const ann = await w.person('ann', true);
+    const bea = await w.person('bea', true);
+    const [task] = await db
+      .insert(tasks)
+      .values({
+        organisationId: w.org.id,
+        entityId: w.branch.id,
+        type: 'approve_stage',
+        title: 'Review',
+        subjectType: 'assessment',
+        subjectId: crypto.randomUUID(),
+        dueAt: new Date()
+      })
+      .returning();
+    await postComment({
+      organisationId: w.org.id,
+      // Names the authorised entity, though the task is the other one's.
+      entityId: w.main.id,
+      subjectType: 'task',
+      subjectId: task.id,
+      subjectLabel: 'Review',
+      body: `@${bea.email} can you look?`,
+      actor: { actorKind: 'user', actorUserId: ann.id, actorLabel: ann.email }
+    });
+    const [mention] = await db
+      .select()
+      .from(notifications)
+      .where(
+        and(
+          eq(notifications.organisationId, w.org.id),
+          eq(notifications.kind, 'mention')
+        )
+      );
+    assert.equal(mention.entityId, w.branch.id);
+  });
+});
+
+describe('the platform list', () => {
+  it('leaves out trials that have not been converted', async () => {
+    const w = await world();
+    const ann = await w.person('ann', true);
+    assert.ok((await emailAccounts()).some((a) => a.id === w.org.id));
+    const [trial] = await db
+      .insert(trials)
+      .values({
+        organisationId: w.org.id,
+        userId: ann.id,
+        canonicalEmail: ann.email,
+        fictionalDataAcceptedAt: new Date(),
+        endsAt: new Date(Date.now() + 86_400_000)
+      })
+      .returning();
+    assert.ok(!(await emailAccounts()).some((a) => a.id === w.org.id));
+    await db
+      .update(trials)
+      .set({ status: 'converted', convertedAt: new Date() })
+      .where(eq(trials.id, trial.id));
+    assert.ok((await emailAccounts()).some((a) => a.id === w.org.id));
   });
 });

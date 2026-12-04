@@ -37,7 +37,9 @@ export default async function ProfilePage() {
   // Where Waivern runs the service, each legal entity needs its say-so too.
   const notAuthorised = reached?.filter((e) => !e.authorised) ?? [];
   const noneAuthorised =
-    reached !== null && notAuthorised.length === reached.length;
+    reached !== null &&
+    reached.length > 0 &&
+    notAuthorised.length === reached.length;
 
   return (
     <main className="mx-auto max-w-3xl space-y-8 px-6 py-12">

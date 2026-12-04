@@ -464,6 +464,10 @@ describe('creating one directly, kept honest', () => {
       )
     ];
     assert.ok(actions.length >= 4);
+    assert.ok(
+      actions.some(([, name]) => name === 'setEntityEmailAction'),
+      'switching email on for a legal entity is among them'
+    );
     for (const [, name, body] of actions)
       assert.match(
         body.trimStart(),

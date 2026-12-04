@@ -4570,6 +4570,8 @@ const NOT_TENANT_SCOPED: Record<string, string> = {
   'tenancy-guards.assertEntityIn': 'is the check',
   'tenancy-guards.assertMemberOf': 'is the check',
   'tenancy-guards.assertRecordIn': 'is the check',
+  'tenancy-guards.recordEntityId':
+    'reads one record by the organisation it is given, as assertRecordIn does',
   // Platform jobs and shared reference data.
   'countries.seedSharedLibrary':
     'maintains the shared library, which belongs to no organisation',

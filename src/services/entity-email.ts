@@ -1,10 +1,11 @@
-import { and, asc, eq } from 'drizzle-orm';
+import { and, asc, eq, ne, notExists } from 'drizzle-orm';
 
 import { db, withOrganisation } from '@/db/client';
 import {
   entities,
   entityEmailAuthorisations,
-  organisations
+  organisations,
+  trials
 } from '@/db/schema';
 import { appendAuditEvent, type ActorKind } from '@/lib/audit';
 import type { Grant } from '@/lib/rbac';
@@ -79,7 +80,12 @@ export type EmailAccount = {
   }>;
 };
 
-/** Every organisation and its legal entities, with their email authorisation, for the platform page. */
+/**
+ * Every organisation and its legal entities, with their email authorisation,
+ * for the platform page. Trials that have not been converted are left out:
+ * there are as many as people sign up, and a trial emails only the person
+ * trying it whatever is decided here.
+ */
 export async function emailAccounts(): Promise<EmailAccount[]> {
   const rows = await db
     .select({
@@ -95,6 +101,19 @@ export async function emailAccounts(): Promise<EmailAccount[]> {
     .leftJoin(
       entityEmailAuthorisations,
       eq(entityEmailAuthorisations.entityId, entities.id)
+    )
+    .where(
+      notExists(
+        db
+          .select({ id: trials.id })
+          .from(trials)
+          .where(
+            and(
+              eq(trials.organisationId, organisations.id),
+              ne(trials.status, 'converted')
+            )
+          )
+      )
     )
     .orderBy(asc(organisations.name), asc(entities.name));
 
