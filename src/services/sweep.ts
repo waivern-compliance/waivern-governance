@@ -59,6 +59,7 @@ import {
   requestsNeedingAttention
 } from './data-subject-requests';
 import { pruneIntakeAttempts } from './dsr-intake';
+import { forgetOldEmails } from './email-log';
 import { anyEntityUnderDataProtectionLaw } from './entities';
 import { assetsDueForReview, assetsNeedingRenewal } from './information-assets';
 import { reviewsNeedingAttention } from './information-request-reviews';
@@ -120,6 +121,7 @@ export type SweepResult = {
   consentScansFinished: number;
   objectionReviewsRaised: number;
   intakeAttemptsForgotten: number;
+  emailsForgotten: number;
   lapsedReviewsRaised: number;
   aiReviewsRaised: number;
   assetReviewsRaised: number;
@@ -1683,6 +1685,8 @@ export async function sweepOrganisation(
     objectionReviewsRaised: await raiseObjectionReviews(organisationId),
     // Kept a day for rate limiting, then forgotten.
     intakeAttemptsForgotten: await pruneIntakeAttempts(organisationId),
+    // Emails sent are personal data, kept a year (lib/email/log.ts).
+    emailsForgotten: await forgetOldEmails(organisationId),
     lapsedReviewsRaised: await raiseLapsedReviews(organisationId),
     aiReviewsRaised: await raiseAiReviews(organisationId),
     assetReviewsRaised: await raiseAssetReviews(organisationId),

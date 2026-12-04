@@ -77,6 +77,7 @@ Every help topic the application carries, in the order it presents them.
 - [Deleting a legal entity](#deleting-a-legal-entity) - Permanently deletes one legal entity and every record held for it. Irrevocable, so it is confirmed from an emailed link.
 - [Accepting Waivern's terms and Data Processing Agreement](#accepting-waiverns-terms-and-data-processing-agreement) - On Waivern's hosted service, every person accepts the terms for themselves, and each legal entity accepts the terms and a Data Processing Agreement before anybody works in it.
 - [Giving somebody access](#giving-somebody-access) - Grant a role, confine it to one entity, suspend or reinstate. Every change is written to the audit log.
+- [Emails sent](#emails-sent) - Every email sent from Govern about the legal entities you own: to whom, what it said, and whether it went.
 - [The assistant, and what it may not do](#the-assistant-and-what-it-may-not-do) - Optional help from a model your organisation chooses and controls. It drafts and explains; it never decides.
 
 ---
@@ -2535,6 +2536,34 @@ The last active owner cannot be suspended or stripped of that role. An organisat
 **See also:** Roles, and why you cannot see something · Why your screens look different from a colleague's · The audit trail
 
 <sub>Also searchable as: invite, user, member, grant, revoke, suspend, admin, onboard, offboard</sub>
+
+## Emails sent
+
+*Every email sent from Govern about the legal entities you own: to whom, what it said, and whether it went.*
+
+**Screen:** `/app/admin/emails`
+
+### What is here
+
+Every email Govern sends to your organisation's people is recorded before it leaves: alert and action emails people asked for on their profile, notice that the terms or the Data Processing Agreement changed, and the emails that confirm deleting a legal entity. Each shows who it went to, when, what it said word for word, and whether the mail service accepted it.
+
+A failed email is one the mail service refused or could not be reached for. "Outcome not known" means the email was recorded but the send was cut short before it could say how it went.
+
+An email that confirms deleting a legal entity carries a link that works once for the person who asked. The link is removed from the copy kept here, so nobody reading the log holds it.
+
+### Who sees what
+
+Owners only. An owner of one legal entity sees the emails about that entity; an owner of the whole organisation also sees those about all of it, such as a change to the terms or a legal entity deleted. Anyone else, including an owner of a different entity, is told there is no such email, even with its address.
+
+Emails to Waivern's own operators, and the links sent to somebody starting a trial, are not about your organisation's people and are not recorded here.
+
+### How long they are kept
+
+A year. Who was emailed and what they were told are personal data, so each email is deleted a year after it was sent. Deleting a legal entity deletes the emails about it with it.
+
+**See also:** Giving somebody access · Accepting Waivern's terms and Data Processing Agreement · Deleting a legal entity · The audit trail
+
+<sub>Also searchable as: email, mail, notification, sent, log, delivery, outbox, message</sub>
 
 ## The assistant, and what it may not do
 

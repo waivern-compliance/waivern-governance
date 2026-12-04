@@ -677,7 +677,11 @@ describe('simulated colleagues', () => {
         text: 'Please',
         tag: 'test'
       },
-      { config: resend.config, fetch: resend.fetch }
+      {
+        config: resend.config,
+        fetch: resend.fetch,
+        record: { organisationId: t.organisationId, entityId: null }
+      }
     );
     assert.deepEqual(outcome, { sent: false, reason: 'no_recipients' });
     assert.equal(resend.bodies.length, 0);

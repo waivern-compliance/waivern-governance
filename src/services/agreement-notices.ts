@@ -158,7 +158,12 @@ export async function notifyAgreementChanges(
       if (owners.length === 0) continue;
       const outcome = await sendEmail(
         { to: owners.map((o) => o.email), ...changeNoticeEmail(doc, org.name) },
-        { config, fetch: options.fetch }
+        {
+          config,
+          fetch: options.fetch,
+          // About the whole organisation, as its terms are.
+          record: { organisationId, entityId: null }
+        }
       );
       if (!outcome.sent) continue;
       await db.transaction(async (tx) => {

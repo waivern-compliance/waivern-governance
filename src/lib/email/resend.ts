@@ -1,6 +1,9 @@
 import { waivernHosted } from '@/lib/hosting';
 import { log } from '@/lib/log';
 import { isUndeliverable } from '@/lib/trial-rules';
+import { openEmailRecord, settleEmailRecord } from '@/services/email-log';
+
+import type { EmailRecord } from './log';
 
 /**
  * Transactional email, through Resend.
@@ -17,6 +20,10 @@ import { isUndeliverable } from '@/lib/trial-rules';
  *
  * Both need `RESEND_API_KEY` and `EMAIL_FROM`; without them sending is a quiet
  * no-op, as it is in development and tests.
+ *
+ * Every send says where it is recorded for the organisation's owners
+ * (`lib/email/log.ts`), or why it is not. The record is written before the
+ * email leaves: one that cannot be recorded is not sent.
  *
  * Sending never throws. An email is a nudge about something already saved, so
  * a Resend outage must not turn a successful request into an error page.
@@ -78,7 +85,12 @@ export type SendOutcome =
 /** Send one email. Resolves with what happened; never rejects. */
 export async function sendEmail(
   email: Email,
-  options: { config?: EmailConfig | null; fetch?: typeof fetch } = {}
+  options: {
+    /** Where it is recorded, or why it is not. */
+    record: EmailRecord;
+    config?: EmailConfig | null;
+    fetch?: typeof fetch;
+  }
 ): Promise<SendOutcome> {
   const config = options.config === undefined ? emailConfig() : options.config;
   if (!config) return { sent: false, reason: 'not_configured' };
@@ -93,9 +105,51 @@ export async function sendEmail(
   ];
   if (to.length === 0) return { sent: false, reason: 'no_recipients' };
 
+  const record = options.record;
+  let recordId: string | null = null;
+  if ('organisationId' in record) {
+    try {
+      recordId = await openEmailRecord({
+        organisationId: record.organisationId,
+        entityId: record.entityId,
+        kind: email.tag,
+        recipients: to,
+        subject: email.subject,
+        text: email.text,
+        redact: record.redact
+      });
+    } catch (cause) {
+      log('warn', 'email.not_recorded', {
+        tag: email.tag,
+        error: cause instanceof Error ? cause.name : 'unknown'
+      });
+      return { sent: false, reason: 'not_recorded' };
+    }
+  }
+
+  const outcome = await deliver(email, to, config, options.fetch ?? fetch);
+  if (recordId && 'organisationId' in record) {
+    await settleEmailRecord(record.organisationId, recordId, outcome).catch(
+      (cause: unknown) =>
+        log('warn', 'email.not_settled', {
+          tag: email.tag,
+          error: cause instanceof Error ? cause.name : 'unknown'
+        })
+    );
+  }
+  return outcome;
+}
+
+/** Hand one email to Resend. */
+async function deliver(
+  email: Email,
+  to: string[],
+  config: EmailConfig,
+  send: typeof fetch
+): Promise<SendOutcome> {
   const started = Date.now();
   try {
-    const response = await (options.fetch ?? fetch)(ENDPOINT, {
+    const response = await send(ENDPOINT, {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${config.apiKey}`,

@@ -76,6 +76,13 @@ export const CAPABILITIES = [
   'schedule.manage',
   'audit.read',
   'audit.export',
+  /**
+   * Read the emails Govern sent to people about a legal entity: to whom, and
+   * what they said (`services/email-log.ts`). An owner's alone: the
+   * recipients and what they were told are personal data, and the log answers
+   * what went out in the entity's name, which is its owners' to account for.
+   */
+  'email.read',
   /** See who raised a confidential concern. Whistleblowing depends on few people holding this. */
   'concern.confidential',
   /**

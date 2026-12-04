@@ -17,6 +17,7 @@ import {
   erasureDoneEmail,
   erasureLinkEmail
 } from '@/lib/email/entity-erasure';
+import type { EmailRecord } from '@/lib/email/log';
 import { alertPlatformAdmins } from '@/lib/email/platform-alerts';
 import {
   sendEmail,
@@ -65,7 +66,7 @@ export class ErasureRefused extends Error {}
 export const LINK_MINUTES = 30;
 
 type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
-type Send = (email: Email) => Promise<SendOutcome>;
+type Send = (email: Email, record: EmailRecord) => Promise<SendOutcome>;
 
 /** Is `typed` the confirmation? Exactly the phrase, ignoring only space around it. */
 export function confirms(typed: string): boolean {
@@ -196,7 +197,9 @@ export async function requestEntityErasure(input: {
   send?: Send;
 }): Promise<{ sentTo: string; expiresAt: Date }> {
   const send: Send =
-    input.send ?? ((email) => sendEmail(email, { config: transportConfig() }));
+    input.send ??
+    ((email, record) =>
+      sendEmail(email, { config: transportConfig(), record }));
   if (!input.send && !transportConfig() && !devLinks())
     throw new ErasureRefused(
       'This deployment cannot send email, so the deletion cannot be confirmed. Ask whoever runs it to set RESEND_API_KEY and EMAIL_FROM.'
@@ -300,7 +303,16 @@ export async function requestEntityErasure(input: {
     // Development only (`devLinks`): there is no mail to send it with.
     console.info(`[entity-erasure] confirmation link for ${email}: ${url}`);
   } else {
-    const outcome = await send({ ...message, to: [email] });
+    // In the entity's log of emails, less the link: whoever reads the log
+    // must not hold a link that confirms somebody else's deletion.
+    const outcome = await send(
+      { ...message, to: [email] },
+      {
+        organisationId: input.organisationId,
+        entityId: entity.id,
+        redact: [url]
+      }
+    );
     if (!outcome.sent) {
       await withdrawRequest(input.organisationId, erasureId, replaced);
       throw new ErasureRefused(
@@ -520,7 +532,9 @@ export async function confirmEntityErasure(input: {
   );
 
   const send: Send =
-    input.send ?? ((email) => sendEmail(email, { config: transportConfig() }));
+    input.send ??
+    ((email, record) =>
+      sendEmail(email, { config: transportConfig(), record }));
   const done = erasureDoneEmail({
     entityName: result.entityName,
     organisationName: result.organisationName,
@@ -532,10 +546,11 @@ export async function confirmEntityErasure(input: {
   // mail does. The requester gets written confirmation (DPA clause 5(h)); the
   // platform's operators get a record outside the database, so a whole-service
   // restore from an older backup can be followed by deleting it again.
-  const confirmation = await send({
-    ...done,
-    to: [link.erasure.requestedByEmail]
-  });
+  // The entity has gone, so the email is logged against the organisation.
+  const confirmation = await send(
+    { ...done, to: [link.erasure.requestedByEmail] },
+    { organisationId: link.erasure.organisationId, entityId: null }
+  );
   await alertPlatformAdmins({
     ...done,
     subject: `Legal entity deleted: ${result.entityName} (${result.organisationName})`,
@@ -609,6 +624,8 @@ export const KEPT_WITH_ENTITY_ID: Record<string, string> = {
     "Deleted with the entity, by cascade: another entity's scope stops covering it.",
   entity_erasure: 'The record that the entity was deleted, by whom and when.',
   entity_email_authorisation: 'Deleted with the entity, by cascade.',
+  email_message:
+    'Deleted with the entity, by cascade: the emails sent about it go with it.',
   notification:
     'Deleted with the entity, by cascade, as well as by the ids it names.'
 };

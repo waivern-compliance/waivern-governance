@@ -105,6 +105,8 @@ type Planned = {
   id: string;
   /** Set when it needs no sending: why. */
   outcome?: string;
+  /** The legal entity it is about, for the log of emails sent. */
+  entityId?: string | null;
   emails?: Array<{ to: string; message: ReturnType<typeof memberEmail> }>;
 };
 
@@ -196,9 +198,8 @@ export async function deliverNotifications(
         continue;
       }
       const task = n.taskId ? (taskById.get(n.taskId) ?? null) : null;
-      if (
-        !entityAllowsEmail(n.entityId ?? task?.entityId ?? null, authorised)
-      ) {
+      const entityId = n.entityId ?? task?.entityId ?? null;
+      if (!entityAllowsEmail(entityId, authorised)) {
         plans.push({
           id: n.id,
           outcome: 'not emailed: legal entity not authorised for email'
@@ -234,6 +235,7 @@ export async function deliverNotifications(
       const message = memberEmail(notice);
       plans.push({
         id: n.id,
+        entityId,
         emails: wanting.map((p) => ({ to: p.email, message }))
       });
     }
@@ -252,7 +254,11 @@ export async function deliverNotifications(
     for (const e of plan.emails ?? []) {
       const outcome = await sendEmail(
         { ...e.message, to: [e.to] },
-        { config, fetch: options.fetch }
+        {
+          config,
+          fetch: options.fetch,
+          record: { organisationId, entityId: plan.entityId ?? null }
+        }
       );
       if (outcome.sent) sent += 1;
       else failed += 1;
