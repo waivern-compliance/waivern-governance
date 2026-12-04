@@ -281,6 +281,34 @@ export const entities = pgTable(
 );
 
 /**
+ * A legal entity whose people may be sent alert and action emails from
+ * Waivern's shared hosted service (`lib/email/member.ts`). A row means yes;
+ * none means no, which is where every entity starts.
+ *
+ * Waivern's decision as the operator, not the organisation's: only a platform
+ * administrator writes here, and the database refuses writes from work done
+ * for an organisation. Withdrawing deletes the row; the audit trail keeps who
+ * decided what, and when.
+ */
+export const entityEmailAuthorisations = pgTable(
+  'entity_email_authorisation',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    organisationId: uuid('organisation_id')
+      .notNull()
+      .references(() => organisations.id, { onDelete: 'cascade' }),
+    entityId: uuid('entity_id')
+      .notNull()
+      .references(() => entities.id, { onDelete: 'cascade' }),
+    authorisedByEmail: text('authorised_by_email').notNull(),
+    authorisedAt: timestamp('authorised_at', { withTimezone: true })
+      .notNull()
+      .defaultNow()
+  },
+  (t) => [uniqueIndex('entity_email_authorisation_entity_key').on(t.entityId)]
+);
+
+/**
  * Retention varies by record type and follows the client's own corporate
  * retention schedule, so it is data rather than a constant. A profile with a
  * null entity applies organisation-wide; one naming an entity overrides it.

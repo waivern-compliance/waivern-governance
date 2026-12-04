@@ -283,7 +283,7 @@ Comments that mention you appear above the task list. That is where a direct que
 
 Your profile has a choice, off until you turn it on, to be emailed when something needs you: new work that names you or a role you hold, work gone overdue, a mention, and a decision on an assessment you own. Each email names the work and links to it; it never carries a task's description or a comment's words, so the record stays here.
 
-It depends on how your instance is run. On Waivern's free hosted service the choice is shown but cannot be turned on: these emails come with an instance of your own, hosted by Waivern for your organisation alone or by you. Where an instance has them switched on, they arrive within the hour.
+It depends on how your instance is run. On Waivern's hosted service, Waivern switches these emails on for each legal entity, and every entity starts off: until it is on for yours, nothing about that entity is emailed, whatever you choose, and your profile says which of your entities are not switched on. Your choice is kept for when they are. Notices about the whole organisation, such as an export of all its data, are emailed once any of its entities is switched on. On an instance of your own, whoever runs it switches them on for everybody. Where they are on, they arrive within the hour.
 
 ### Dates and service levels
 

@@ -269,6 +269,7 @@ export async function raiseTask(
     subject: input.title,
     body: `${input.description ?? input.title}\nDue ${dueAt.toISOString().slice(0, 10)}.`,
     taskId: task.id,
+    entityId: task.entityId,
     idempotencyKey: `notify:raised:${task.id}`
   });
 
@@ -285,6 +286,8 @@ export async function queueNotification(
     subject: string;
     body: string;
     taskId?: string;
+    /** The legal entity it is about, if any: email on the shared service depends on it. */
+    entityId?: string | null;
     idempotencyKey: string;
   }
 ) {
@@ -754,6 +757,7 @@ export async function decideApproval(input: {
           organisationId: input.organisationId,
           recipient: owner,
           kind: 'assessment.decided',
+          entityId: row.assessment.entityId,
           subject: `${row.assessment.reference} ${row.assessment.title} ${verb}`,
           body: `${row.approval.name}: ${input.actor.actorLabel}\n\n/app/assessments/${row.approval.assessmentId}`,
           idempotencyKey: `decided:${row.approval.assessmentId}:${input.approvalId}`

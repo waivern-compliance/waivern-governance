@@ -607,7 +607,10 @@ export const KEPT_WITH_ENTITY_ID: Record<string, string> = {
   role_assignment: 'Deleted with the entity, by cascade.',
   cyber_scope_entity:
     "Deleted with the entity, by cascade: another entity's scope stops covering it.",
-  entity_erasure: 'The record that the entity was deleted, by whom and when.'
+  entity_erasure: 'The record that the entity was deleted, by whom and when.',
+  entity_email_authorisation: 'Deleted with the entity, by cascade.',
+  notification:
+    'Deleted with the entity, by cascade, as well as by the ids it names.'
 };
 
 /**

@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { notFound } from 'next/navigation';
 
 import { auth } from '@/auth';
+import { refusable } from '@/lib/edit-result';
 import {
   alertPlatformAdmins,
   describeTestOutcome,
@@ -12,6 +13,7 @@ import {
 import { log } from '@/lib/log';
 import { isPlatformAdmin, platformAdmins } from '@/lib/platform';
 import { requestOrigin } from '@/lib/request-origin';
+import { setEntityEmailAuthorisation } from '@/services/entity-email';
 import {
   approveRequest,
   createOrganisation,
@@ -156,4 +158,32 @@ export async function decideTrialAction(
       return { ok: false, message: error.message };
     throw error;
   }
+}
+
+/**
+ * Authorise a legal entity's people to be sent alert and action emails, or
+ * withdraw it. Waivern's decision, so a platform administrator's alone.
+ */
+export async function setEntityEmailAction(
+  entityId: string,
+  authorised: boolean,
+  _prev: DecisionResult
+): Promise<DecisionResult> {
+  const email = await operator();
+  let entityName = '';
+  const result = await refusable(async () => {
+    ({ entityName } = await setEntityEmailAuthorisation({
+      entityId,
+      authorised,
+      operatorEmail: email
+    }));
+  });
+  if (!result?.ok) return result;
+  revalidatePath('/platform');
+  return {
+    ok: true,
+    message: authorised
+      ? `Email is on for ${entityName}. Its people get what they have asked for on their profiles.`
+      : `Email is off for ${entityName}.`
+  };
 }

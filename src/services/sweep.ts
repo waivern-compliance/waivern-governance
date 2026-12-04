@@ -395,6 +395,7 @@ async function recordBreaches(organisationId: string): Promise<number> {
         subject: `Overdue: ${task.title}`,
         body: `Due ${task.dueAt?.toISOString().slice(0, 10)}, still ${task.status}.`,
         taskId: task.id,
+        entityId: task.entityId,
         idempotencyKey: `notify:breach:${task.id}`
       });
       count += 1;

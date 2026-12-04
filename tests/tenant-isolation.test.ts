@@ -4570,6 +4570,8 @@ const NOT_TENANT_SCOPED: Record<string, string> = {
   'tenancy-guards.assertEntityIn': 'is the check',
   'tenancy-guards.assertMemberOf': 'is the check',
   'tenancy-guards.assertRecordIn': 'is the check',
+  'tenancy-guards.recordEntityId':
+    'reads one record by the organisation it is given, as assertRecordIn does',
   // Platform jobs and shared reference data.
   'countries.seedSharedLibrary':
     'maintains the shared library, which belongs to no organisation',
@@ -4585,6 +4587,14 @@ const NOT_TENANT_SCOPED: Record<string, string> = {
     "platform job run by the sweep for the organisation it is given; reads and marks only that organisation's notifications",
   'agreement-notices.notifyAgreementChanges':
     'platform job run by the sweep for the organisation it is given; reads its agreements and owners and audits only there',
+  'entity-email.authorisedEntityIds':
+    'reads one organisation inside withOrganisation; the organisation cannot write it (tests/entity-email.test.ts)',
+  'entity-email.entityEmailFor':
+    "reads one organisation's entities inside withOrganisation, for the signed-in person's own grants",
+  'entity-email.emailAccounts':
+    "the platform administrators' list of every organisation's entities, read as the owner",
+  'entity-email.setEntityEmailAuthorisation':
+    "a platform administrator's decision, written as the owner because the tenant role may not; the organisation comes from the entity, never the request",
   'member-email.setEmailNotifications':
     "a person's own choice, held on their user row, which belongs to no organisation",
   'member-email.emailNotificationsFor':

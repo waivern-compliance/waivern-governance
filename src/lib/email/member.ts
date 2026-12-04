@@ -9,15 +9,16 @@ import { transportConfig, type Email, type EmailConfig } from './resend';
  * them or their role, work of theirs gone overdue, a mention, a decision on an
  * assessment they own.
  *
- * Sent only when both hold:
+ * Sent only when all of these hold:
  *
  * 1. the deployment has switched member email on, with `NOTIFICATION_EMAILS`
- *    set to "true" (and a Resend key and sender to send with); and
- * 2. the person has turned it on in their profile. It starts off.
- *
- * Never on Waivern's shared hosted service. There the choice is shown but
- * greyed out: email to an organisation's people comes with an instance of
- * its own, run by Waivern or by the organisation.
+ *    set to "true" (and a Resend key and sender to send with);
+ * 2. where Waivern runs the service (`WAIVERN_HOSTED`), as it does the shared
+ *    hosted one, Waivern has authorised the legal entity the notice is about
+ *    (`entity_email_authorisation`), from the platform page. A copy run by
+ *    anybody else needs no such step: whoever runs it decides for everybody
+ *    on it, with `NOTIFICATION_EMAILS`; and
+ * 3. the person has turned it on in their profile. It starts off.
  *
  * What an email says is kept short on purpose. It names the work and links to
  * it; it does not carry a task's description or a comment's words, so records
@@ -26,8 +27,6 @@ import { transportConfig, type Email, type EmailConfig } from './resend';
  */
 
 export type MemberEmailState =
-  /** Waivern's shared service: never, whatever is set. */
-  | 'hosted'
   /** `NOTIFICATION_EMAILS` is not "true". */
   | 'off'
   /** Switched on, but there is no Resend key or sender to send with. */
@@ -37,7 +36,6 @@ export type MemberEmailState =
 type Env = Record<string, string | undefined>;
 
 export function memberEmailState(env: Env = process.env): MemberEmailState {
-  if (waivernHosted(env)) return 'hosted';
   if (env.NOTIFICATION_EMAILS !== 'true') return 'off';
   return transportConfig(env) ? 'on' : 'not_configured';
 }
@@ -45,6 +43,30 @@ export function memberEmailState(env: Env = process.env): MemberEmailState {
 /** What sending member email needs, or null where it should not be sent. */
 export function memberEmailConfig(env: Env = process.env): EmailConfig | null {
   return memberEmailState(env) === 'on' ? transportConfig(env) : null;
+}
+
+/**
+ * Whether each legal entity needs Waivern's authorisation before its people
+ * are emailed: wherever Waivern runs the service, since mail from it goes out
+ * from Waivern's account on the organisations' behalf.
+ */
+export function entityAuthorisationRequired(env: Env = process.env): boolean {
+  return waivernHosted(env);
+}
+
+/**
+ * Whether a notice may be emailed, given the entities authorised for email,
+ * or null where no authorisation is needed. A notice about one legal entity
+ * needs that entity authorised. One about the whole organisation (an export
+ * of all its data, a legal entity deleted) needs any of its entities to be:
+ * it goes to the organisation's owners, whom no single entity holds.
+ */
+export function entityAllowsEmail(
+  entityId: string | null,
+  authorised: ReadonlySet<string> | null
+): boolean {
+  if (!authorised) return true;
+  return entityId ? authorised.has(entityId) : authorised.size > 0;
 }
 
 /**
