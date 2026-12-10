@@ -77,7 +77,7 @@ import { propertiesDueForRescan } from './storage-inventory';
 import { suppliersDueForReview } from './supplier-review';
 import { dpasNeedingAttention, EXPIRING_WITHIN_LABEL } from './third-party';
 import { purgeEndedTrials } from './trials';
-import { deliverPending } from './webhooks';
+import { deliverPending, type AbandonedDelivery } from './webhooks';
 import { OPEN_TASK, queueNotification, raiseTask } from './workflow';
 
 /**
@@ -107,6 +107,7 @@ export type SweepResult = {
   acceptanceReviewsRaised: number;
   mitigationRemindersRaised: number;
   breachesRecorded: number;
+  dueSoonReminded: number;
   countryReviewsRaised: number;
   dpaReviewsRaised: number;
   conversationsForgotten: number;
@@ -404,6 +405,66 @@ async function recordBreaches(organisationId: string): Promise<number> {
     });
   }
   return count;
+}
+
+/**
+ * Remind whoever holds a task once a quarter of its time is left.
+ *
+ * Telling somebody only once work is overdue tells them too late to do it.
+ * A quarter is a day of a four-day service level, and eighteen hours of the
+ * seventy-two to report a breach: enough to act on. A task raised with less
+ * than half its time left (a short date set by hand) has only just been
+ * announced, so it is not announced again. One reminder per task, ever.
+ */
+async function remindDueSoon(organisationId: string): Promise<number> {
+  const due = await db
+    .select()
+    .from(tasks)
+    .where(
+      and(
+        eq(tasks.organisationId, organisationId),
+        inArray(tasks.status, OPEN_TASK),
+        isNull(tasks.breachedAt),
+        isNotNull(tasks.slaHours),
+        sql`${tasks.dueAt} > now()`,
+        sql`${tasks.dueAt} <= now() + ${tasks.slaHours} * interval '15 minutes'`,
+        sql`${tasks.createdAt} <= ${tasks.dueAt} - ${tasks.slaHours} * interval '30 minutes'`,
+        notExists(
+          db
+            .select({ one: sql`1` })
+            .from(notifications)
+            .where(
+              and(
+                eq(notifications.organisationId, organisationId),
+                eq(
+                  notifications.idempotencyKey,
+                  sql`'notify:due-soon:' || ${tasks.id}`
+                )
+              )
+            )
+        )
+      )
+    );
+
+  for (const task of due) {
+    await db.transaction((tx) =>
+      queueNotification(tx, {
+        organisationId,
+        recipient:
+          task.assigneeEmail ??
+          task.assigneeUserId ??
+          task.assigneeRole ??
+          'unassigned',
+        kind: 'task.due_soon',
+        subject: `Due soon: ${task.title}`,
+        body: `Due ${task.dueAt?.toISOString().slice(0, 10)}, still ${task.status}.`,
+        taskId: task.id,
+        entityId: task.entityId,
+        idempotencyKey: `notify:due-soon:${task.id}`
+      })
+    );
+  }
+  return due.length;
 }
 
 /**
@@ -1653,6 +1714,27 @@ async function scanStoredDocuments(
   return done;
 }
 
+/**
+ * Tell the organisation of webhook deliveries given up after every retry.
+ * Whatever subscribed has now missed an event for good, and nobody watching
+ * the subscriber would know why.
+ */
+async function tellOfAbandonedDeliveries(abandoned: AbandonedDelivery[]) {
+  if (abandoned.length === 0) return;
+  await db.transaction(async (tx) => {
+    for (const d of abandoned) {
+      await queueNotification(tx, {
+        organisationId: d.organisationId,
+        recipient: 'owner|privacy_admin',
+        kind: 'webhook.abandoned',
+        subject: `Sending the ${d.event} event to ${d.connectionName} was given up after every retry`,
+        body: '/app/admin',
+        idempotencyKey: `webhook-abandoned:${d.id}`
+      });
+    }
+  });
+}
+
 export async function sweepOrganisation(
   organisationId: string
 ): Promise<SweepResult> {
@@ -1666,6 +1748,7 @@ export async function sweepOrganisation(
     acceptanceReviewsRaised: await reviewLapsedAcceptances(organisationId),
     mitigationRemindersRaised: await remindOverdueMitigations(organisationId),
     breachesRecorded: await recordBreaches(organisationId),
+    dueSoonReminded: await remindDueSoon(organisationId),
     countryReviewsRaised: await raiseCountryReviews(organisationId),
     dpaReviewsRaised: await raiseDpaReviews(organisationId),
     // Retention is a promise, and a promise nothing enforces is a claim.
@@ -1713,6 +1796,7 @@ export async function sweepOrganisation(
   const delivery = await deliverPending(organisationId);
   result.webhooksDelivered = delivery.delivered;
   result.webhooksFailed = delivery.failed;
+  await tellOfAbandonedDeliveries(delivery.abandoned);
   // Then email, for the people who asked for it, where it is switched on.
   result.notificationsEmailed = (
     await deliverNotifications(organisationId)

@@ -282,7 +282,11 @@ Comments that mention you appear above the task list. That is where a direct que
 
 ### Being told by email
 
-Your profile has a choice, off until you turn it on, to be emailed when something needs you: new work that names you or a role you hold, work gone overdue, a mention, and a decision on an assessment you own. Each email names the work and links to it; it never carries a task's description or a comment's words, so the record stays here.
+Your profile has a choice, off until you turn it on, to be emailed when something needs you. Each email names the work and links to it; it never carries a task's description or a comment's words, so the record stays here.
+
+Under that choice, your profile lists each kind of alert, to keep or turn off: new work, work due soon (once a quarter of its time is left), overdue work, work handed to you, mentions, comments on records you own, decisions on your assessments, your risks moving outside appetite, risk appetite waiting for your sign-off and decisions on appetite you proposed, AI systems proposed through an integration, webhook deliveries given up, and roles given to you or taken away. Comments on records you own start off; the rest start on.
+
+Some are always sent while your email is on. Work on a statutory deadline - a breach report, a request from a data subject, a complaint or a freedom of information request - is sent however you set work in general, so nobody misses the one reminder a regulator would ask about. Owners are always told when all of the organisation's data is exported or a legal entity is deleted.
 
 It depends on how your instance is run. On Waivern's hosted service, Waivern switches these emails on for each legal entity, and every entity starts off: until it is on for yours, nothing about that entity is emailed, whatever you choose, and your profile says which of your entities are not switched on. Your choice is kept for when they are. Notices about the whole organisation, such as an export of all its data, are emailed once any of its entities is switched on. On an instance of your own, whoever runs it switches them on for everybody. Where they are on, they arrive within the hour.
 
@@ -481,6 +485,8 @@ A statement says in words what the organisation will and will not take on, and n
 ### Proposing and signing off
 
 Anyone with an organisation-wide role that manages risk can propose an appetite. It changes nothing until an approver with an organisation-wide role signs it off, naming where it was agreed - and the person who proposed it cannot be the one who signs it off.
+
+A proposal raises a task for the approvers with an organisation-wide role, or for the owners where nobody holds one, and each of them but its author is told by email if they asked for it. Its author is told when it is approved or rejected, and once one is approved, the owner of any risk it puts outside appetite is told too.
 
 A signed-off statement replaces the one before it, which stays on the record. Each carries a review date; when it passes, the privacy administrators are given a task to confirm or replace it.
 

@@ -9,7 +9,8 @@ import type { Actor } from './templates';
 import {
   assertEntityIn,
   assertRecordIn,
-  recordEntityId
+  recordEntityId,
+  recordOwnerId
 } from './tenancy-guards';
 import { queueNotification } from './workflow';
 
@@ -151,6 +152,12 @@ export async function postComment(input: {
       input.subjectId
     );
 
+    const owner = await recordOwnerId(
+      input.organisationId,
+      input.subjectType,
+      input.subjectId
+    );
+
     const members = await organisationMembers(input.organisationId);
     const { userIds } = findMentions(body, members);
     // Mentioning yourself is a way of writing, not a request to be told.
@@ -191,6 +198,23 @@ export async function postComment(input: {
           idempotencyKey: `mention:${row.id}:${id}`
         });
       }
+
+      // The owner hears of discussion on their record even when nobody names
+      // them, if they asked to; a mention has told them already.
+      if (
+        owner &&
+        owner !== input.actor.actorUserId &&
+        !userIds.includes(owner)
+      )
+        await queueNotification(tx, {
+          organisationId: input.organisationId,
+          recipient: owner,
+          kind: 'comment.on_owned',
+          entityId: recordEntity,
+          subject: `${input.actor.actorLabel} commented on ${input.subjectLabel}, which you own`,
+          body: pathFor(input.subjectType, input.subjectId) ?? '',
+          idempotencyKey: `comment-owner:${row.id}`
+        });
 
       await appendAuditEvent(tx, {
         ...input.actor,

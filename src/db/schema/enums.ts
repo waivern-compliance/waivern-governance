@@ -710,7 +710,9 @@ export const taskType = pgEnum('task_type', [
   /** A version of a policy is waiting for somebody other than its author to approve it. */
   'policy_approval',
   /** Policies in force are past their review date. */
-  'policy_review'
+  'policy_review',
+  /** A proposed risk appetite is waiting for somebody other than its author to sign it off. */
+  'appetite_approval'
 ]);
 
 /** Where a policy stands: drafted, in force, or withdrawn and kept. */

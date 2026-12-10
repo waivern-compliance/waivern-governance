@@ -72,10 +72,19 @@ export async function queueEvent(
   }
 }
 
+/** A delivery given up for good, for the sweep to tell the organisation of. */
+export type AbandonedDelivery = {
+  id: string;
+  organisationId: string;
+  event: string;
+  connectionName: string;
+};
+
 export type DeliveryRun = {
   attempted: number;
   delivered: number;
   failed: number;
+  abandoned: AbandonedDelivery[];
 };
 
 /**
@@ -109,7 +118,19 @@ export async function deliverPending(
     )
     .limit(100);
 
-  const run: DeliveryRun = { attempted: 0, delivered: 0, failed: 0 };
+  const run: DeliveryRun = {
+    attempted: 0,
+    delivered: 0,
+    failed: 0,
+    abandoned: []
+  };
+  const abandon = (d: typeof webhookDeliveries.$inferSelect, name: string) =>
+    run.abandoned.push({
+      id: d.id,
+      organisationId: d.organisationId,
+      event: d.event,
+      connectionName: name
+    });
 
   for (const { delivery, connection } of due) {
     run.attempted += 1;
@@ -138,6 +159,7 @@ export async function deliverPending(
         })
         .where(eq(webhookDeliveries.id, delivery.id));
       run.failed += 1;
+      abandon(delivery, connection.name);
       continue;
     }
 
@@ -195,6 +217,7 @@ export async function deliverPending(
         })
         .where(eq(webhookDeliveries.id, delivery.id));
       run.failed += 1;
+      if (exhausted) abandon(delivery, connection.name);
     }
   }
 

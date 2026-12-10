@@ -13,6 +13,11 @@ import {
   users
 } from '@/db/schema';
 import {
+  CHOOSABLE_KINDS,
+  wantsAlert,
+  type AlertKind
+} from '@/lib/email/alerts';
+import {
   memberEmail,
   memberEmailConfig,
   memberEmailState,
@@ -20,8 +25,10 @@ import {
 } from '@/lib/email/member';
 import type { EmailConfig } from '@/lib/email/resend';
 import {
+  alertChoicesFor,
   deliverNotifications,
   emailNotificationsFor,
+  setAlertChoices,
   setEmailNotifications
 } from '@/services/member-email';
 
@@ -201,7 +208,7 @@ describe('what the email says', () => {
     );
     assert.match(
       m.text,
-      /turn them off on your profile: https:\/\/govern\.example\/app\/profile/
+      /choose which you get, or stop them, see your profile: https:\/\/govern\.example\/app\/profile/
     );
     assert.equal(m.tag, 'task-raised');
   });
@@ -364,5 +371,132 @@ describe("a person's own choice", () => {
     assert.ok(on.changedAt);
     await setEmailNotifications(user.id, false);
     assert.equal((await emailNotificationsFor(user.id)).on, false);
+  });
+});
+
+describe('choosing which alerts', () => {
+  it('follows each default until the person changes it', () => {
+    assert.equal(wantsAlert({}, 'mention'), true);
+    assert.equal(wantsAlert({}, 'comment.on_owned'), false);
+    assert.equal(wantsAlert({ mention: false }, 'mention'), false);
+    assert.equal(
+      wantsAlert({ 'comment.on_owned': true }, 'comment.on_owned'),
+      true
+    );
+  });
+
+  it('always sends a statutory deadline, and what is locked', () => {
+    const noWork = {
+      'task.raised': false,
+      'task.due_soon': false,
+      'task.sla_breached': false
+    };
+    for (const type of [
+      'breach_deadline',
+      'dsr_deadline',
+      'complaint_deadline',
+      'foi_deadline'
+    ]) {
+      assert.equal(wantsAlert(noWork, 'task.raised', type), true, type);
+      assert.equal(wantsAlert(noWork, 'task.due_soon', type), true, type);
+      assert.equal(wantsAlert(noWork, 'task.sla_breached', type), true, type);
+    }
+    assert.equal(wantsAlert(noWork, 'task.raised', 'review_assessment'), false);
+    assert.ok(!CHOOSABLE_KINDS.includes('organisation.exported'));
+    assert.ok(!CHOOSABLE_KINDS.includes('entity.deleted'));
+    assert.equal(wantsAlert({}, 'entity.deleted'), true);
+  });
+
+  it('keeps only the choices that differ from the default', async () => {
+    const [user] = await db
+      .insert(users)
+      .values({ email: `kinds-${crypto.randomUUID()}@example.org` })
+      .returning();
+    assert.deepEqual(await alertChoicesFor(user.id), {});
+    const everyDefault = new Set<AlertKind>(
+      CHOOSABLE_KINDS.filter((k) => k !== 'comment.on_owned')
+    );
+    everyDefault.delete('mention');
+    everyDefault.add('comment.on_owned');
+    await setAlertChoices(user.id, everyDefault);
+    assert.deepEqual(await alertChoicesFor(user.id), {
+      mention: false,
+      'comment.on_owned': true
+    });
+    await setAlertChoices(
+      user.id,
+      new Set(CHOOSABLE_KINDS.filter((k) => k !== 'comment.on_owned'))
+    );
+    assert.deepEqual(await alertChoicesFor(user.id), {});
+  });
+
+  it('emails only those who kept that kind of alert, except for a statutory deadline', async () => {
+    const w = await world();
+    const ann = await w.person('ann', { optedIn: true, role: 'privacy_admin' });
+    const bea = await w.person('bea', { optedIn: true, role: 'privacy_admin' });
+    await setAlertChoices(
+      ann.id,
+      new Set(CHOOSABLE_KINDS.filter((k) => k !== 'task.raised'))
+    );
+    await setAlertChoices(
+      bea.id,
+      new Set(CHOOSABLE_KINDS.filter((k) => k !== 'task.raised'))
+    );
+
+    const ordinary = await w.notice({
+      recipient: 'privacy_admin',
+      kind: 'task.raised',
+      taskId: w.task.id
+    });
+    const [deadline] = await db
+      .insert(tasks)
+      .values({
+        organisationId: w.org.id,
+        entityId: w.entity.id,
+        type: 'breach_deadline',
+        title: 'Report BR-2026-0001 to the ICO',
+        subjectType: 'breach',
+        subjectId: crypto.randomUUID(),
+        assigneeRole: 'privacy_admin'
+      })
+      .returning();
+    const statutory = await w.notice({
+      recipient: 'privacy_admin',
+      kind: 'task.raised',
+      taskId: deadline.id
+    });
+
+    const { fake, sent } = resend();
+    await deliverNotifications(w.org.id, { config, fetch: fake });
+    assert.equal(
+      (await w.read(ordinary.id)).outcome,
+      'not emailed: everybody turned this kind of alert off'
+    );
+    assert.equal((await w.read(statutory.id)).outcome, 'emailed 2');
+    assert.ok(sent.every((e) => e.subject.includes('BR-2026-0001')));
+  });
+
+  it('emails somebody holding two of the roles named once', async () => {
+    const w = await world();
+    const ann = await w.person('ann', { optedIn: true, role: 'privacy_admin' });
+    const [m] = await db
+      .select()
+      .from(memberships)
+      .where(eq(memberships.userId, ann.id));
+    await db
+      .insert(roleAssignments)
+      .values({ membershipId: m.id, role: 'owner', scope: 'organisation' });
+    const n = await w.notice({
+      recipient: 'owner|privacy_admin',
+      kind: 'webhook.abandoned'
+    });
+
+    const { fake, sent } = resend();
+    await deliverNotifications(w.org.id, { config, fetch: fake });
+    assert.deepEqual(
+      sent.map((e) => e.to),
+      [[ann.email]]
+    );
+    assert.equal((await w.read(n.id)).outcome, 'emailed 1');
   });
 });

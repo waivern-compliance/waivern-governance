@@ -4572,6 +4572,8 @@ const NOT_TENANT_SCOPED: Record<string, string> = {
   'tenancy-guards.assertRecordIn': 'is the check',
   'tenancy-guards.recordEntityId':
     'reads one record by the organisation it is given, as assertRecordIn does',
+  'tenancy-guards.recordOwnerId':
+    'reads one record by the organisation it is given, as recordEntityId does',
   // Platform jobs and shared reference data.
   'countries.seedSharedLibrary':
     'maintains the shared library, which belongs to no organisation',
@@ -4609,6 +4611,10 @@ const NOT_TENANT_SCOPED: Record<string, string> = {
     "a person's own choice, held on their user row, which belongs to no organisation",
   'member-email.emailNotificationsFor':
     'a person reading their own choice from their user row',
+  'member-email.setAlertChoices':
+    "a person's own choices about each kind of alert, held against their account, which belongs to no organisation",
+  'member-email.alertChoicesFor':
+    'a person reading their own choices about each kind of alert',
   'tour.tourStateFor':
     'a person reading their own answer to the guided tour from their user row, which belongs to no organisation',
   'contributor-links.redeemContributorLink':
@@ -4689,6 +4695,8 @@ const NOT_TENANT_SCOPED: Record<string, string> = {
     'given a document already read within the organisation',
   'risks.insertRisk':
     "called inside a caller's transaction, with that caller's organisation; checks the entity, owner and assessment belong to it",
+  'risks.tellOwnerIfNowOutside':
+    "called inside a caller's transaction, with that caller's organisation and a risk it has already read within it",
   'risks.insertMitigation':
     "called inside a caller's transaction, with that caller's organisation; finds the risk only within it",
   'risks.liveAcceptance': 'not called by the application',

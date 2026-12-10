@@ -64,6 +64,7 @@ import {
 } from './ropa';
 import type { Actor } from './templates';
 import { canonicalise as canonicaliseByHand } from './third-party';
+import { queueNotification } from './workflow';
 
 /** A record the Act's rules refuse is skipped with the reason, not the whole batch. */
 class RecordRefused extends Error {}
@@ -546,6 +547,34 @@ export async function ingestVendors(
  * the register; an unknown name is recorded as the vendor rather than creating
  * a supplier nobody has looked at.
  */
+/**
+ * Tell AI governance of systems an integration has proposed: one notice per
+ * legal entity per push, however many it brought, since a push of forty is
+ * one piece of work to look at, not forty.
+ */
+async function tellOfProposals(
+  connection: AuthedConnection,
+  proposed: Map<string, string[]>
+) {
+  if (proposed.size === 0) return;
+  await db.transaction(async (tx) => {
+    for (const [entityId, ids] of proposed) {
+      await queueNotification(tx, {
+        organisationId: connection.organisationId,
+        recipient: 'ai_governance|ai_governance_lead',
+        kind: 'ai_system.proposed',
+        entityId,
+        subject:
+          ids.length === 1
+            ? `${connection.name} proposed an AI system, waiting for a decision`
+            : `${connection.name} proposed ${ids.length} AI systems, waiting for a decision`,
+        body: ids.length === 1 ? `/app/ai/${ids[0]}` : '/app/ai',
+        idempotencyKey: `ai-proposed:${ids[0]}`
+      });
+    }
+  });
+}
+
 export async function ingestAiUseCases(
   connection: AuthedConnection,
   records: AiUseCaseIn[]
@@ -558,6 +587,8 @@ export async function ingestAiUseCases(
       skipped: []
     };
     const actor = connectionActor(connection);
+    // New systems waiting for somebody to decide on them, by legal entity.
+    const proposed = new Map<string, string[]>();
 
     const entityOf = entityResolver(connection.organisationId, connection);
     for (const r of records) {
@@ -689,8 +720,14 @@ export async function ingestAiUseCases(
             .set(adm)
             .where(eq(aiUseCases.id, created.id));
         outcome.created += 1;
+        if (created.lifecycleStage === 'proposed')
+          proposed.set(entity.entityId, [
+            ...(proposed.get(entity.entityId) ?? []),
+            created.id
+          ]);
       });
     }
+    await tellOfProposals(connection, proposed);
     return outcome;
   });
 }

@@ -16,7 +16,7 @@ import {
 import { suggestionByKey } from '@/lib/ai-frameworks';
 import { appendAuditEvent } from '@/lib/audit';
 import { nextReference } from '@/lib/references';
-import { judge } from '@/lib/risk/appetite';
+import { judge, type AppetiteInForce } from '@/lib/risk/appetite';
 import {
   DEFAULT_SCALE,
   rate,
@@ -32,6 +32,7 @@ import {
   assertRecordIn
 } from './tenancy-guards';
 import { queueEvent } from './webhooks';
+import { queueNotification } from './workflow';
 
 type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
 
@@ -148,6 +149,51 @@ export async function insertRisk(tx: Tx, input: RiskInput) {
   return risk;
 }
 
+type Judged = {
+  id: string;
+  reference: string;
+  title: string;
+  entityId: string;
+  ownerId: string | null;
+  category: string | null;
+  residualTier: RiskTier | null;
+  status: string;
+};
+
+/**
+ * Tell a risk's owner it has gone outside appetite, if it was not already:
+ * re-rated above what is tolerated, or a new appetite statement tolerating
+ * less than it carries. Only the move is announced. A risk that stays outside
+ * is on the register for anybody to see, and repeating it is noise.
+ */
+export async function tellOwnerIfNowOutside(
+  tx: Tx,
+  input: {
+    organisationId: string;
+    before: Judged;
+    after: Judged;
+    inForceBefore: AppetiteInForce;
+    inForceAfter: AppetiteInForce;
+    because: string;
+    actor: Actor;
+  }
+) {
+  const was = judge(input.before, input.inForceBefore).state;
+  const now = judge(input.after, input.inForceAfter).state;
+  const owner = input.after.ownerId;
+  if (now !== 'outside' || was === 'outside') return;
+  if (!owner || owner === input.actor.actorUserId) return;
+  await queueNotification(tx, {
+    organisationId: input.organisationId,
+    recipient: owner,
+    kind: 'risk.outside_appetite',
+    entityId: input.after.entityId,
+    subject: `${input.after.reference} ${input.after.title} is now outside risk appetite: ${input.because}`,
+    body: `/app/risks/${input.after.id}`,
+    idempotencyKey: `outside-appetite:${input.after.id}:${crypto.randomUUID()}`
+  });
+}
+
 /**
  * Record the residual rating after mitigations.
  *
@@ -197,6 +243,17 @@ export async function setResidual(input: {
         })
         .where(eq(risks.id, input.riskId))
         .returning();
+
+      const inForce = await appetiteInForce(input.organisationId, tx);
+      await tellOwnerIfNowOutside(tx, {
+        organisationId: input.organisationId,
+        before: existing,
+        after: updated,
+        inForceBefore: inForce,
+        inForceAfter: inForce,
+        because: `${input.actor.actorLabel} rated it ${residual.tier} after mitigation`,
+        actor: input.actor
+      });
 
       await appendAuditEvent(tx, {
         ...input.actor,

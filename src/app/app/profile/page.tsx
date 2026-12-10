@@ -3,7 +3,6 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 
 import {
-  EMAILED_KINDS,
   entityAuthorisationRequired,
   memberEmailState,
   STALE_AFTER_HOURS
@@ -11,7 +10,10 @@ import {
 import { getActiveSession } from '@/lib/session';
 import { TOUR_START_HREF } from '@/lib/tour/steps';
 import { entityEmailFor } from '@/services/entity-email';
-import { emailNotificationsFor } from '@/services/member-email';
+import {
+  alertChoicesFor,
+  emailNotificationsFor
+} from '@/services/member-email';
 
 import { EmailNotificationsForm } from './EmailNotificationsForm';
 
@@ -25,8 +27,9 @@ export default async function ProfilePage() {
   if (!active) redirect('/sign-in');
 
   const state = memberEmailState();
-  const [choice, reached] = await Promise.all([
+  const [choice, alerts, reached] = await Promise.all([
     emailNotificationsFor(active.userId),
+    alertChoicesFor(active.userId),
     entityAuthorisationRequired()
       ? entityEmailFor(
           active.membership.organisationId,
@@ -84,13 +87,10 @@ export default async function ProfilePage() {
           Each one names the work and links to it; it does not carry the
           record&rsquo;s contents.
         </p>
-        <ul className="list-disc space-y-0.5 pl-5 text-sm text-ink-soft">
-          {Object.values(EMAILED_KINDS).map((label) => (
-            <li key={label}>{label}</li>
-          ))}
-        </ul>
-
-        <EmailNotificationsForm on={choice.on} />
+        <EmailNotificationsForm
+          on={choice.on}
+          choices={alerts}
+        />
 
         {state !== 'on' ? (
           <p className="max-w-prose text-sm text-ink-soft">

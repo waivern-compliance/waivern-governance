@@ -158,9 +158,38 @@ export async function assertRecordIn(
 }
 
 /**
+ * One column of a record, read from the record itself, or from its parent for
+ * a record that reaches its organisation through one. Null where it has none
+ * (or no such column): to_jsonb, so a table without it reads as null rather
+ * than failing.
+ */
+async function recordField(
+  organisationId: string,
+  type: RecordType,
+  id: string,
+  column: 'entity_id' | 'owner_id',
+  executor: Reader
+): Promise<string | null> {
+  const rows = OWN_TABLE.has(type)
+    ? await executor.execute<{ value: string | null }>(sql`
+        select to_jsonb(t) ->> ${column} as value
+        from ${sql.identifier(type)} t
+        where t.id = ${id} and t.organisation_id = ${organisationId}`)
+    : THROUGH_PARENT[type]
+      ? await executor.execute<{ value: string | null }>(sql`
+          select to_jsonb(p) ->> ${column} as value
+          from ${sql.identifier(type)} c
+          join ${sql.identifier(THROUGH_PARENT[type]!.parent)} p
+            on p.id = c.${sql.identifier(THROUGH_PARENT[type]!.key)}
+          where c.id = ${id} and p.organisation_id = ${organisationId}`)
+      : [];
+  return rows[0]?.value ?? null;
+}
+
+/**
  * The legal entity a record belongs to, read from the record itself, or null
- * where it has none (or no such column): for anything that must not take the
- * entity from the request, such as which entity a mention's email is about.
+ * where it has none: for anything that must not take the entity from the
+ * request, such as which entity a mention's email is about.
  */
 export async function recordEntityId(
   organisationId: string,
@@ -168,20 +197,19 @@ export async function recordEntityId(
   id: string,
   executor: Reader = db
 ): Promise<string | null> {
-  // to_jsonb, so a table without an entity_id column reads as null rather
-  // than failing.
-  const rows = OWN_TABLE.has(type)
-    ? await executor.execute<{ entity_id: string | null }>(sql`
-        select to_jsonb(t) ->> 'entity_id' as entity_id
-        from ${sql.identifier(type)} t
-        where t.id = ${id} and t.organisation_id = ${organisationId}`)
-    : THROUGH_PARENT[type]
-      ? await executor.execute<{ entity_id: string | null }>(sql`
-          select to_jsonb(p) ->> 'entity_id' as entity_id
-          from ${sql.identifier(type)} c
-          join ${sql.identifier(THROUGH_PARENT[type]!.parent)} p
-            on p.id = c.${sql.identifier(THROUGH_PARENT[type]!.key)}
-          where c.id = ${id} and p.organisation_id = ${organisationId}`)
-      : [];
-  return rows[0]?.entity_id ?? null;
+  return recordField(organisationId, type, id, 'entity_id', executor);
+}
+
+/**
+ * Who owns a record, or null where nobody does or it has no owner: the person
+ * told when somebody comments on it. A record reached through a parent is
+ * owned by the parent's owner.
+ */
+export async function recordOwnerId(
+  organisationId: string,
+  type: RecordType,
+  id: string,
+  executor: Reader = db
+): Promise<string | null> {
+  return recordField(organisationId, type, id, 'owner_id', executor);
 }

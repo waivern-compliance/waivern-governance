@@ -140,7 +140,10 @@ const DEFAULT_SLA_HOURS: Record<TaskType, number> = {
   marketing_ndd_screening: 24 * 3,
   // A week for somebody to read a policy and decide it.
   policy_approval: 24 * 7,
-  policy_review: 24 * 14
+  policy_review: 24 * 14,
+  // A fortnight: appetite is signed off by senior leaders or a board, which
+  // rarely meets more often than that.
+  appetite_approval: 24 * 14
 };
 
 async function slaHoursFor(tx: Tx, organisationId: string, type: TaskType) {
@@ -219,6 +222,11 @@ export async function raiseTask(
     dueAt?: Date;
     idempotencyKey: string;
     actor: Actor;
+    /**
+     * False where the caller tells people itself, as its own kind of alert
+     * or to fewer people than the role, rather than as new work.
+     */
+    notify?: boolean;
   }
 ) {
   const slaHours = await slaHoursFor(tx, input.organisationId, input.type);
@@ -258,6 +266,7 @@ export async function raiseTask(
     after: { type: input.type, title: input.title, dueAt: dueAt.toISOString() }
   });
 
+  if (input.notify === false) return task;
   await queueNotification(tx, {
     organisationId: input.organisationId,
     recipient:

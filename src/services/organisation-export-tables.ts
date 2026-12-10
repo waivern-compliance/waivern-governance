@@ -298,6 +298,11 @@ export const TABLES: readonly TableRule[] = [
       'People are shared between organisations. Each member is exported with their name and email in membership.jsonl; nothing about their other organisations or how they sign in.'
   },
   {
+    table: 'user_email_preference',
+    excluded:
+      'Which kinds of alert a person wants emailed: their own choice, held against their account across every organisation they belong to, like the switch on app_user.'
+  },
+  {
     table: 'legal_reference',
     excluded:
       'The shared library of statutes and guidance, the same for every organisation and public anyway.'
