@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { after, describe, it } from 'node:test';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 
 import { db, sql as pg } from '@/db/client';
 import {
@@ -21,6 +21,7 @@ import { postComment } from '@/services/collaboration';
 import { createConnection } from '@/services/connections';
 import { handOver } from '@/services/handover';
 import { ingestAiUseCases } from '@/services/ingest';
+import { deliverNotifications } from '@/services/member-email';
 import { decideAppetite, proposeAppetite } from '@/services/risk-policy';
 import { createRisk, setResidual } from '@/services/risks';
 import { sweepOrganisation } from '@/services/sweep';
@@ -179,7 +180,7 @@ describe('alerts about work', () => {
       )[0];
     const nearlyDue = await task('Nearly due', 80);
     await task('Plenty of time', 10);
-    // Raised by hand with a short date: announced already, not reminded.
+    // Raised by hand with a short date: most of its time is left.
     await db.insert(tasks).values({
       organisationId: w.org.id,
       entityId: w.entity.id,
@@ -190,18 +191,38 @@ describe('alerts about work', () => {
       slaHours: 96,
       dueAt: new Date(now + 10 * HOUR)
     });
+    // A breach recorded a day after anybody knew of it, six hours of its
+    // seventy-two left: its time is what was left when it was raised.
+    const [breach] = await db
+      .insert(tasks)
+      .values({
+        organisationId: w.org.id,
+        entityId: w.entity.id,
+        type: 'breach_deadline',
+        title: 'Report the breach',
+        subjectType: 'breach',
+        subjectId: crypto.randomUUID(),
+        assigneeRole: 'privacy_admin',
+        slaHours: 72,
+        createdAt: new Date(now - 26 * HOUR),
+        dueAt: new Date(now + 6 * HOUR)
+      })
+      .returning();
 
     const first = await sweepOrganisation(w.org.id);
-    assert.equal(first.dueSoonReminded, 1);
+    assert.equal(first.dueSoonReminded, 2);
     const reminded = await w.notices('task.due_soon');
     assert.deepEqual(
-      reminded.map((n) => [n.taskId, n.recipient]),
-      [[nearlyDue.id, 'privacy_admin']]
+      reminded.map((n) => [n.taskId, n.recipient]).sort(),
+      [
+        [nearlyDue.id, 'privacy_admin'],
+        [breach!.id, 'privacy_admin']
+      ].sort()
     );
 
     const second = await sweepOrganisation(w.org.id);
     assert.equal(second.dueSoonReminded, 0);
-    assert.equal((await w.notices('task.due_soon')).length, 1);
+    assert.equal((await w.notices('task.due_soon')).length, 2);
   });
 });
 
@@ -299,6 +320,33 @@ describe('alerts about risk appetite', () => {
       (await w.notices('task.raised')).length,
       0,
       'told once, as a proposal, not again as new work'
+    );
+
+    // The task's later alerts go to its role, but not to the author.
+    await db
+      .update(users)
+      .set({ emailNotifications: true })
+      .where(inArray(users.id, [author.user.id, approver.user.id]));
+    await db.insert(notifications).values({
+      organisationId: w.org.id,
+      recipient: 'approver',
+      kind: 'task.due_soon',
+      subject: `Due soon: ${task.title}`,
+      body: '',
+      taskId: task.id,
+      idempotencyKey: `notify:due-soon:${task.id}`
+    });
+    const sent: Array<{ to: string[]; subject: string }> = [];
+    await deliverNotifications(w.org.id, {
+      config: { apiKey: 're_test', from: 'govern@example.org' },
+      fetch: (async (_url: string, init: RequestInit) => {
+        sent.push(JSON.parse(String(init.body)));
+        return new Response(JSON.stringify({ id: `m${sent.length}` }));
+      }) as unknown as typeof fetch
+    });
+    assert.deepEqual(
+      sent.filter((e) => /due soon/i.test(e.subject)).map((e) => e.to),
+      [[approver.user.email]]
     );
 
     await decideAppetite({

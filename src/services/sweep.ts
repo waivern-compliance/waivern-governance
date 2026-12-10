@@ -411,10 +411,12 @@ async function recordBreaches(organisationId: string): Promise<number> {
  * Remind whoever holds a task once a quarter of its time is left.
  *
  * Telling somebody only once work is overdue tells them too late to do it.
- * A quarter is a day of a four-day service level, and eighteen hours of the
- * seventy-two to report a breach: enough to act on. A task raised with less
- * than half its time left (a short date set by hand) has only just been
- * announced, so it is not announced again. One reminder per task, ever.
+ * A quarter is a day of a four-day service level, or about a week of the
+ * month to answer a data subject: enough to act on. Its time is measured from
+ * when it was raised to when it falls due, not from the type's service level,
+ * which for a statutory deadline is only a placeholder: the law sets the date,
+ * and a breach recorded days after anybody knew of it has less than the
+ * seventy-two hours left. One reminder per task, ever.
  */
 async function remindDueSoon(organisationId: string): Promise<number> {
   const due = await db
@@ -425,10 +427,8 @@ async function remindDueSoon(organisationId: string): Promise<number> {
         eq(tasks.organisationId, organisationId),
         inArray(tasks.status, OPEN_TASK),
         isNull(tasks.breachedAt),
-        isNotNull(tasks.slaHours),
         sql`${tasks.dueAt} > now()`,
-        sql`${tasks.dueAt} <= now() + ${tasks.slaHours} * interval '15 minutes'`,
-        sql`${tasks.createdAt} <= ${tasks.dueAt} - ${tasks.slaHours} * interval '30 minutes'`,
+        sql`${tasks.dueAt} - now() <= (${tasks.dueAt} - ${tasks.createdAt}) / 4`,
         notExists(
           db
             .select({ one: sql`1` })
@@ -1728,7 +1728,9 @@ async function tellOfAbandonedDeliveries(abandoned: AbandonedDelivery[]) {
         recipient: 'owner|privacy_admin',
         kind: 'webhook.abandoned',
         subject: `Sending the ${d.event} event to ${d.connectionName} was given up after every retry`,
-        body: '/app/admin',
+        // No screen shows connections, which are provisioned from a script;
+        // the help says what a missed event means and what to do about it.
+        body: '/app/help/integrations',
         idempotencyKey: `webhook-abandoned:${d.id}`
       });
     }

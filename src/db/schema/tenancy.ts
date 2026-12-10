@@ -396,7 +396,7 @@ export const users = pgTable('app_user', {
 
 /**
  * A person's choice about one kind of alert email, where it differs from that
- * kind's default (`ALERTS` in `lib/email/member.ts`). No row means the
+ * kind's default (`ALERTS` in `lib/email/alerts.ts`). No row means the
  * default. Theirs across every organisation they belong to, like the switch
  * on `app_user` it sits under: that switch says whether they are emailed at
  * all, these say about what.

@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, inArray, isNotNull, ne } from 'drizzle-orm';
+import { and, asc, count, desc, eq, isNotNull, ne } from 'drizzle-orm';
 
 import { db, withOrganisation, type Db } from '@/db/client';
 import {
@@ -7,8 +7,7 @@ import {
   organisations,
   riskAppetites,
   risks,
-  roleAssignments,
-  tasks
+  roleAssignments
 } from '@/db/schema';
 import { appendAuditEvent } from '@/lib/audit';
 import { addMonths } from '@/lib/dates';
@@ -35,7 +34,7 @@ import {
   tellOwnerIfNowOutside
 } from './risks';
 import type { Actor } from './templates';
-import { OPEN_TASK, queueNotification, raiseTask } from './workflow';
+import { queueNotification, raiseTask, retireDeadlineTasks } from './workflow';
 
 export { appetiteInForce, riskScaleOf };
 
@@ -437,21 +436,13 @@ export async function decideAppetite(input: {
         }
       });
 
-      await tx
-        .update(tasks)
-        .set({
-          status: 'done',
-          completedAt: now,
-          completedByLabel: input.actor.actorLabel
-        })
-        .where(
-          and(
-            eq(tasks.organisationId, input.organisationId),
-            eq(tasks.type, 'appetite_approval'),
-            eq(tasks.subjectId, decided.id),
-            inArray(tasks.status, OPEN_TASK)
-          )
-        );
+      await retireDeadlineTasks(tx, {
+        organisationId: input.organisationId,
+        type: 'appetite_approval',
+        subjectId: decided.id,
+        at: now,
+        actorLabel: input.actor.actorLabel
+      });
       const scope = scopeLabel(decided.category);
       if (decided.proposedByUserId)
         await queueNotification(tx, {

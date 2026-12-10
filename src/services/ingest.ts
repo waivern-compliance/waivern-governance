@@ -537,17 +537,6 @@ export async function ingestVendors(
 }
 
 /**
- * AI systems the Portal has found or been told about.
- *
- * Matched by `externalRef` per connection. A new one is registered at the stage
- * the Portal gives, or "proposed"; a known one has its description refreshed
- * and nothing else — ownership, transparency scope, review date and stage are
- * decisions people take here, and a push that could overwrite them would undo
- * governance every time it ran. A supplier is linked by name where one is on
- * the register; an unknown name is recorded as the vendor rather than creating
- * a supplier nobody has looked at.
- */
-/**
  * Tell AI governance of systems an integration has proposed: one notice per
  * legal entity per push, however many it brought, since a push of forty is
  * one piece of work to look at, not forty.
@@ -575,6 +564,17 @@ async function tellOfProposals(
   });
 }
 
+/**
+ * AI systems the Portal has found or been told about.
+ *
+ * Matched by `externalRef` per connection. A new one is registered at the stage
+ * the Portal gives, or "proposed"; a known one has its description refreshed
+ * and nothing else — ownership, transparency scope, review date and stage are
+ * decisions people take here, and a push that could overwrite them would undo
+ * governance every time it ran. A supplier is linked by name where one is on
+ * the register; an unknown name is recorded as the vendor rather than creating
+ * a supplier nobody has looked at.
+ */
 export async function ingestAiUseCases(
   connection: AuthedConnection,
   records: AiUseCaseIn[]
@@ -591,143 +591,150 @@ export async function ingestAiUseCases(
     const proposed = new Map<string, string[]>();
 
     const entityOf = entityResolver(connection.organisationId, connection);
-    for (const r of records) {
-      const entity = await entityOf(r.entity);
-      if (!entity.ok) {
-        outcome.skipped.push({
-          externalRef: r.externalRef,
-          reason: entity.reason
-        });
-        continue;
-      }
-
-      const offList = r.dataCategories.filter((c) => !isDataCategory(c));
-      if (offList.length > 0) {
-        outcome.skipped.push({
-          externalRef: r.externalRef,
-          reason: `Categories of personal data must be Govern's own values, and ${offList.map((c) => `"${c}"`).join(', ')} ${offList.length === 1 ? 'is' : 'are'} not. The integration API guide lists them.`
-        });
-        continue;
-      }
-
-      // Suppliers recorded by hand and suppliers pushed in are keyed differently,
-      // so either spelling of the key finds the supplier.
-      let supplierId: string | null = null;
-      if (r.supplierName) {
-        const [match] = await db
-          .select({ id: suppliers.id })
-          .from(suppliers)
-          .where(
-            and(
-              eq(suppliers.organisationId, connection.organisationId),
-              inArray(suppliers.canonicalKey, [
-                canonicalise(r.supplierName),
-                canonicaliseByHand(r.supplierName)
-              ])
-            )
-          )
-          .limit(1);
-        supplierId = match?.id ?? null;
-      }
-
-      let adm: ReturnType<typeof cleanAdm> | null = null;
-      try {
-        adm = r.automatedDecisions
-          ? cleanAdm(admFromWire(r.automatedDecisions))
-          : null;
-      } catch (error) {
-        const reason = refusedBy(error);
-        if (reason === null) throw error;
-        outcome.skipped.push({ externalRef: r.externalRef, reason });
-        continue;
-      }
-
-      await db.transaction(async (tx) => {
-        const [existing] = await tx
-          .select()
-          .from(aiUseCases)
-          .where(
-            and(
-              eq(aiUseCases.organisationId, connection.organisationId),
-              eq(aiUseCases.sourceConnectionId, connection.id),
-              eq(aiUseCases.externalRef, r.externalRef)
-            )
-          );
-
-        const described = {
-          name: r.name,
-          purpose: r.purpose,
-          description: r.description,
-          systemType: r.systemType,
-          provenance: r.provenance,
-          deploymentPattern: r.deploymentPattern,
-          vendor: r.vendor ?? (supplierId ? undefined : r.supplierName),
-          modelName: r.modelName,
-          deployedIn: r.deployedIn,
-          processesPersonalData: r.processesPersonalData,
-          dataCategories: r.dataCategories
-        };
-
-        if (existing) {
-          await tx
-            .update(aiUseCases)
-            .set({
-              ...described,
-              // Sent replaces; left out leaves what was recorded here alone.
-              ...(adm ?? {}),
-              // A link somebody made here is kept; the push only fills an empty one.
-              supplierId: existing.supplierId ?? supplierId,
-              updatedAt: new Date()
-            })
-            .where(eq(aiUseCases.id, existing.id));
-          outcome.updated += 1;
-          await appendAuditEvent(tx, {
-            ...actor,
-            organisationId: connection.organisationId,
-            action: 'ai_use_case.updated',
-            subjectType: 'ai_use_case',
-            subjectId: existing.id,
-            entityId: existing.entityId,
-            before: { name: existing.name, purpose: existing.purpose },
-            after: {
-              name: r.name,
-              purpose: r.purpose,
-              externalRef: r.externalRef,
-              ...(adm ? { recorded: ['automatedDecisions'] } : {})
-            }
+    // Told even if a record fails, since those before it are registered.
+    try {
+      for (const r of records) {
+        const entity = await entityOf(r.entity);
+        if (!entity.ok) {
+          outcome.skipped.push({
+            externalRef: r.externalRef,
+            reason: entity.reason
           });
-          return;
+          continue;
         }
 
-        const created = await createUseCase(
-          {
-            organisationId: connection.organisationId,
-            entityId: entity.entityId,
-            ...described,
-            deploymentPattern: r.deploymentPattern ?? null,
-            lifecycleStage: r.lifecycleStage ?? 'proposed',
-            supplierId,
-            source: { connectionId: connection.id, externalRef: r.externalRef },
-            actor
-          },
-          tx
-        );
-        // createUseCase records what a system is, field by field; the
-        // automated-decision record goes on alongside, in the same transaction.
-        if (adm)
-          await tx
-            .update(aiUseCases)
-            .set(adm)
-            .where(eq(aiUseCases.id, created.id));
-        outcome.created += 1;
-        if (created.lifecycleStage === 'proposed')
-          proposed.set(entity.entityId, [
-            ...(proposed.get(entity.entityId) ?? []),
-            created.id
-          ]);
-      });
+        const offList = r.dataCategories.filter((c) => !isDataCategory(c));
+        if (offList.length > 0) {
+          outcome.skipped.push({
+            externalRef: r.externalRef,
+            reason: `Categories of personal data must be Govern's own values, and ${offList.map((c) => `"${c}"`).join(', ')} ${offList.length === 1 ? 'is' : 'are'} not. The integration API guide lists them.`
+          });
+          continue;
+        }
+
+        // Suppliers recorded by hand and suppliers pushed in are keyed differently,
+        // so either spelling of the key finds the supplier.
+        let supplierId: string | null = null;
+        if (r.supplierName) {
+          const [match] = await db
+            .select({ id: suppliers.id })
+            .from(suppliers)
+            .where(
+              and(
+                eq(suppliers.organisationId, connection.organisationId),
+                inArray(suppliers.canonicalKey, [
+                  canonicalise(r.supplierName),
+                  canonicaliseByHand(r.supplierName)
+                ])
+              )
+            )
+            .limit(1);
+          supplierId = match?.id ?? null;
+        }
+
+        let adm: ReturnType<typeof cleanAdm> | null = null;
+        try {
+          adm = r.automatedDecisions
+            ? cleanAdm(admFromWire(r.automatedDecisions))
+            : null;
+        } catch (error) {
+          const reason = refusedBy(error);
+          if (reason === null) throw error;
+          outcome.skipped.push({ externalRef: r.externalRef, reason });
+          continue;
+        }
+
+        await db.transaction(async (tx) => {
+          const [existing] = await tx
+            .select()
+            .from(aiUseCases)
+            .where(
+              and(
+                eq(aiUseCases.organisationId, connection.organisationId),
+                eq(aiUseCases.sourceConnectionId, connection.id),
+                eq(aiUseCases.externalRef, r.externalRef)
+              )
+            );
+
+          const described = {
+            name: r.name,
+            purpose: r.purpose,
+            description: r.description,
+            systemType: r.systemType,
+            provenance: r.provenance,
+            deploymentPattern: r.deploymentPattern,
+            vendor: r.vendor ?? (supplierId ? undefined : r.supplierName),
+            modelName: r.modelName,
+            deployedIn: r.deployedIn,
+            processesPersonalData: r.processesPersonalData,
+            dataCategories: r.dataCategories
+          };
+
+          if (existing) {
+            await tx
+              .update(aiUseCases)
+              .set({
+                ...described,
+                // Sent replaces; left out leaves what was recorded here alone.
+                ...(adm ?? {}),
+                // A link somebody made here is kept; the push only fills an empty one.
+                supplierId: existing.supplierId ?? supplierId,
+                updatedAt: new Date()
+              })
+              .where(eq(aiUseCases.id, existing.id));
+            outcome.updated += 1;
+            await appendAuditEvent(tx, {
+              ...actor,
+              organisationId: connection.organisationId,
+              action: 'ai_use_case.updated',
+              subjectType: 'ai_use_case',
+              subjectId: existing.id,
+              entityId: existing.entityId,
+              before: { name: existing.name, purpose: existing.purpose },
+              after: {
+                name: r.name,
+                purpose: r.purpose,
+                externalRef: r.externalRef,
+                ...(adm ? { recorded: ['automatedDecisions'] } : {})
+              }
+            });
+            return;
+          }
+
+          const created = await createUseCase(
+            {
+              organisationId: connection.organisationId,
+              entityId: entity.entityId,
+              ...described,
+              deploymentPattern: r.deploymentPattern ?? null,
+              lifecycleStage: r.lifecycleStage ?? 'proposed',
+              supplierId,
+              source: {
+                connectionId: connection.id,
+                externalRef: r.externalRef
+              },
+              actor
+            },
+            tx
+          );
+          // createUseCase records what a system is, field by field; the
+          // automated-decision record goes on alongside, in the same transaction.
+          if (adm)
+            await tx
+              .update(aiUseCases)
+              .set(adm)
+              .where(eq(aiUseCases.id, created.id));
+          outcome.created += 1;
+          if (created.lifecycleStage === 'proposed')
+            proposed.set(entity.entityId, [
+              ...(proposed.get(entity.entityId) ?? []),
+              created.id
+            ]);
+        });
+      }
+    } finally {
+      await tellOfProposals(connection, proposed);
     }
-    await tellOfProposals(connection, proposed);
     return outcome;
   });
 }

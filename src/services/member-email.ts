@@ -5,6 +5,7 @@ import {
   memberships,
   notifications,
   organisations,
+  riskAppetites,
   roleAssignments,
   tasks,
   userEmailPreferences,
@@ -133,6 +134,23 @@ async function choicesOf(
   return byUser;
 }
 
+/**
+ * Who holds a task's role but may not do it, so is not emailed about it: the
+ * author of a proposed risk appetite, who may not sign off their own. The
+ * task names the role, because the role is who decides; the author is still
+ * one of its holders.
+ */
+async function barredFrom(
+  task: { type: string; subjectId: string } | null
+): Promise<ReadonlySet<string>> {
+  if (task?.type !== 'appetite_approval') return new Set();
+  const [proposal] = await db
+    .select({ by: riskAppetites.proposedByUserId })
+    .from(riskAppetites)
+    .where(eq(riskAppetites.id, task.subjectId));
+  return new Set(proposal?.by ? [proposal.by] : []);
+}
+
 type Planned = {
   id: string;
   /** Set when it needs no sending: why. */
@@ -239,11 +257,10 @@ export async function deliverNotifications(
         });
         continue;
       }
-      const people = await recipientsOf(
-        organisationId,
-        n.recipient,
-        task?.entityId ?? null
-      );
+      const barred = await barredFrom(task);
+      const people = (
+        await recipientsOf(organisationId, n.recipient, task?.entityId ?? null)
+      ).filter((p) => !barred.has(p.userId));
       // A trial's simulated colleagues are told in the app only.
       const optedIn = people.filter(
         (p) => p.optedIn && !isUndeliverable(p.email)

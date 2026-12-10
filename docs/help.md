@@ -2189,6 +2189,10 @@ Tools push processing activities, vendors, processor agreements, evidence, AI sy
 
 Every request is signed and every connection is limited to the endpoints its kind needs. A scanner may push vendors, because a tracker on a page is a third party; it may not push assessments.
 
+### When an event cannot be delivered
+
+Events sent to a connected tool are retried, six times in all, with longer waits between. If every attempt fails, sending is given up and the owners and privacy administrators are emailed, if they asked for that alert. The tool has then missed that event for good: the Portal catches up on its next pull of current state, but anything else should be checked with whoever runs it.
+
 ### Records that arrive from a tool
 
 They are marked as such throughout. A scanner can see what data moves; it cannot see why, so purposes and lawful basis still need a person. Processing activities that arrived from a connection are counted separately on the register for that reason.
