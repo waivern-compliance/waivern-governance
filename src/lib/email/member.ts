@@ -2,12 +2,13 @@ import { appUrl } from '@/lib/app-url';
 import { waivernHosted } from '@/lib/hosting';
 import { PRODUCT_NAME } from '@/lib/product';
 
+import type { AlertKind } from './alerts';
 import { transportConfig, type Email, type EmailConfig } from './resend';
 
 /**
  * Alert and action emails to an organisation's own people: a task that names
- * them or their role, work of theirs gone overdue, a mention, a decision on an
- * assessment they own.
+ * them or their role, work of theirs due soon or overdue, a mention, a
+ * decision on an assessment they own, and the other kinds in `./alerts.ts`.
  *
  * Sent only when all of these hold:
  *
@@ -18,7 +19,10 @@ import { transportConfig, type Email, type EmailConfig } from './resend';
  *    (`entity_email_authorisation`), from the platform page. A copy run by
  *    anybody else needs no such step: whoever runs it decides for everybody
  *    on it, with `NOTIFICATION_EMAILS`; and
- * 3. the person has turned it on in their profile. It starts off.
+ * 3. the person has turned email on in their profile (it starts off), and
+ *    has not turned off that kind of alert (`ALERTS` in `./alerts.ts`). A
+ *    few kinds, and every alert about a statutory deadline, cannot be turned
+ *    off alone.
  *
  * What an email says is kept short on purpose. It names the work and links to
  * it; it does not carry a task's description or a comment's words, so records
@@ -103,24 +107,8 @@ export function entityAllowsEmail(
  */
 export const STALE_AFTER_HOURS = 48;
 
-/** The kinds of notification that are emailed, and what each is called. */
-export const EMAILED_KINDS = {
-  'task.raised': 'New work for you',
-  'task.sla_breached': 'Overdue work',
-  mention: 'Mentions',
-  'assessment.decided': 'Decisions on your assessments',
-  'organisation.exported': "Exports of all the organisation's data",
-  'entity.deleted': 'Legal entities deleted'
-} as const;
-
-export type EmailedKind = keyof typeof EMAILED_KINDS;
-
-export function isEmailedKind(kind: string): kind is EmailedKind {
-  return kind in EMAILED_KINDS;
-}
-
 export type MemberNotice = {
-  kind: EmailedKind;
+  kind: AlertKind;
   /** The notification's own subject line, as recorded. */
   subject: string;
   organisationName: string;
@@ -145,13 +133,13 @@ export function memberEmail(
         return `There is new work for you ${where}: ${notice.task?.title ?? notice.subject}.${due}`;
       case 'task.sla_breached':
         return `Work ${where} is overdue: ${notice.task?.title ?? notice.subject}.${due}`;
-      case 'mention':
-        return `${notice.subject} ${where}.`;
-      case 'assessment.decided':
-        return `${notice.subject} ${where}.`;
+      case 'task.due_soon':
+        return `Work ${where} is due soon: ${notice.task?.title ?? notice.subject}.${due}`;
       case 'organisation.exported':
       case 'entity.deleted':
         return `${notice.subject} ${where}. If you did not expect this, ask them about it and check the activity log.`;
+      default:
+        return `${notice.subject} ${where}.`;
     }
   })();
   return {
@@ -165,7 +153,7 @@ export function memberEmail(
       `Open it: ${url}${notice.path}`,
       '',
       '-',
-      `Sent by ${PRODUCT_NAME} because you asked for alert and action emails. To stop them, turn them off on your profile: ${url}/app/profile`
+      `Sent by ${PRODUCT_NAME} because you have alert and action emails on. To choose which you get, or stop them, see your profile: ${url}/app/profile`
     ].join('\n'),
     tag: notice.kind.replace('.', '-')
   };

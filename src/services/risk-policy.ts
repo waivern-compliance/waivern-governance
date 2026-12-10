@@ -1,12 +1,21 @@
-import { and, asc, count, desc, eq } from 'drizzle-orm';
+import { and, asc, count, desc, eq, isNotNull, ne } from 'drizzle-orm';
 
 import { db, withOrganisation, type Db } from '@/db/client';
-import { organisations, riskAppetites, risks } from '@/db/schema';
+import {
+  entities,
+  memberships,
+  organisations,
+  riskAppetites,
+  risks,
+  roleAssignments
+} from '@/db/schema';
 import { appendAuditEvent } from '@/lib/audit';
 import { addMonths } from '@/lib/dates';
 import {
+  APPETITE_LEVEL_LABEL,
   APPETITE_LEVELS,
   isScope,
+  scopeLabel,
   type AppetiteLevel,
   type AppetiteScope
 } from '@/lib/risk/appetite';
@@ -19,8 +28,13 @@ import {
 
 import { aiFrameworkPackOf } from './ai-framework';
 import { appetiteInForce } from './appetite-in-force';
-import { riskScaleOf, SegregationOfDuties } from './risks';
+import {
+  riskScaleOf,
+  SegregationOfDuties,
+  tellOwnerIfNowOutside
+} from './risks';
 import type { Actor } from './templates';
+import { queueNotification, raiseTask, retireDeadlineTasks } from './workflow';
 
 export { appetiteInForce, riskScaleOf };
 
@@ -113,6 +127,117 @@ export async function appetiteHistory(organisationId: string) {
 }
 
 /**
+ * Who signs off an appetite: those holding the approver role over the whole
+ * organisation, or, where nobody does, its owners, who hold every capability
+ * and would otherwise not be asked. A grant for one legal entity is no say
+ * over how much risk the others carry.
+ */
+async function signatories(tx: Tx, organisationId: string) {
+  const holding = (role: 'approver' | 'owner') =>
+    tx
+      .selectDistinct({ userId: memberships.userId })
+      .from(roleAssignments)
+      .innerJoin(memberships, eq(memberships.id, roleAssignments.membershipId))
+      .where(
+        and(
+          eq(memberships.organisationId, organisationId),
+          eq(memberships.isActive, true),
+          eq(roleAssignments.role, role),
+          eq(roleAssignments.scope, 'organisation')
+        )
+      );
+  const approvers = await holding('approver');
+  return approvers.length > 0
+    ? { role: 'approver' as const, people: approvers }
+    : { role: 'owner' as const, people: await holding('owner') };
+}
+
+/**
+ * Put a proposal in front of those who may sign it off: a task, so it waits
+ * on their list and goes overdue if nobody decides, and an alert to each of
+ * them but its author, who may not decide it.
+ */
+async function askForSignOff(
+  tx: Tx,
+  proposal: typeof riskAppetites.$inferSelect,
+  actor: Actor
+) {
+  const [entity] = await tx
+    .select({ id: entities.id })
+    .from(entities)
+    .where(
+      and(
+        eq(entities.organisationId, proposal.organisationId),
+        eq(entities.isDefault, true)
+      )
+    );
+  if (!entity) return;
+  const { role, people } = await signatories(tx, proposal.organisationId);
+  const scope = scopeLabel(proposal.category);
+  const task = await raiseTask(tx, {
+    organisationId: proposal.organisationId,
+    entityId: entity.id,
+    type: 'appetite_approval',
+    title: `Sign off the proposed risk appetite for ${scope}`,
+    description: `${proposal.proposedByLabel} proposed ${APPETITE_LEVEL_LABEL[proposal.level as AppetiteLevel].toLowerCase()}, tolerating ${proposal.toleratedTier} risk. Approve it, naming where it was agreed, or reject it with the reason. Not by the person who proposed it.`,
+    subjectType: 'risk_appetite',
+    subjectId: proposal.id,
+    assigneeRole: role,
+    idempotencyKey: `appetite-approval:${proposal.id}`,
+    actor,
+    notify: false
+  });
+  for (const { userId } of people) {
+    if (userId === proposal.proposedByUserId) continue;
+    await queueNotification(tx, {
+      organisationId: proposal.organisationId,
+      recipient: userId,
+      kind: 'risk_appetite.proposed',
+      subject: `${proposal.proposedByLabel} proposed a new risk appetite for ${scope}, for your sign-off`,
+      body: '/app/risks/appetite',
+      taskId: task?.id,
+      idempotencyKey: `appetite-proposed:${proposal.id}:${userId}`
+    });
+  }
+}
+
+/**
+ * Once an appetite is approved, the owner of every risk it now puts outside
+ * appetite hears of it.
+ */
+async function tellOwnersNowOutside(
+  tx: Tx,
+  organisationId: string,
+  inForceBefore: Awaited<ReturnType<typeof appetiteInForce>>,
+  scope: string,
+  actor: Actor
+) {
+  const inForceAfter = await appetiteInForce(organisationId, tx);
+  const rated = await tx
+    .select()
+    .from(risks)
+    .where(
+      and(
+        eq(risks.organisationId, organisationId),
+        ne(risks.status, 'closed'),
+        isNotNull(risks.residualTier),
+        isNotNull(risks.ownerId)
+      )
+    );
+  for (const risk of rated) {
+    await tellOwnerIfNowOutside(tx, {
+      organisationId,
+      before: risk,
+      after: risk,
+      inForceBefore,
+      inForceAfter,
+      because: `the risk appetite for ${scope} was approved`,
+      actor
+    });
+  }
+}
+
+/**
  * Write down an appetite for one category, or the default.
  *
  * It changes nothing until approved. One proposal per scope at a time, so a
@@ -182,6 +307,7 @@ export async function proposeAppetite(input: {
           toleratedTier: row.toleratedTier
         }
       });
+      await askForSignOff(tx, row, input.actor);
       return row;
     });
   });
@@ -255,6 +381,7 @@ export async function decideAppetite(input: {
       }
 
       const now = new Date();
+      const inForceBefore = await appetiteInForce(input.organisationId, tx);
       let superseded: string | null = null;
       if (input.decision === 'approved') {
         const [current] = await tx
@@ -308,6 +435,35 @@ export async function decideAppetite(input: {
             : { rejectionReason: reason })
         }
       });
+
+      await retireDeadlineTasks(tx, {
+        organisationId: input.organisationId,
+        type: 'appetite_approval',
+        subjectId: decided.id,
+        at: now,
+        actorLabel: input.actor.actorLabel
+      });
+      const scope = scopeLabel(decided.category);
+      if (decided.proposedByUserId)
+        await queueNotification(tx, {
+          organisationId: input.organisationId,
+          recipient: decided.proposedByUserId,
+          kind: 'risk_appetite.decided',
+          subject:
+            input.decision === 'approved'
+              ? `${input.actor.actorLabel} approved the risk appetite you proposed for ${scope}`
+              : `${input.actor.actorLabel} rejected the risk appetite you proposed for ${scope}`,
+          body: '/app/risks/appetite',
+          idempotencyKey: `appetite-decided:${decided.id}`
+        });
+      if (input.decision === 'approved')
+        await tellOwnersNowOutside(
+          tx,
+          input.organisationId,
+          inForceBefore,
+          scope,
+          input.actor
+        );
       return decided;
     });
   });

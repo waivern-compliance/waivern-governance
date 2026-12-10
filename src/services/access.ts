@@ -1,6 +1,6 @@
 import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm';
 
-import { db, withOrganisation } from '@/db/client';
+import { db, withOrganisation, type Db } from '@/db/client';
 import {
   entities,
   memberships,
@@ -10,11 +10,53 @@ import {
 } from '@/db/schema';
 import { appendAuditEvent } from '@/lib/audit';
 import type { Persona } from '@/lib/persona';
-import type { AppRole } from '@/lib/rbac';
+import { ROLE_LABEL, type AppRole } from '@/lib/rbac';
 
 import type { Actor } from './templates';
 import { assertEntityIn } from './tenancy-guards';
 import { refuseDuringTrial } from './trial-guard';
+import { queueNotification } from './workflow';
+
+type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
+
+/**
+ * Tell somebody their access changed, unless they changed it themselves.
+ * Somebody given a role should know what is now theirs to do, and somebody
+ * losing one should hear it from the tool rather than from a refusal.
+ */
+async function tellAboutAccess(
+  tx: Tx,
+  input: {
+    organisationId: string;
+    userId: string;
+    role: AppRole;
+    entityId: string | null;
+    change: 'granted' | 'revoked';
+    grantId: string;
+    actor: Actor;
+  }
+) {
+  if (input.actor.actorUserId === input.userId) return;
+  const [entity] = input.entityId
+    ? await tx
+        .select({ name: entities.name })
+        .from(entities)
+        .where(eq(entities.id, input.entityId))
+    : [];
+  const role = `${ROLE_LABEL[input.role]} role${entity ? ` for ${entity.name}` : ''}`;
+  await queueNotification(tx, {
+    organisationId: input.organisationId,
+    recipient: input.userId,
+    kind: 'access.changed',
+    entityId: input.entityId,
+    subject:
+      input.change === 'granted'
+        ? `${input.actor.actorLabel} gave you the ${role}`
+        : `${input.actor.actorLabel} took away your ${role}`,
+    body: '/app',
+    idempotencyKey: `access:${input.change}:${input.grantId}`
+  });
+}
 
 /**
  * Who may use this, and as what.
@@ -230,6 +272,17 @@ export async function inviteMember(input: {
         }
       });
 
+      if (granted)
+        await tellAboutAccess(tx, {
+          organisationId: input.organisationId,
+          userId: user.id,
+          role: input.role,
+          entityId: input.entityId ?? null,
+          change: 'granted',
+          grantId: granted.id,
+          actor: input.actor
+        });
+
       return { membershipId: membership.id, granted: Boolean(granted) };
     });
   });
@@ -286,6 +339,15 @@ export async function revokeRole(input: {
           role: row.grant.role,
           scope: row.grant.scope
         }
+      });
+      await tellAboutAccess(tx, {
+        organisationId: input.organisationId,
+        userId: row.membership.userId,
+        role: row.grant.role,
+        entityId: row.grant.entityId,
+        change: 'revoked',
+        grantId: input.roleAssignmentId,
+        actor: input.actor
       });
     });
   });

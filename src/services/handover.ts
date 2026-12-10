@@ -15,7 +15,7 @@ import { appendAuditEvent } from '@/lib/audit';
 
 import type { Actor } from './templates';
 import { refuseDuringTrial } from './trial-guard';
-import { OPEN_TASK } from './workflow';
+import { OPEN_TASK, queueNotification } from './workflow';
 
 /**
  * What one person is holding, and how to hand it to somebody else.
@@ -170,6 +170,23 @@ export async function candidatesFor(organisationId: string, exclude?: string) {
   });
 }
 
+const HOLDING_NAMES: Array<[Exclude<keyof Holding, 'total'>, string, string]> =
+  [
+    ['openTasks', 'open task', 'open tasks'],
+    ['assessments', 'assessment', 'assessments'],
+    ['activities', 'processing activity', 'processing activities'],
+    ['suppliers', 'supplier', 'suppliers'],
+    ['aiSystems', 'AI system', 'AI systems'],
+    ['breaches', 'breach', 'breaches']
+  ];
+
+/** "3 open tasks, 1 assessment": what a holding is, in words. */
+function describeHolding(h: Holding): string {
+  return HOLDING_NAMES.filter(([key]) => h[key] > 0)
+    .map(([key, one, many]) => `${h[key]} ${h[key] === 1 ? one : many}`)
+    .join(', ');
+}
+
 /**
  * Move everything one person holds to another.
  *
@@ -303,6 +320,18 @@ export async function handOver(input: {
         before: { heldBy: leaver?.email ?? input.fromUserId, ...before },
         after: { nowHeldBy: recipient.email }
       });
+
+      // Work that changes hands without the new holder hearing of it is
+      // stranded a second time.
+      if (input.actor.actorUserId !== input.toUserId)
+        await queueNotification(tx, {
+          organisationId: input.organisationId,
+          recipient: input.toUserId,
+          kind: 'work.handed_over',
+          subject: `${input.actor.actorLabel} handed you ${leaver?.email ?? 'a colleague'}'s work: ${describeHolding(before)}`,
+          body: '/app/tasks',
+          idempotencyKey: `handover:${crypto.randomUUID()}`
+        });
     });
 
     return { moved: before };

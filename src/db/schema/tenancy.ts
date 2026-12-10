@@ -394,6 +394,29 @@ export const users = pgTable('app_user', {
   tourOutcomeAt: timestamp('tour_outcome_at', { withTimezone: true })
 });
 
+/**
+ * A person's choice about one kind of alert email, where it differs from that
+ * kind's default (`ALERTS` in `lib/email/alerts.ts`). No row means the
+ * default. Theirs across every organisation they belong to, like the switch
+ * on `app_user` it sits under: that switch says whether they are emailed at
+ * all, these say about what.
+ */
+export const userEmailPreferences = pgTable(
+  'user_email_preference',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    kind: text('kind').notNull(),
+    enabled: boolean('enabled').notNull(),
+    changedAt: timestamp('changed_at', { withTimezone: true })
+      .notNull()
+      .defaultNow()
+  },
+  (t) => [uniqueIndex('user_email_preference_kind_idx').on(t.userId, t.kind)]
+);
+
 /** Ties a person to an organisation. Revoking this revokes all their roles. */
 export const memberships = pgTable(
   'membership',

@@ -5,15 +5,24 @@ import {
   memberships,
   notifications,
   organisations,
+  riskAppetites,
   roleAssignments,
   tasks,
+  userEmailPreferences,
   users
 } from '@/db/schema';
 import { appRole } from '@/db/schema/enums';
 import {
+  ALERTS,
+  CHOOSABLE_KINDS,
+  isAlertKind,
+  wantsAlert,
+  type AlertChoices,
+  type AlertKind
+} from '@/lib/email/alerts';
+import {
   entityAllowsEmail,
   entityAuthorisationRequired,
-  isEmailedKind,
   memberEmail,
   memberEmailConfig,
   STALE_AFTER_HOURS,
@@ -48,7 +57,9 @@ type Recipient = { userId: string; email: string; optedIn: boolean };
 
 /**
  * Who a notification is for. It names a person by user id or email address,
- * or a role — everybody holding it over the task's legal entity. Only active
+ * or a role — everybody holding it over the task's legal entity. Several roles
+ * may be named, as "owner|privacy_admin": somebody holding more than one is
+ * still one recipient. Only active
  * members of the organisation count; a bare address with no account (an
  * outside contributor) cannot have opted in, so is never emailed from here.
  */
@@ -76,7 +87,8 @@ async function recipientsOf(
     return base.where(
       and(active, eq(users.email, recipient.trim().toLowerCase()))
     );
-  if (ROLES.has(recipient)) {
+  const roles = recipient.split('|');
+  if (roles.every((r) => ROLES.has(r))) {
     return base
       .innerJoin(
         roleAssignments,
@@ -85,9 +97,9 @@ async function recipientsOf(
       .where(
         and(
           active,
-          eq(
+          inArray(
             roleAssignments.role,
-            recipient as (typeof appRole.enumValues)[number]
+            roles as Array<(typeof appRole.enumValues)[number]>
           ),
           entityId
             ? or(
@@ -99,6 +111,44 @@ async function recipientsOf(
       );
   }
   return [];
+}
+
+/** The alert choices of these people, by person: only the kinds they changed. */
+async function choicesOf(
+  userIds: string[]
+): Promise<Map<string, AlertChoices>> {
+  const byUser = new Map<string, AlertChoices>();
+  if (userIds.length === 0) return byUser;
+  const rows = await db
+    .select({
+      userId: userEmailPreferences.userId,
+      kind: userEmailPreferences.kind,
+      enabled: userEmailPreferences.enabled
+    })
+    .from(userEmailPreferences)
+    .where(inArray(userEmailPreferences.userId, userIds));
+  for (const r of rows) {
+    if (!isAlertKind(r.kind)) continue;
+    byUser.set(r.userId, { ...byUser.get(r.userId), [r.kind]: r.enabled });
+  }
+  return byUser;
+}
+
+/**
+ * Who holds a task's role but may not do it, so is not emailed about it: the
+ * author of a proposed risk appetite, who may not sign off their own. The
+ * task names the role, because the role is who decides; the author is still
+ * one of its holders.
+ */
+async function barredFrom(
+  task: { type: string; subjectId: string } | null
+): Promise<ReadonlySet<string>> {
+  if (task?.type !== 'appetite_approval') return new Set();
+  const [proposal] = await db
+    .select({ by: riskAppetites.proposedByUserId })
+    .from(riskAppetites)
+    .where(eq(riskAppetites.id, task.subjectId));
+  return new Set(proposal?.by ? [proposal.by] : []);
 }
 
 type Planned = {
@@ -171,6 +221,7 @@ export async function deliverNotifications(
           .select({
             id: tasks.id,
             entityId: tasks.entityId,
+            type: tasks.type,
             title: tasks.title,
             dueAt: tasks.dueAt,
             subjectType: tasks.subjectType,
@@ -186,7 +237,7 @@ export async function deliverNotifications(
 
     const plans: Planned[] = [];
     for (const n of pending) {
-      if (!isEmailedKind(n.kind)) {
+      if (!isAlertKind(n.kind)) {
         plans.push({ id: n.id, outcome: 'not emailed: not an alert kind' });
         continue;
       }
@@ -206,14 +257,17 @@ export async function deliverNotifications(
         });
         continue;
       }
-      const people = await recipientsOf(
-        organisationId,
-        n.recipient,
-        task?.entityId ?? null
-      );
+      const barred = await barredFrom(task);
+      const people = (
+        await recipientsOf(organisationId, n.recipient, task?.entityId ?? null)
+      ).filter((p) => !barred.has(p.userId));
       // A trial's simulated colleagues are told in the app only.
-      const wanting = people.filter(
+      const optedIn = people.filter(
         (p) => p.optedIn && !isUndeliverable(p.email)
+      );
+      const choices = await choicesOf(optedIn.map((p) => p.userId));
+      const wanting = optedIn.filter((p) =>
+        wantsAlert(choices.get(p.userId) ?? {}, n.kind as AlertKind, task?.type)
       );
       if (wanting.length === 0) {
         plans.push({
@@ -221,7 +275,9 @@ export async function deliverNotifications(
           outcome:
             people.length === 0
               ? 'not emailed: nobody to send to'
-              : 'not emailed: nobody asked for email'
+              : optedIn.length === 0
+                ? 'not emailed: nobody asked for email'
+                : 'not emailed: everybody turned this kind of alert off'
         });
         continue;
       }
@@ -318,4 +374,45 @@ export async function emailNotificationsFor(userId: string) {
     .from(users)
     .where(eq(users.id, userId));
   return row ?? { on: false, changedAt: null };
+}
+
+/**
+ * A person's choices about each kind of alert. Only a choice that differs from
+ * the kind's default is kept, so a person who never changed one follows the
+ * default if it is ever changed. Locked kinds are not theirs to set, and are
+ * ignored if sent.
+ */
+export async function setAlertChoices(
+  userId: string,
+  chosen: ReadonlySet<AlertKind>
+) {
+  const now = new Date();
+  await db.transaction(async (tx) => {
+    for (const kind of CHOOSABLE_KINDS) {
+      const enabled = chosen.has(kind);
+      if (enabled === ALERTS[kind].byDefault) {
+        await tx
+          .delete(userEmailPreferences)
+          .where(
+            and(
+              eq(userEmailPreferences.userId, userId),
+              eq(userEmailPreferences.kind, kind)
+            )
+          );
+        continue;
+      }
+      await tx
+        .insert(userEmailPreferences)
+        .values({ userId, kind, enabled, changedAt: now })
+        .onConflictDoUpdate({
+          target: [userEmailPreferences.userId, userEmailPreferences.kind],
+          set: { enabled, changedAt: now }
+        });
+    }
+  });
+}
+
+/** A person's choices about each kind of alert, for their profile page. */
+export async function alertChoicesFor(userId: string): Promise<AlertChoices> {
+  return (await choicesOf([userId])).get(userId) ?? {};
 }

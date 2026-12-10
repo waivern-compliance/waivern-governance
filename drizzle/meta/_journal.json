@@ -1086,6 +1086,20 @@
       "when": 1796400541297,
       "tag": "0154_email_message_guards",
       "breakpoints": true
+    },
+    {
+      "idx": 155,
+      "version": "7",
+      "when": 1796896296542,
+      "tag": "0155_user_email_preference",
+      "breakpoints": true
+    },
+    {
+      "idx": 156,
+      "version": "7",
+      "when": 1796896304826,
+      "tag": "0156_user_email_preference_guards",
+      "breakpoints": true
     }
   ]
 }
