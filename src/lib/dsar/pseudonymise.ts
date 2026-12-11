@@ -24,17 +24,17 @@ export type Pseudonymised = {
   replacements: Replacement[];
 };
 
-const TITLES = ['mr', 'mrs', 'ms', 'miss', 'mx', 'dr', 'prof'];
-
 function escape(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
 /**
  * The forms of the requester's name worth replacing: the name as recorded,
- * "Surname, Forename", and a title with the surname. A forename alone is not
- * replaced: another person with the same forename would vanish from what the
- * model reads, and a missed third party is the worst failure there is.
+ * "Surname, Forenames", and first name with surname. A forename alone is not
+ * replaced, nor a title with the surname: another person with the same
+ * forename, or a relative with the same surname ("Mr Smith"), would vanish
+ * from what the model reads, and a missed third party is the worst failure
+ * there is. A mention of the requester left in is only a suggestion to reject.
  */
 export function nameVariants(name: string): string[] {
   const parts = name.trim().split(/\s+/).filter(Boolean);
@@ -45,11 +45,6 @@ export function nameVariants(name: string): string[] {
     const forenames = parts.slice(0, -1).join(' ');
     variants.add(`${surname}, ${forenames}`);
     variants.add(`${parts[0]} ${surname}`);
-    if (surname.length > 1)
-      for (const t of TITLES) {
-        variants.add(`${t} ${surname}`);
-        variants.add(`${t}. ${surname}`);
-      }
   }
   // Longest first, so "Jane Anne Smith" is taken before "Jane Smith".
   return [...variants].sort((a, b) => b.length - a.length);

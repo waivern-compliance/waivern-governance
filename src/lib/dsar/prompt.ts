@@ -13,7 +13,7 @@ import { REQUESTER_TOKEN } from './pseudonymise';
  */
 
 /** Bumped when the prompt changes, so every run and suggestion is attributable to one. */
-export const DSAR_PROMPT_VERSION = '2026-12-11.1';
+export const DSAR_PROMPT_VERSION = '2026-12-12.1';
 
 /** Passages the model may flag as possibly exempt. The reviewer picks the provision. */
 export const CANDIDATES = {
@@ -33,7 +33,7 @@ export const CANDIDATES = {
 export type Candidate = keyof typeof CANDIDATES;
 const CANDIDATE_KEYS = Object.keys(CANDIDATES) as [Candidate, ...Candidate[]];
 
-export const SYSTEM = `You help a person at an organisation answer a subject access request under UK data protection law. They will review every record by hand. You suggest what they should look at; you decide nothing.
+export const SYSTEM = `You help a person at an organisation answer a subject access request under data protection law. They will review every record by hand. You suggest what they should look at; you decide nothing.
 
 The requester appears in the text as ${REQUESTER_TOKEN}. Identifiers such as email addresses and phone numbers appear as tokens like ⟦EMAIL 1⟧; the same token means the same identifier.
 

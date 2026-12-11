@@ -893,6 +893,55 @@ describe('rejected suggestions', () => {
       true
     );
   });
+
+  it('are not shown as disclosed when a redaction removes them anyway', async () => {
+    const w = await ready();
+    const [run] = await db
+      .insert(dsrReadRuns)
+      .values({
+        organisationId: w.org.id,
+        requestId: w.request.id,
+        recordId: w.record.id,
+        textSha256: w.record.textSha256!,
+        requestedByLabel: w.handler.actor.actorLabel
+      })
+      .returning();
+    // Inside the solicitor's advice, which ready() redacts.
+    const [suggestion] = await db
+      .insert(dsrSuggestions)
+      .values({
+        organisationId: w.org.id,
+        requestId: w.request.id,
+        recordId: w.record.id,
+        runId: run.id,
+        origin: 'model',
+        category: 'third_party',
+        ...at('solicitor'),
+        quotedText: 'solicitor',
+        quotedSha256: 'x'
+      })
+      .returning();
+    await rejectSuggestion({
+      organisationId: w.org.id,
+      suggestionId: suggestion.id,
+      rationale: 'Redacted with the advice.',
+      actor: w.handler.actor
+    });
+    const disclosure = await submitDisclosure({
+      organisationId: w.org.id,
+      requestId: w.request.id,
+      letterText: w.letter,
+      actor: w.handler.actor
+    });
+    const review = await disclosureReview({
+      organisationId: w.org.id,
+      disclosureId: disclosure.id,
+      viewerUserId: w.approver.user.id
+    });
+    assert.ok(
+      ![...review!.full, ...review!.sample].some((i) => i.id === suggestion.id)
+    );
+  });
 });
 
 describe('records redacted outside the platform', () => {

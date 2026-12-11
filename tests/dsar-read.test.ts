@@ -169,9 +169,13 @@ describe('finding identifiers by shape', () => {
 });
 
 describe('pseudonymising what is sent', () => {
-  it("replaces the requester's name, never a forename alone", () => {
-    assert.ok(nameVariants('Jane Jones').includes('ms Jones'));
+  it("replaces the requester's name, never a forename or a title with the surname alone", () => {
+    assert.ok(nameVariants('Jane Jones').includes('Jones, Jane'));
     assert.ok(!nameVariants('Jane Jones').includes('Jane'));
+    // "Mr Jones" may be the requester's husband: he must stay visible.
+    assert.ok(
+      !nameVariants('Jane Jones').some((v) => /^(mr|mrs|ms)\b/i.test(v))
+    );
   });
 
   it('replaces identifiers with stable tokens and maps positions back', () => {
@@ -217,6 +221,15 @@ describe('anchoring a quote', () => {
 });
 
 describe('chunking', () => {
+  it('never cuts a token in two', () => {
+    const text = `${'word '.repeat(19)}⟦EMAIL 12⟧ ${'word '.repeat(40)}`;
+    for (const piece of chunks(text, 100, 20)) {
+      const opens = (piece.text.match(/⟦/g) ?? []).length;
+      const closes = (piece.text.match(/⟧/g) ?? []).length;
+      assert.equal(opens, closes, JSON.stringify(piece.text));
+    }
+  });
+
   it('covers the whole text with overlap', () => {
     const text = Array.from({ length: 200 }, (_, i) => `Line ${i}.`).join('\n');
     const pieces = chunks(text, 300);
@@ -526,6 +539,45 @@ describe('deciding suggestions', () => {
         )
       );
     assert.ok(added);
+  });
+
+  it("keeps the reviewer's own call on special category data", async () => {
+    const w = await world();
+    reply = () =>
+      JSON.stringify({
+        findings: [
+          {
+            quote: 'Mr Patel',
+            category: 'third_party_special',
+            person: { label: 'Person A', capacity: 'private' },
+            reason: 'Health, perhaps.'
+          }
+        ]
+      });
+    await readRecord({
+      organisationId: w.org.id,
+      recordId: w.record.id,
+      withModel: true,
+      actor: SYSTEM_ACTOR
+    });
+    const [patel] = await suggestionsFor(db, [w.record.id]);
+    const party = await addThirdParty({
+      organisationId: w.org.id,
+      requestId: w.request.id,
+      label: 'Neighbour',
+      actor: SYSTEM_ACTOR
+    });
+    const mention = await addMention({
+      organisationId: w.org.id,
+      recordId: w.record.id,
+      thirdPartyId: party.id,
+      start: patel.start,
+      end: patel.end,
+      special: false,
+      suggestionId: patel.id,
+      actor: SYSTEM_ACTOR
+    });
+    assert.equal(mention.category, 'third_party');
   });
 
   it('rejects a suggestion only with a reason', async () => {

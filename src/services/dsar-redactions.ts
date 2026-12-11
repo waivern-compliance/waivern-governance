@@ -353,8 +353,6 @@ export async function addMention(input: {
       const suggestion = await suggestionToTake(tx, record, input.suggestionId);
       const { span, quoted } = spanIn(record, input);
       const quotedSha256 = sha256(quoted);
-      const special =
-        input.special || suggestion?.category === 'third_party_special';
       const [redaction] = await tx
         .insert(dsrRedactions)
         .values({
@@ -363,7 +361,7 @@ export async function addMention(input: {
           recordId: record.id,
           thirdPartyId: party.id,
           origin: suggestion?.origin ?? 'manual',
-          category: special ? 'third_party_special' : 'third_party',
+          category: input.special ? 'third_party_special' : 'third_party',
           start: span.start,
           end: span.end,
           quotedText: quoted,

@@ -118,6 +118,11 @@ export async function send(
     timeoutMs?: number;
     /** How many identifiers `ask()` removed, for the log. */
     redacted?: number;
+    /**
+     * Keep the reply out of the log even when ASSISTANT_DEBUG_BODIES is on:
+     * a reply about a subject access record quotes other people's data.
+     */
+    neverLogBodies?: boolean;
   }
 ): Promise<SendResult> {
   const { turns } = input;
@@ -163,7 +168,9 @@ export async function send(
       ms: Date.now() - started,
       stopReason: answer.stopReason ?? null,
       replyChars: answer.text.length,
-      ...(assistantBodies() ? { reply: excerpt(answer.text) } : {})
+      ...(assistantBodies() && !input.neverLogBodies
+        ? { reply: excerpt(answer.text) }
+        : {})
     });
     return { ok: true, ...answer, model: config.model };
   } catch (error) {

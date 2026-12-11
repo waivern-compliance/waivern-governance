@@ -55,6 +55,41 @@ export const READING_UNAVAILABLE =
 /** A model may take a while over a long chunk; a person is told to wait. */
 const CHUNK_TIMEOUT_MS = 120_000;
 const CHUNK_MAX_TOKENS = 4096;
+/**
+ * The reading runs while the person waits on the page, so it must end well
+ * inside what a browser and the proxy in front of the app will hold a request
+ * open for. Parts are sent a few at a time, and what is not read by then is
+ * recorded as not read, never silently skipped.
+ */
+const READ_BUDGET_MS = 240_000;
+const PARALLEL_PARTS = 3;
+
+/** Which parts were not read, from the first that was not, in words. */
+function unread(index: number, total: number): string {
+  return index + 1 === total
+    ? `Part ${total} of ${total} was not read.`
+    : `Parts ${index + 1} to ${total} of ${total} were not read.`;
+}
+
+/** Run `work` over `items`, a few at a time, keeping results in order. */
+async function inParallel<T, R>(
+  items: readonly T[],
+  limit: number,
+  work: (item: T, index: number) => Promise<R>
+): Promise<R[]> {
+  const results = new Array<R>(items.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < items.length) {
+      const index = next++;
+      results[index] = await work(items[index], index);
+    }
+  };
+  await Promise.all(
+    Array.from({ length: Math.min(limit, items.length) }, worker)
+  );
+  return results;
+}
 
 type Found = Span & {
   origin: 'pattern' | 'model';
@@ -177,17 +212,31 @@ export async function readRecord(input: {
     let aboutRequester = 0;
     let failure: string | null = null;
     const diagnostics: Record<string, unknown> = {};
-    for (const [i, piece] of pieces.entries()) {
-      const turn = buildTurn(piece.text);
-      sent.update(turn);
-      const answer = await send(configured.config, {
+    const turns = pieces.map((piece) => buildTurn(piece.text));
+    for (const turn of turns) sent.update(turn);
+    const deadline = Date.now() + READ_BUDGET_MS;
+    const answers = await inParallel(turns, PARALLEL_PARTS, (turn) => {
+      const left = deadline - Date.now();
+      if (left <= 1000) return Promise.resolve(null);
+      return send(configured.config, {
         system: SYSTEM,
         turns: [{ role: 'user', content: turn }],
         maxTokens: CHUNK_MAX_TOKENS,
-        timeoutMs: CHUNK_TIMEOUT_MS
+        timeoutMs: Math.min(CHUNK_TIMEOUT_MS, left),
+        neverLogBodies: true
       });
+    });
+    // In order, stopping at the first part that was not read: what follows
+    // it is recorded as not read even if it came back.
+    for (const [i, piece] of pieces.entries()) {
+      const answer = answers[i];
+      if (!answer) {
+        failure = `The reading ran out of time. ${unread(i, pieces.length)}`;
+        diagnostics.timedOut = true;
+        break;
+      }
       if (!answer.ok) {
-        failure = `${answer.reason} Part ${i + 1} of ${pieces.length} was not read.`;
+        failure = `${answer.reason} ${unread(i, pieces.length)}`;
         diagnostics.detail = answer.detail ?? null;
         diagnostics.timedOut = answer.timedOut ?? false;
         break;

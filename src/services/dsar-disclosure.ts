@@ -759,12 +759,25 @@ function itemsFor(g: Gathered, seed: string, approverUserId: string) {
           : false
       };
     }),
-    rejected: g.rejected.map((s) => ({
-      id: s.id,
-      recordId: s.recordId,
-      category: s.category,
-      rejectedBy: s.decision?.decidedBy ?? null
-    }))
+    // A rejected suggestion inside a passage redacted anyway is not
+    // disclosed, so it is not shown as disclosed against a suggestion.
+    rejected: g.rejected
+      .filter(
+        (r) =>
+          !g.states.some(
+            (s) =>
+              s.state === 'redact' &&
+              s.redaction.recordId === r.recordId &&
+              s.span.start <= r.start &&
+              s.span.end >= r.end
+          )
+      )
+      .map((s) => ({
+        id: s.id,
+        recordId: s.recordId,
+        category: s.category,
+        rejectedBy: s.decision?.decidedBy ?? null
+      }))
   });
 }
 

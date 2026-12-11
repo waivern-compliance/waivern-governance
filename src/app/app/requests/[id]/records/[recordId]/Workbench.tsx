@@ -846,6 +846,36 @@ export function Workbench({
           </p>
         ) : null}
 
+        {suggestions.length && !suggestion ? (
+          // Listed as well as highlighted: a suggestion inside something
+          // already marked cannot be clicked in the text, and every one must
+          // be decided before the record can be attested.
+          <div className="space-y-1 border-t border-line pt-3">
+            <h3 className="text-xs font-semibold text-ink-soft">
+              To decide ({suggestions.length})
+            </h3>
+            <ul className="max-h-48 space-y-1 overflow-y-auto text-xs">
+              {suggestions.map((g) => (
+                <li key={g.id}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelection(null);
+                      setChosen(g.id);
+                    }}
+                    className="w-full truncate rounded px-1 text-left hover:bg-ground"
+                  >
+                    <span className={`rounded-sm px-1 ${SUGGESTED_CLASS}`}>
+                      {text.slice(g.start, g.end)}
+                    </span>{' '}
+                    <span className="text-ink-soft">{g.source}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+
         <ul className="space-y-1 border-t border-line pt-3 text-xs text-ink-soft">
           <li>
             <span className="rounded-sm bg-neutral-800 px-1 text-white">
