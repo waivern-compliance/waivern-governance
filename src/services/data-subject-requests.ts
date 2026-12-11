@@ -23,6 +23,12 @@ import {
   type ExemptionDetail,
   type HealthOpinion
 } from '@/lib/dpa2018/exemptions';
+import {
+  cleanManualUnstructured,
+  ManualUnstructuredRefused,
+  S24_PROVISION,
+  type ManualUnstructured
+} from '@/lib/dpa2018/manual-unstructured';
 import { isRegime, type Regime } from '@/lib/dpa2018/part3';
 import {
   cleanPart3Restriction,
@@ -46,6 +52,7 @@ import {
   type ProcessingBasis,
   type Right
 } from '@/lib/dsr/statutory';
+import type { FoiAct } from '@/lib/foi/statutory';
 import { regulatorFor } from '@/lib/gdpr/establishment';
 import { BadQuery } from '@/lib/integration/query';
 import { nextReference } from '@/lib/references';
@@ -793,13 +800,14 @@ export async function recordRequestDecision(input: {
   processingBasis?: ProcessingBasis | null;
   /** For an objection: the processing activity it is about. */
   processingActivityId?: string | null;
-  /** For an exemption: the Schedule 2 or 3 paragraph, from `lib/dpa2018/exemptions.ts`. */
+  /** For an exemption: the Schedule 2, 3 or 4 paragraph, from `lib/dpa2018/exemptions.ts`. */
   exemption?: string | null;
-  /** What that paragraph asks to be recorded; for a `health_opinion`, the opinion; for a `part3_restriction`, the restriction. */
+  /** What that paragraph asks to be recorded; for a `health_opinion`, the opinion; for a `part3_restriction`, the restriction; for `manual_unstructured`, the s.24 condition or estimate. */
   detail?:
     | ExemptionDetail
     | Partial<Record<keyof HealthOpinion, unknown>>
-    | Partial<Record<keyof Part3Restriction, unknown>>;
+    | Partial<Record<keyof Part3Restriction, unknown>>
+    | Partial<Record<keyof ManualUnstructured, unknown>>;
   rationale: string;
   /** When it took effect. Defaults to now; a pause counts from here. */
   effectiveAt?: Date;
@@ -837,7 +845,7 @@ export async function recordRequestDecision(input: {
   }
   if (input.exemption && input.kind !== 'exemption') {
     throw new RequestRefused(
-      'Only an exemption names a Schedule 2 or 3 paragraph.'
+      'Only an exemption names a Schedule 2, 3 or 4 paragraph.'
     );
   }
   const restriction =
@@ -901,7 +909,7 @@ export async function recordRequestDecision(input: {
       if (request.regime === 'dpa_part3') {
         if (input.kind === 'exemption') {
           throw new RequestRefused(
-            'Schedules 2 and 3 are UK GDPR exemptions. Under Part 3, record a restriction under s.44(4), 45(4) or 48(3), or s.45A for privilege.'
+            'Schedules 2 to 4 give UK GDPR exemptions. Under Part 3, record a restriction under s.44(4), 45(4) or 48(3), or s.45A for privilege.'
           );
         }
         if (input.kind === 'objection' || input.kind === 'portability') {
@@ -911,7 +919,7 @@ export async function recordRequestDecision(input: {
         }
       } else if (input.kind === 'part3_restriction') {
         throw new RequestRefused(
-          'A Part 3 restriction is for law enforcement processing. This request is under the UK GDPR: record a Schedule 2 or 3 exemption instead.'
+          'A Part 3 restriction is for law enforcement processing. This request is under the UK GDPR: record a Schedule 2, 3 or 4 exemption instead.'
         );
       }
       // Schedules 2 and 3 are the Data Protection Act 2018's, so UK law only.
@@ -922,8 +930,32 @@ export async function recordRequestDecision(input: {
         (input.kind === 'exemption' || input.kind === 'health_opinion')
       ) {
         throw new RequestRefused(
-          'Schedules 2 and 3 of the Data Protection Act 2018 are UK law, and this request is under EU law. Record the decision citing the Member State law relied on (EU GDPR Article 23).'
+          'Schedules 2 to 4 of the Data Protection Act 2018 are UK law, and this request is under EU law. Record the decision citing the Member State law relied on (EU GDPR Article 23).'
         );
+      }
+
+      // Section 24 turns on the entity being an FOI public authority, which
+      // only the entity record says.
+      let manual: ManualUnstructured | null = null;
+      if (input.kind === 'manual_unstructured') {
+        const [entity] = await tx
+          .select({ foiAct: entities.foiAct })
+          .from(entities)
+          .where(eq(entities.id, request.entityId));
+        try {
+          manual = cleanManualUnstructured(
+            (input.detail ?? {}) as Record<string, unknown>,
+            {
+              foiAuthority: Boolean(entity?.foiAct),
+              ukGdpr:
+                request.regime !== 'dpa_part3' && request.jurisdiction !== 'eu'
+            }
+          );
+        } catch (error) {
+          if (error instanceof ManualUnstructuredRefused)
+            throw new RequestRefused(error.message);
+          throw error;
+        }
       }
 
       const exemption =
@@ -1014,11 +1046,13 @@ export async function recordRequestDecision(input: {
               ? 'DPA 2018 Sch. 3 paras 2, 5–6'
               : restriction
                 ? restrictionProvision(restriction)
-                : (input.statutoryBasis ?? null)),
+                : manual
+                  ? `${S24_PROVISION}(${manual.condition === 'cost' ? 'b' : 'a'})`
+                  : (input.statutoryBasis ?? null)),
           processingBasis: input.processingBasis ?? null,
           processingActivityId,
           exemption: exemption?.exemption ?? null,
-          detail: exemption?.detail ?? opinion ?? restriction ?? {},
+          detail: exemption?.detail ?? opinion ?? restriction ?? manual ?? {},
           rationale,
           effectiveAt,
           decidedBy: input.actor.actorUserId ?? null,
@@ -1061,7 +1095,7 @@ export async function recordRequestDecision(input: {
           basis: row.statutoryBasis,
           processingBasis: input.processingBasis ?? null,
           processingActivity: processingActivityId,
-          ...(row.exemption || opinion || restriction
+          ...(row.exemption || opinion || restriction || manual
             ? { exemption: row.exemption, detail: row.detail }
             : {}),
           effectiveAt: effectiveAt.toISOString(),
@@ -1747,6 +1781,8 @@ export async function loadRequest(
   | (LoadedRequest & {
       scope: ScopeEntry[];
       competentAuthority: boolean;
+      /** The FOI Act the entity answers requests under: what makes s.24 available. */
+      foiAct: FoiAct | null;
       regulator: ReturnType<typeof regulatorFor>;
     })
   | null
@@ -1758,6 +1794,7 @@ export async function loadRequest(
         entityName: entities.name,
         ownerEmail: users.email,
         competentAuthority: entities.competentAuthority,
+        foiAct: entities.foiAct,
         euLeadAuthority: entities.euLeadAuthority,
         euEstablishments: entities.euEstablishments,
         euMainEstablishment: entities.euMainEstablishment
@@ -1786,6 +1823,7 @@ export async function loadRequest(
       ...assemble(row.request, row.entityName, row.ownerEmail, decisions),
       scope,
       competentAuthority: row.competentAuthority,
+      foiAct: row.foiAct ?? null,
       // Who a refusal names (Article 12(4)), under the law the request is handled under.
       regulator: regulatorFor(row.request.jurisdiction, row)
     };

@@ -15,6 +15,7 @@ import type {
   ExemptionKey,
   HealthOpinion
 } from '@/lib/dpa2018/exemptions';
+import type { ManualUnstructured } from '@/lib/dpa2018/manual-unstructured';
 import type { Regime } from '@/lib/dpa2018/part3';
 import type { Part3Restriction } from '@/lib/dpa2018/part3-rights';
 
@@ -368,7 +369,9 @@ export const dataSubjectRequestDecisions = pgTable(
      * `health_opinion` decision, the opinion itself.
      */
     detail: jsonb('detail')
-      .$type<ExemptionDetail | HealthOpinion | Part3Restriction>()
+      .$type<
+        ExemptionDetail | HealthOpinion | Part3Restriction | ManualUnstructured
+      >()
       .notNull()
       .default({}),
     /** Never optional. */

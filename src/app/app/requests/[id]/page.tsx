@@ -21,6 +21,10 @@ import {
   type HealthOpinion
 } from '@/lib/dpa2018/exemptions';
 import {
+  MANUAL_UNSTRUCTURED_CONDITIONS,
+  type ManualUnstructured
+} from '@/lib/dpa2018/manual-unstructured';
+import {
   PART3_REFUSAL_MUST_SAY,
   RESTRICTION_GROUNDS,
   RESTRICTION_PROVISIONS,
@@ -100,6 +104,7 @@ export default async function RequestPage({
     ownerEmail,
     scope,
     competentAuthority,
+    foiAct,
     regulator
   } = loaded;
   const part3 = request.regime === 'dpa_part3';
@@ -568,6 +573,7 @@ export default async function RequestPage({
           part3={part3}
           ukLaw={request.jurisdiction !== 'eu'}
           bothLaws={request.jurisdiction === 'uk_eu'}
+          foiAuthority={foiAct !== null}
           opinions={opinions}
           activities={scopedActivities.map((a) => ({
             id: a.id,
@@ -934,7 +940,7 @@ export default async function RequestPage({
   );
 }
 
-/** What a Schedule 2 or 3 paragraph asked to be recorded, as it was. */
+/** What a Schedule 2, 3 or 4 paragraph asked to be recorded, as it was. */
 function DecisionDetail({
   kind,
   exemption,
@@ -973,6 +979,20 @@ function DecisionDetail({
         {r.personTold
           ? 'The person was told, with the reasons.'
           : `Not told: ${r.notToldReason}`}
+      </p>
+    );
+  }
+  if (kind === 'manual_unstructured') {
+    const m = detail as ManualUnstructured;
+    return (
+      <p className="text-xs text-ink-soft">
+        {MANUAL_UNSTRUCTURED_CONDITIONS[m.condition]}.{' '}
+        {m.condition === 'cost'
+          ? `Estimated ${m.hours} hours at £${m.hourlyRate}: £${m.total}, against £${m.appropriateMaximum}. `
+          : ''}
+        {m.confirmsHeld
+          ? 'They are told whether such data is held (s.24(6)).'
+          : `Not told whether it is held, because confirming alone would cost more: ${m.confirmationCostReason}`}
       </p>
     );
   }

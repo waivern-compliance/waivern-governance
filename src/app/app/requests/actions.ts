@@ -187,7 +187,7 @@ export async function identityAction(
 const yesNo = (v: FormDataEntryValue | null) =>
   v === 'yes' ? true : v === 'no' ? false : undefined;
 
-/** What a Schedule 2 or 3 paragraph asks to be recorded, or the health professional's opinion. */
+/** What a Schedule 2, 3 or 4 paragraph asks to be recorded, or the health professional's opinion. */
 function decisionDetail(kind: string, formData: FormData) {
   if (kind === 'part3_restriction') {
     return {
@@ -200,6 +200,17 @@ function decisionDetail(kind: string, formData: FormData) {
       nationalSecurityRequired:
         formData.get('nationalSecurityRequired') === 'on',
       certificate: text(formData.get('certificate')) || null
+    };
+  }
+  if (kind === 'manual_unstructured') {
+    return {
+      condition: text(formData.get('condition')),
+      hours: text(formData.get('hours')) || undefined,
+      hourlyRate: text(formData.get('hourlyRate')) || undefined,
+      centralGovernment: formData.get('centralGovernment') === 'on',
+      confirmsHeld: formData.get('confirmsHeld') === 'on',
+      confirmationCostReason:
+        text(formData.get('confirmationCostReason')) || null
     };
   }
   if (kind === 'health_opinion') {

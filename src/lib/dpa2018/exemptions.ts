@@ -1,10 +1,15 @@
 /**
  * Exemptions a controller may rely on in answering a request: Data
- * Protection Act 2018 Schedules 2 and 3, with what each one asks to be
+ * Protection Act 2018 Schedules 2, 3 and 4, with what each one asks to be
  * recorded.
  *
  * Pure. Checked against Schedules 2 and 3 on legislation.gov.uk on 30 October
- * 2026 (up to date to 29 October 2026). An exemption applies only to the
+ * 2026 (up to date to 29 October 2026), and Schedule 4 on 11 December 2026
+ * (up to date to 11 December 2026; the Northern Ireland Act 2022's changes to
+ * the court rules named in paras 3(4)(a) and 5(4)(a) are not yet in force and
+ * change no test). Schedule 4 exempts only Article 15(1)-(3), and Article 5
+ * so far as it corresponds (para 1), where another enactment prohibits or
+ * restricts disclosure. An exemption applies only to the
  * extent its test is met, to the specific information, never to a whole
  * request because some of it is caught.
  *
@@ -46,7 +51,7 @@ type Extra =
   'immigration' | 'health_opinion' | 'parent_request' | 'child_abuse';
 
 type Exemption = {
-  schedule: 2 | 3;
+  schedule: 2 | 3 | 4;
   paragraph: string;
   label: string;
   /** The rights it can restrict, among those this register records. */
@@ -285,6 +290,42 @@ export const EXEMPTIONS = {
     rights: ACCESS,
     test: 'Disclosing it to the person making the request would not be in the best interests of the person the data is about.',
     extra: 'child_abuse'
+  },
+  sch4_p2: {
+    schedule: 4,
+    paragraph: '2',
+    label: 'Human fertilisation and embryology information',
+    rights: ACCESS,
+    test: 'Disclosure is prohibited or restricted by the Human Fertilisation and Embryology Act 1990 ss.31, 31ZA to 31ZE or 33A to 33D.'
+  },
+  sch4_p3: {
+    schedule: 4,
+    paragraph: '3',
+    label: 'Adoption records and reports',
+    rights: ACCESS,
+    test: 'Disclosure is prohibited or restricted by the adoption agency regulations or court rules the paragraph lists for England and Wales, Scotland or Northern Ireland.'
+  },
+  sch4_p4: {
+    schedule: 4,
+    paragraph: '4',
+    label: 'Statements and records of special educational needs',
+    rights: ACCESS,
+    test: 'Disclosure is prohibited or restricted by the special educational needs or additional support for learning regulations the paragraph lists.'
+  },
+  sch4_p5: {
+    schedule: 4,
+    paragraph: '5',
+    label: 'Parental order records and reports',
+    rights: ACCESS,
+    test: 'Disclosure is prohibited or restricted by the adoption provisions as applied to parental orders, or the court rules, the paragraph lists.'
+  },
+  sch4_p6: {
+    schedule: 4,
+    paragraph: '6',
+    label:
+      "Information from the Principal Reporter for a children's hearing (Scotland)",
+    rights: ACCESS,
+    test: "Disclosure is prohibited or restricted by the Children's Hearings (Scotland) Act 2011 s.178 or the hearing rules made under it."
   }
 } as const satisfies Record<string, Exemption>;
 
