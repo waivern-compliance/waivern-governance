@@ -128,6 +128,26 @@ describe('the terms for reading subject access records', () => {
     );
   });
 
+  it('switches reading off when the agreement it relied on lapses', async () => {
+    const { org, supplier, dpa } = await scratch();
+    await configure(org.id, ['help']);
+    await confirmProviderTerms({
+      organisationId: org.id,
+      terms: supplierTerms(supplier.id, dpa.id),
+      actor: ACTOR
+    });
+    await configure(org.id, ['help', 'dsar_redaction']);
+    await db
+      .update(dpas)
+      .set({ expiresAt: new Date(Date.now() - 86_400_000) })
+      .where(eq(dpas.id, dpa.id));
+
+    assert.deepEqual((await providerFor(org.id))?.surfaces, ['help']);
+    const summary = await providerTermsSummary(org.id);
+    assert.equal(summary?.covers, true);
+    assert.match(summary?.lapsed ?? '', /expired/);
+  });
+
   it('switches reading off when the model changes', async () => {
     const { org, supplier, dpa } = await scratch();
     await configure(org.id, ['help']);
