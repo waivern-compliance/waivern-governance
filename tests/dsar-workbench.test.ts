@@ -195,6 +195,18 @@ describe('records', () => {
       );
     assert.equal(event.subjectId, request.id);
     assert.ok(!JSON.stringify(event.after).includes('letter.txt'));
+    const attached = await db
+      .select()
+      .from(auditEvents)
+      .where(
+        and(
+          eq(auditEvents.organisationId, org.id),
+          eq(auditEvents.action, 'document.attached')
+        )
+      );
+    assert.ok(attached.length > 0);
+    for (const e of attached)
+      assert.ok(!JSON.stringify(e.after).includes('letter.txt'));
     await assert.rejects(
       addRecord({
         organisationId: org.id,

@@ -183,6 +183,7 @@ export async function addRecord(input: {
         subjectType: 'dsr_record',
         subjectId: record.id,
         file,
+        hashFilename: true,
         actor: input.actor
       });
       await tx

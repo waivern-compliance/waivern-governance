@@ -167,6 +167,12 @@ export async function insertDocument(
     file: CheckedFile;
     description?: string | null;
     actor: Actor;
+    /**
+     * Record the filename's hash in the audit trail, not the name: for a file
+     * whose name may itself be somebody else's personal data, such as a record
+     * found for a subject access request, which the trail outlives.
+     */
+    hashFilename?: boolean;
   }
 ) {
   const { file } = input;
@@ -199,7 +205,13 @@ export async function insertDocument(
     subjectId: input.subjectId,
     after: {
       document: row.id,
-      filename: row.filename,
+      ...(input.hashFilename
+        ? {
+            filenameSha256: createHash('sha256')
+              .update(row.filename)
+              .digest('hex')
+          }
+        : { filename: row.filename }),
       bytes: file.content.byteLength,
       sha256: file.sha256,
       ...(file.scan ? { scanner: file.scan.scannerVersion } : {})
