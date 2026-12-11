@@ -1,0 +1,310 @@
+import Link from 'next/link';
+import { notFound, redirect } from 'next/navigation';
+
+import { HelpLink } from '@/components/help/HelpLink';
+import { NotPermitted } from '@/components/NotPermitted';
+import { opinionInPeriod, type HealthOpinion } from '@/lib/dpa2018/exemptions';
+import { DISPOSITION_LABEL } from '@/lib/dsar/labels';
+import { reasonFor, reasonsFor } from '@/lib/dsar/reasons';
+import { segments } from '@/lib/dsar/spans';
+import { can } from '@/lib/rbac';
+import { getActiveSession } from '@/lib/session';
+import { loadRecord } from '@/services/dsar-records';
+
+import { ActionForm } from '../../../ActionForm';
+import { inputClass, Label, stamp } from '../../../fields';
+import {
+  addRedactionAction,
+  attestRecordAction,
+  confirmMentionsAction,
+  decideRedactionAction,
+  disposeRecordAction,
+  recordOpenedAction
+} from '../actions';
+import { Opened } from '../Opened';
+import { Workbench, type WorkbenchItem } from './Workbench';
+
+const OUTCOME: Record<string, string> = {
+  redact: 'Redacted',
+  disclose: 'Disclosed',
+  changed: 'Changed'
+};
+
+/**
+ * The redaction workbench: one record's full text, every redaction on it,
+ * the mentions of third parties to confirm, and what happens to the record.
+ */
+export default async function WorkbenchPage({
+  params
+}: {
+  params: Promise<{ id: string; recordId: string }>;
+}) {
+  const { id, recordId } = await params;
+  const active = await getActiveSession();
+  if (!active) redirect('/sign-in');
+  const loaded = await loadRecord(active.membership.organisationId, recordId);
+  if (!loaded || loaded.request.id !== id) notFound();
+  const { record, request, redactions, thirdParties } = loaded;
+  if (!can(active.membership.grants, 'dsr.handle', request.entityId)) {
+    return (
+      <NotPermitted
+        what={`${request.reference} is a request from a data subject, and`}
+        organisationName={active.membership.organisationName}
+      />
+    );
+  }
+  const editable = !request.closedAt;
+  const reasons = reasonsFor(request);
+  const words = (key: string | null) => {
+    const r = key ? reasonFor(request, key) : null;
+    return r ? `${r.provision ? `${r.provision}: ` : ''}${r.label}` : null;
+  };
+  const now = new Date();
+  const opinions = loaded.opinions
+    .filter((o) => {
+      const d = o.detail as HealthOpinion;
+      return d.testMet && opinionInPeriod(d, now);
+    })
+    .map((o) => {
+      const d = o.detail as HealthOpinion;
+      return { id: o.id, label: `${d.professionalRole}, ${d.givenOn}` };
+    });
+  const items: WorkbenchItem[] = redactions.map((s) => ({
+    id: s.redaction.id,
+    start: s.span.start,
+    end: s.span.end,
+    state: s.state,
+    reason: words(s.reason),
+    reasonKey: s.reason,
+    mention: s.thirdParty?.label ?? null,
+    special: s.redaction.category === 'third_party_special',
+    decisions: s.decisions.map((d) => ({
+      outcome: OUTCOME[d.outcome],
+      reason: words(d.reason),
+      rationale: d.rationale,
+      by: d.decidedByLabel,
+      at: stamp(d.decidedAt) ?? ''
+    }))
+  }));
+  const text = record.extractedText ?? '';
+  const pending = items.filter((i) => i.state === 'pending').length;
+  const mentionsBy = thirdParties
+    .map((p) => ({
+      party: p,
+      mentions: redactions.filter((s) => s.redaction.thirdPartyId === p.id)
+    }))
+    .filter((m) => m.mentions.length > 0);
+  const disposable = reasons.filter((r) => r.exemption && !r.needs);
+
+  return (
+    <main className="mx-auto max-w-6xl space-y-6 px-6 py-10">
+      <Opened
+        note={recordOpenedAction.bind(null, request.id, {
+          kind: 'record',
+          id: record.id
+        })}
+      />
+      <header className="space-y-2 border-b border-line pb-5">
+        <Link
+          href={`/app/requests/${request.id}/records`}
+          className="text-xs text-ink-soft hover:text-brand"
+        >
+          ← {request.reference} records
+        </Link>
+        <h1 className="text-xl font-semibold tracking-tight">
+          {record.filename}
+        </h1>
+        <p className="text-xs text-ink-soft">
+          {DISPOSITION_LABEL[record.disposition]} · {items.length} marked ·{' '}
+          {pending} to decide ·{' '}
+          {record.attestedAt
+            ? `read in full by ${record.attestedByLabel} ${stamp(record.attestedAt)}`
+            : 'not yet attested'}
+        </p>
+        <p className="max-w-prose rounded border border-line bg-ground px-3 py-2 text-xs text-ink-soft">
+          When you first opened this record, every action you take on it, and
+          when you attest it are recorded. They are shown to the person who
+          approves the disclosure, with the time from first opening to
+          attestation, and are kept in the audit trail.
+        </p>
+        <HelpLink topic="subject-access-records" />
+      </header>
+
+      {record.textStatus === 'unreadable' ? (
+        <p className="max-w-prose rounded border border-amber-700 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          This record could not be read: {record.unreadableReason} Withhold it,
+          or leave it out, below; or redact it outside the platform and add the
+          result when the disclosure is built.
+        </p>
+      ) : (
+        <Workbench
+          text={text}
+          segments={segments(
+            text.length,
+            items.map((i) => ({ id: i.id, start: i.start, end: i.end }))
+          )}
+          items={items}
+          reasons={reasons}
+          parties={thirdParties.map((p) => ({ id: p.id, label: p.label }))}
+          opinions={opinions}
+          editable={editable}
+          addAction={addRedactionAction.bind(null, record.id)}
+          decideAction={decideRedactionAction}
+        />
+      )}
+
+      {mentionsBy.length > 0 ? (
+        <section className="space-y-3">
+          <h2 className="text-sm font-semibold">Mentions of third parties</h2>
+          <p className="max-w-prose text-xs text-ink-soft">
+            Each mention follows the decision made about the person. Check each
+            one in the record, then confirm it: for this person, in this record.
+          </p>
+          {mentionsBy.map(({ party, mentions }) => (
+            <ActionForm
+              key={party.id}
+              action={confirmMentionsAction.bind(null, record.id, party.id)}
+              submit={`Confirm the ticked mentions of ${party.label}`}
+            >
+              <h3 className="text-sm font-medium">
+                {party.label}:{' '}
+                {party.decision === 'undecided' ? (
+                  <Link
+                    href={`/app/requests/${request.id}/third-parties`}
+                    className="text-amber-900 underline"
+                  >
+                    not yet decided
+                  </Link>
+                ) : party.decision === 'redact' ? (
+                  'redact'
+                ) : (
+                  'disclose'
+                )}
+              </h3>
+              <ul className="space-y-1 text-sm">
+                {mentions.map((m) => (
+                  <li key={m.redaction.id}>
+                    <label className="flex items-start gap-2">
+                      <input
+                        type="checkbox"
+                        name="redactionId"
+                        value={m.redaction.id}
+                        defaultChecked={false}
+                        disabled={m.state !== 'pending'}
+                        className="mt-1 accent-brand"
+                      />
+                      <span>
+                        “{text.slice(m.span.start, m.span.end)}”{' '}
+                        <span className="text-xs text-ink-soft">
+                          {m.state === 'pending'
+                            ? 'to confirm'
+                            : m.state === 'redact'
+                              ? 'confirmed: redacted'
+                              : 'confirmed: disclosed'}
+                        </span>
+                      </span>
+                    </label>
+                  </li>
+                ))}
+              </ul>
+            </ActionForm>
+          ))}
+        </section>
+      ) : null}
+
+      {editable ? (
+        <div className="grid gap-4 md:grid-cols-2">
+          <ActionForm
+            action={disposeRecordAction.bind(null, record.id)}
+            submit="Save what happens to it"
+          >
+            <h2 className="text-sm font-semibold">The record as a whole</h2>
+            <label className="block space-y-1">
+              <Label text="What happens to it" />
+              <select
+                name="disposition"
+                defaultValue={
+                  record.disposition === 'undecided'
+                    ? 'release'
+                    : record.disposition
+                }
+                className={inputClass}
+              >
+                {['release', 'withhold', 'not_requester'].map((d) => (
+                  <option
+                    key={d}
+                    value={d}
+                  >
+                    {DISPOSITION_LABEL[d]}
+                  </option>
+                ))}
+                {loaded.foiAct &&
+                request.regime === 'gdpr' &&
+                request.jurisdiction !== 'eu' ? (
+                  <option value="manual_unstructured">
+                    {DISPOSITION_LABEL.manual_unstructured}
+                  </option>
+                ) : null}
+              </select>
+            </label>
+            <label className="block space-y-1">
+              <Label
+                text="If withheld, the provision"
+                hint="A paragraph with tests of its own is applied passage by passage instead."
+              />
+              <select
+                name="reason"
+                defaultValue={record.dispositionReason ?? ''}
+                className={inputClass}
+              >
+                <option value="">None</option>
+                {disposable.map((r) => (
+                  <option
+                    key={r.key}
+                    value={r.key}
+                  >
+                    {r.provision.replace('DPA 2018 ', '')} - {r.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="block space-y-1">
+              <Label
+                text="Why"
+                hint="Required to leave the whole record out."
+              />
+              <textarea
+                name="rationale"
+                rows={2}
+                defaultValue={record.dispositionRationale ?? ''}
+                className={inputClass}
+              />
+            </label>
+          </ActionForm>
+
+          <ActionForm
+            action={attestRecordAction.bind(null, record.id)}
+            submit="Record my statement"
+          >
+            <h2 className="text-sm font-semibold">Read in full</h2>
+            <label className="flex items-start gap-2.5 text-sm">
+              <input
+                type="checkbox"
+                name="statement"
+                className="mt-1 accent-brand"
+              />
+              <span>
+                I have read this record in full, including what was not
+                highlighted.
+              </span>
+            </label>
+            <p className="text-xs text-ink-soft">
+              Recorded under your name. Any later change to its redactions or
+              what happens to it clears the statement, and it is made again.
+            </p>
+          </ActionForm>
+        </div>
+      ) : null}
+    </main>
+  );
+}

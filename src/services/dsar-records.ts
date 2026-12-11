@@ -1,0 +1,691 @@
+import { createHash } from 'node:crypto';
+import { and, asc, eq, inArray, sql } from 'drizzle-orm';
+
+import { db, withOrganisation, type Db } from '@/db/client';
+import {
+  dataSubjectRequestDecisions,
+  dataSubjectRequests,
+  dataSubjectRequestScope,
+  dsrOpens,
+  dsrRecords,
+  dsrRedactionDecisions,
+  dsrRedactions,
+  dsrThirdParties,
+  entities
+} from '@/db/schema';
+import { appendAuditEvent } from '@/lib/audit';
+import { textFrom } from '@/lib/documents/text';
+import { reasonFor } from '@/lib/dsar/reasons';
+import { stateOf } from '@/lib/dsar/spans';
+
+import { checkFile, insertDocument } from './documents';
+import type { Actor } from './templates';
+import { refuseDuringTrial } from './trial-guard';
+
+/**
+ * The records found for a subject access request, and what is decided about
+ * each as a whole. See issue #117 and `db/schema/dsar.ts`.
+ *
+ * Upload copies: the original is stored as a document and never altered
+ * (DPA 2018 s.173), and its text is read once, here, with the platform's own
+ * reader. A record that cannot be read is kept and listed with the reason.
+ */
+
+type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
+
+export type DsarRecord = typeof dsrRecords.$inferSelect;
+
+export class RecordRefused extends Error {}
+
+const sha256 = (s: string | Buffer) =>
+  createHash('sha256').update(s).digest('hex');
+
+/** The request a record belongs to, locked, refusing once it is closed. */
+export async function openRequest(
+  tx: Tx,
+  organisationId: string,
+  requestId: string
+) {
+  const [request] = await tx
+    .select()
+    .from(dataSubjectRequests)
+    .where(
+      and(
+        eq(dataSubjectRequests.id, requestId),
+        eq(dataSubjectRequests.organisationId, organisationId)
+      )
+    )
+    .for('update');
+  if (!request) throw new RecordRefused('No such request.');
+  if (request.closedAt)
+    throw new RecordRefused(
+      'This request is closed. Its records are kept as they are.'
+    );
+  return request;
+}
+
+/** A record of the organisation's, with its request, the record locked. */
+export async function lockedRecord(
+  tx: Tx,
+  organisationId: string,
+  recordId: string
+) {
+  const [record] = await tx
+    .select()
+    .from(dsrRecords)
+    .where(
+      and(
+        eq(dsrRecords.id, recordId),
+        eq(dsrRecords.organisationId, organisationId)
+      )
+    )
+    .for('update');
+  if (!record) throw new RecordRefused('No such record.');
+  const request = await openRequest(tx, organisationId, record.requestId);
+  return { record, request };
+}
+
+/** A change to what is decided about a record undoes its reviewer's statement that it was read in full. */
+export async function clearAttestation(tx: Tx, record: DsarRecord) {
+  if (!record.attestedAt) return false;
+  await tx
+    .update(dsrRecords)
+    .set({ attestedAt: null, attestedBy: null, attestedByLabel: null })
+    .where(eq(dsrRecords.id, record.id));
+  return true;
+}
+
+/**
+ * Add one file found for a request: checked, scanned and hashed like any
+ * document, stored as the original, and read for its text.
+ */
+export async function addRecord(input: {
+  organisationId: string;
+  requestId: string;
+  filename: string;
+  contentType: string;
+  content: Buffer;
+  scopeId?: string | null;
+  actor: Actor;
+}) {
+  await refuseDuringTrial(input.organisationId, 'file.upload');
+  const request = await withOrganisation(input.organisationId, () =>
+    db.transaction((tx) =>
+      openRequest(tx, input.organisationId, input.requestId)
+    )
+  );
+  // Outside the transaction, so the refusal of an infected file is kept.
+  const file = await checkFile({
+    organisationId: input.organisationId,
+    entityId: request.entityId,
+    filename: input.filename,
+    contentType: input.contentType,
+    content: input.content,
+    actor: input.actor,
+    auditAs: { subjectType: 'data_subject_request', subjectId: request.id }
+  });
+  const read = textFrom(file.contentType, file.content);
+
+  return withOrganisation(input.organisationId, () =>
+    db.transaction(async (tx) => {
+      await openRequest(tx, input.organisationId, input.requestId);
+      const [same] = await tx
+        .select({ filename: dsrRecords.filename })
+        .from(dsrRecords)
+        .where(
+          and(
+            eq(dsrRecords.requestId, input.requestId),
+            eq(dsrRecords.sha256, file.sha256)
+          )
+        );
+      if (same)
+        throw new RecordRefused(
+          `${file.filename} is the same file as ${same.filename}, already on this request.`
+        );
+      if (input.scopeId) {
+        const [scope] = await tx
+          .select({ id: dataSubjectRequestScope.id })
+          .from(dataSubjectRequestScope)
+          .where(
+            and(
+              eq(dataSubjectRequestScope.id, input.scopeId),
+              eq(dataSubjectRequestScope.requestId, input.requestId)
+            )
+          );
+        if (!scope)
+          throw new RecordRefused(
+            'That place searched is not on this request.'
+          );
+      }
+      const text = read.ok ? read.text : null;
+      const [record] = await tx
+        .insert(dsrRecords)
+        .values({
+          organisationId: input.organisationId,
+          requestId: input.requestId,
+          scopeId: input.scopeId || null,
+          filename: file.filename,
+          contentType: file.contentType,
+          byteSize: file.content.byteLength,
+          sha256: file.sha256,
+          textStatus: read.ok ? 'read' : 'unreadable',
+          unreadableReason: read.ok ? null : read.reason,
+          textNote: read.ok ? read.note : null,
+          extractedText: text,
+          textSha256: text === null ? null : sha256(text),
+          createdBy: input.actor.actorUserId ?? null,
+          createdByLabel: input.actor.actorLabel
+        })
+        .returning();
+      const document = await insertDocument(tx, {
+        organisationId: input.organisationId,
+        entityId: request.entityId,
+        subjectType: 'dsr_record',
+        subjectId: record.id,
+        file,
+        actor: input.actor
+      });
+      await tx
+        .update(dsrRecords)
+        .set({ documentId: document.id })
+        .where(eq(dsrRecords.id, record.id));
+
+      await appendAuditEvent(tx, {
+        ...input.actor,
+        organisationId: input.organisationId,
+        entityId: request.entityId,
+        action: 'dsr_record.added',
+        subjectType: 'data_subject_request',
+        subjectId: request.id,
+        after: {
+          record: record.id,
+          document: document.id,
+          // The name can itself identify somebody, so only its hash.
+          filenameSha256: sha256(file.filename),
+          sha256: file.sha256,
+          bytes: file.content.byteLength,
+          contentType: file.contentType,
+          scanner: file.scan?.scannerVersion ?? null,
+          scope: input.scopeId || null,
+          textSha256: record.textSha256,
+          characters: text?.length ?? null
+        }
+      });
+      if (!read.ok) {
+        await appendAuditEvent(tx, {
+          actorKind: 'system',
+          actorUserId: null,
+          actorLabel: 'text reader',
+          organisationId: input.organisationId,
+          entityId: request.entityId,
+          action: 'dsr_record.unreadable',
+          subjectType: 'data_subject_request',
+          subjectId: request.id,
+          after: { record: record.id, reason: read.reason }
+        });
+      }
+      return { ...record, documentId: document.id };
+    })
+  );
+}
+
+export type RecordSummary = DsarRecord & {
+  pending: number;
+  redacted: number;
+  disclosed: number;
+  scopeLabel: string | null;
+};
+
+/** What each redaction on these records comes to now, with the decisions behind it. */
+export async function redactionStates(
+  executor: Pick<Db, 'select'>,
+  recordIds: string[]
+) {
+  if (recordIds.length === 0) return [];
+  const redactions = await executor
+    .select()
+    .from(dsrRedactions)
+    .where(inArray(dsrRedactions.recordId, recordIds))
+    .orderBy(asc(dsrRedactions.start), asc(dsrRedactions.createdAt));
+  const ids = redactions.map((r) => r.id);
+  const decisions = ids.length
+    ? await executor
+        .select()
+        .from(dsrRedactionDecisions)
+        .where(inArray(dsrRedactionDecisions.redactionId, ids))
+        .orderBy(asc(dsrRedactionDecisions.decidedAt))
+    : [];
+  const partyIds = [
+    ...new Set(
+      redactions.flatMap((r) => (r.thirdPartyId ? [r.thirdPartyId] : []))
+    )
+  ];
+  const parties = partyIds.length
+    ? await executor
+        .select()
+        .from(dsrThirdParties)
+        .where(inArray(dsrThirdParties.id, partyIds))
+    : [];
+  const party = new Map(parties.map((p) => [p.id, p]));
+  return redactions.map((r) => {
+    const own = decisions.filter((d) => d.redactionId === r.id);
+    return {
+      redaction: r,
+      decisions: own,
+      thirdParty: r.thirdPartyId ? (party.get(r.thirdPartyId) ?? null) : null,
+      ...stateOf(
+        r,
+        own,
+        r.thirdPartyId ? (party.get(r.thirdPartyId) ?? null) : null
+      )
+    };
+  });
+}
+
+/** The records on a request, with how far each has got. */
+export async function recordsFor(
+  organisationId: string,
+  requestId: string
+): Promise<RecordSummary[]> {
+  return withOrganisation(organisationId, async () => {
+    const rows = await db
+      .select({ record: dsrRecords, scopeLabel: dataSubjectRequestScope.label })
+      .from(dsrRecords)
+      .leftJoin(
+        dataSubjectRequestScope,
+        eq(dataSubjectRequestScope.id, dsrRecords.scopeId)
+      )
+      .where(
+        and(
+          eq(dsrRecords.organisationId, organisationId),
+          eq(dsrRecords.requestId, requestId)
+        )
+      )
+      .orderBy(asc(dsrRecords.createdAt));
+    const states = await redactionStates(
+      db,
+      rows.map((r) => r.record.id)
+    );
+    return rows.map(({ record, scopeLabel }) => {
+      const mine = states.filter((s) => s.redaction.recordId === record.id);
+      return {
+        ...record,
+        scopeLabel,
+        pending: mine.filter((s) => s.state === 'pending').length,
+        redacted: mine.filter((s) => s.state === 'redact').length,
+        disclosed: mine.filter((s) => s.state === 'disclose').length
+      };
+    });
+  });
+}
+
+/** One record, with the request, its redactions and the request's third parties. */
+export async function loadRecord(organisationId: string, recordId: string) {
+  return withOrganisation(organisationId, async () => {
+    const [row] = await db
+      .select({
+        record: dsrRecords,
+        request: dataSubjectRequests,
+        foiAct: entities.foiAct,
+        entityName: entities.name
+      })
+      .from(dsrRecords)
+      .innerJoin(
+        dataSubjectRequests,
+        eq(dataSubjectRequests.id, dsrRecords.requestId)
+      )
+      .innerJoin(entities, eq(entities.id, dataSubjectRequests.entityId))
+      .where(
+        and(
+          eq(dsrRecords.id, recordId),
+          eq(dsrRecords.organisationId, organisationId)
+        )
+      );
+    if (!row) return null;
+    const redactions = await redactionStates(db, [recordId]);
+    const thirdParties = await db
+      .select()
+      .from(dsrThirdParties)
+      .where(eq(dsrThirdParties.requestId, row.request.id))
+      .orderBy(asc(dsrThirdParties.createdAt));
+    const opinions = await db
+      .select()
+      .from(dataSubjectRequestDecisions)
+      .where(
+        and(
+          eq(dataSubjectRequestDecisions.requestId, row.request.id),
+          eq(dataSubjectRequestDecisions.kind, 'health_opinion')
+        )
+      );
+    return { ...row, redactions, thirdParties, opinions };
+  });
+}
+
+/**
+ * Note that a person opened a record or a disclosure: the first time, and
+ * each time after. Shown to the approver as information, and said so where
+ * the person works.
+ */
+export async function recordOpened(input: {
+  organisationId: string;
+  requestId: string;
+  subject: { kind: 'record' | 'disclosure'; id: string };
+  userId: string;
+  actor: Actor;
+}) {
+  return withOrganisation(input.organisationId, () =>
+    db.transaction(async (tx) => {
+      const [request] = await tx
+        .select({
+          id: dataSubjectRequests.id,
+          entityId: dataSubjectRequests.entityId
+        })
+        .from(dataSubjectRequests)
+        .where(
+          and(
+            eq(dataSubjectRequests.id, input.requestId),
+            eq(dataSubjectRequests.organisationId, input.organisationId)
+          )
+        );
+      if (!request) throw new RecordRefused('No such request.');
+      const [row] = await tx
+        .insert(dsrOpens)
+        .values({
+          organisationId: input.organisationId,
+          requestId: request.id,
+          subjectId: input.subject.id,
+          userId: input.userId
+        })
+        .onConflictDoUpdate({
+          target: [dsrOpens.subjectId, dsrOpens.userId],
+          set: {
+            lastOpenedAt: sql`now()`,
+            opens: sql`${dsrOpens.opens} + 1`
+          }
+        })
+        .returning();
+      await appendAuditEvent(tx, {
+        ...input.actor,
+        organisationId: input.organisationId,
+        entityId: request.entityId,
+        action:
+          input.subject.kind === 'record'
+            ? 'dsr_record.opened'
+            : 'dsr_disclosure.opened',
+        subjectType: 'data_subject_request',
+        subjectId: request.id,
+        after: {
+          [input.subject.kind]: input.subject.id,
+          first: row.opens === 1,
+          opens: row.opens
+        }
+      });
+      return row;
+    })
+  );
+}
+
+/** When each person first opened each record of a request. */
+export async function opensFor(organisationId: string, requestId: string) {
+  return withOrganisation(organisationId, () =>
+    db
+      .select()
+      .from(dsrOpens)
+      .where(
+        and(
+          eq(dsrOpens.organisationId, organisationId),
+          eq(dsrOpens.requestId, requestId)
+        )
+      )
+  );
+}
+
+export type Disposition = Exclude<DsarRecord['disposition'], 'undecided'>;
+
+/**
+ * Decide what happens to a record as a whole: released with its redactions,
+ * withheld entirely under a provision, left out as not the requester's data,
+ * or, for an FOI public authority, left out as manual unstructured data under
+ * s.24.
+ */
+export async function disposeRecord(input: {
+  organisationId: string;
+  recordId: string;
+  disposition: Disposition;
+  reason?: string | null;
+  rationale?: string | null;
+  actor: Actor;
+}) {
+  const rationale = input.rationale?.trim() || null;
+  return withOrganisation(input.organisationId, () =>
+    db.transaction(async (tx) => {
+      const { record, request } = await lockedRecord(
+        tx,
+        input.organisationId,
+        input.recordId
+      );
+      let reason: string | null = null;
+      if (input.disposition === 'release') {
+        if (record.textStatus !== 'read')
+          throw new RecordRefused(
+            'This record could not be read, so it cannot be regenerated with redactions. Withhold it, or redact it outside the platform and upload the result.'
+          );
+      } else {
+        if (!rationale)
+          throw new RecordRefused(
+            'Say why. Leaving a whole record out is a decision the requester and the regulator may ask about.'
+          );
+      }
+      if (input.disposition === 'withhold') {
+        const r = input.reason ? reasonFor(request, input.reason) : null;
+        if (!r || !r.exemption)
+          throw new RecordRefused(
+            'Choose the provision relied on to withhold the whole record.'
+          );
+        if (r.needs) {
+          throw new RecordRefused(
+            `${r.provision} has tests of its own. Redact the passages it covers, recording what it needs, and release the rest; or record it on the request first and withhold under another provision.`
+          );
+        }
+        reason = r.key;
+      }
+      if (input.disposition === 'manual_unstructured') {
+        const [entity] = await tx
+          .select({ foiAct: entities.foiAct })
+          .from(entities)
+          .where(eq(entities.id, request.entityId));
+        if (
+          !entity?.foiAct ||
+          request.regime === 'dpa_part3' ||
+          request.jurisdiction === 'eu'
+        )
+          throw new RecordRefused(
+            'Section 24 is for FOI public authorities, under the UK GDPR. It is not available for this request.'
+          );
+        const [decision] = await tx
+          .select({ id: dataSubjectRequestDecisions.id })
+          .from(dataSubjectRequestDecisions)
+          .where(
+            and(
+              eq(dataSubjectRequestDecisions.requestId, request.id),
+              eq(dataSubjectRequestDecisions.kind, 'manual_unstructured')
+            )
+          );
+        if (!decision)
+          throw new RecordRefused(
+            'Record the s.24 decision on the request first: which condition applies, or the cost estimate.'
+          );
+      }
+      const cleared = await clearAttestation(tx, record);
+      await tx
+        .update(dsrRecords)
+        .set({
+          disposition: input.disposition,
+          dispositionReason: reason,
+          dispositionRationale: rationale,
+          disposedBy: input.actor.actorUserId ?? null,
+          disposedAt: new Date()
+        })
+        .where(eq(dsrRecords.id, record.id));
+      await appendAuditEvent(tx, {
+        ...input.actor,
+        organisationId: input.organisationId,
+        entityId: request.entityId,
+        action: 'dsr_record.disposed',
+        subjectType: 'data_subject_request',
+        subjectId: request.id,
+        before: { record: record.id, disposition: record.disposition },
+        after: {
+          record: record.id,
+          disposition: input.disposition,
+          reason,
+          provision: reason ? reasonFor(request, reason)?.provision : null,
+          rationale,
+          attestationCleared: cleared
+        }
+      });
+    })
+  );
+}
+
+/**
+ * The reviewer's statement that they read the record in full, including what
+ * was not highlighted. It is their statement, recorded under their name: the
+ * platform does not pretend that scrolling proves reading.
+ */
+export async function attestRecord(input: {
+  organisationId: string;
+  recordId: string;
+  actor: Actor;
+}) {
+  return withOrganisation(input.organisationId, () =>
+    db.transaction(async (tx) => {
+      const { record, request } = await lockedRecord(
+        tx,
+        input.organisationId,
+        input.recordId
+      );
+      if (record.disposition === 'undecided')
+        throw new RecordRefused(
+          'Decide what happens to the record first: release it with its redactions, withhold it, or leave it out.'
+        );
+      const states = await redactionStates(tx, [record.id]);
+      const pending = states.filter((s) => s.state === 'pending').length;
+      if (record.disposition === 'release' && pending > 0)
+        throw new RecordRefused(
+          `${pending} ${pending === 1 ? 'redaction is' : 'redactions are'} still undecided. Nothing is redacted until a person decides it.`
+        );
+      const at = new Date();
+      await tx
+        .update(dsrRecords)
+        .set({
+          attestedAt: at,
+          attestedBy: input.actor.actorUserId ?? null,
+          attestedByLabel: input.actor.actorLabel
+        })
+        .where(eq(dsrRecords.id, record.id));
+      await appendAuditEvent(tx, {
+        ...input.actor,
+        organisationId: input.organisationId,
+        entityId: request.entityId,
+        action: 'dsr_record.attested',
+        subjectType: 'data_subject_request',
+        subjectId: request.id,
+        after: {
+          record: record.id,
+          disposition: record.disposition,
+          textSha256: record.textSha256,
+          redacted: states.filter((s) => s.state === 'redact').length,
+          disclosed: states.filter((s) => s.state === 'disclose').length,
+          statement:
+            'I have read this record in full, including what was not highlighted.'
+        }
+      });
+    })
+  );
+}
+
+/** Records that could not be read, counted by the reason, across the organisation: what sizes reading scans later. */
+export async function unreadableCounts(organisationId: string) {
+  return withOrganisation(organisationId, () =>
+    db
+      .select({
+        reason: dsrRecords.unreadableReason,
+        count: sql<number>`count(*)::int`
+      })
+      .from(dsrRecords)
+      .where(
+        and(
+          eq(dsrRecords.organisationId, organisationId),
+          eq(dsrRecords.textStatus, 'unreadable')
+        )
+      )
+      .groupBy(dsrRecords.unreadableReason)
+  );
+}
+
+/**
+ * The request and entity something in a disclosure belongs to, for an action
+ * to check the capability against before it acts. Null where it is not this
+ * organisation's.
+ */
+export async function dsarEntityOf(
+  organisationId: string,
+  of:
+    | { requestId: string }
+    | { recordId: string }
+    | { redactionId: string }
+    | { thirdPartyId: string }
+): Promise<{ requestId: string; entityId: string } | null> {
+  return withOrganisation(organisationId, async () => {
+    const requestId =
+      'requestId' in of
+        ? of.requestId
+        : 'recordId' in of
+          ? (
+              await db
+                .select({ id: dsrRecords.requestId })
+                .from(dsrRecords)
+                .where(
+                  and(
+                    eq(dsrRecords.id, of.recordId),
+                    eq(dsrRecords.organisationId, organisationId)
+                  )
+                )
+            )[0]?.id
+          : 'redactionId' in of
+            ? (
+                await db
+                  .select({ id: dsrRedactions.requestId })
+                  .from(dsrRedactions)
+                  .where(
+                    and(
+                      eq(dsrRedactions.id, of.redactionId),
+                      eq(dsrRedactions.organisationId, organisationId)
+                    )
+                  )
+              )[0]?.id
+            : (
+                await db
+                  .select({ id: dsrThirdParties.requestId })
+                  .from(dsrThirdParties)
+                  .where(
+                    and(
+                      eq(dsrThirdParties.id, of.thirdPartyId),
+                      eq(dsrThirdParties.organisationId, organisationId)
+                    )
+                  )
+              )[0]?.id;
+    if (!requestId) return null;
+    const [request] = await db
+      .select({ entityId: dataSubjectRequests.entityId })
+      .from(dataSubjectRequests)
+      .where(
+        and(
+          eq(dataSubjectRequests.id, requestId),
+          eq(dataSubjectRequests.organisationId, organisationId)
+        )
+      );
+    return request ? { requestId, entityId: request.entityId } : null;
+  });
+}

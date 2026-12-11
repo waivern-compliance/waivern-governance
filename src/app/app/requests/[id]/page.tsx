@@ -53,6 +53,7 @@ import { savedKey } from '@/lib/saved-key';
 import { getActiveSession } from '@/lib/session';
 import { complaintsAboutRequest } from '@/services/complaints';
 import { loadRequest } from '@/services/data-subject-requests';
+import { recordsFor } from '@/services/dsar-records';
 import { importSourceName } from '@/services/imports';
 import { convertedFrom } from '@/services/information-requests';
 import { regulatorWithoutEstablishment } from '@/services/regulator';
@@ -131,6 +132,9 @@ export default async function RequestPage({
         disclose: !o.testMet && opinionInPeriod(o, now)
       };
     });
+  const records = request.rights.includes('access')
+    ? await recordsFor(active.membership.organisationId, request.id)
+    : [];
   const complaints = await complaintsAboutRequest(
     request.id,
     active.membership.organisationId
@@ -426,6 +430,23 @@ export default async function RequestPage({
         scope={scope}
         decisions={decisions}
       />
+
+      {request.rights.includes('access') ? (
+        <section className="space-y-1 rounded border border-line bg-surface p-5">
+          <h2 className="text-sm font-semibold">Records and redaction</h2>
+          <p className="max-w-prose text-xs text-ink-soft">
+            {records.length === 0
+              ? 'Upload the records your search found, read each in full, and redact what may be withheld with the reason.'
+              : `${records.length} ${records.length === 1 ? 'record' : 'records'}, ${records.filter((r) => r.attestedAt).length} read in full and attested, ${records.reduce((n, r) => n + r.pending, 0)} redactions to decide.`}
+          </p>
+          <Link
+            href={`/app/requests/${request.id}/records`}
+            className="text-sm text-brand hover:underline"
+          >
+            Open the records
+          </Link>
+        </section>
+      ) : null}
 
       <section className="space-y-2">
         <h2 className="text-sm font-semibold">

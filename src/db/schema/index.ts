@@ -29,3 +29,4 @@ export * from './contracts';
 export * from './policies';
 export * from './cyber-essentials';
 export * from './email';
+export * from './dsar';

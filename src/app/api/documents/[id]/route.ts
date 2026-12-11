@@ -60,12 +60,13 @@ export async function GET(
   if (!document)
     return NextResponse.json({ error: 'No such document' }, { status: 404 });
 
+  // A record found for a subject access request is the requester's personal
+  // data, and often other people's: for those who handle requests, not for
+  // everyone who reads the registers.
+  const capability =
+    document.subjectType === 'dsr_record' ? 'dsr.handle' : 'record.read';
   if (
-    !can(
-      active.membership.grants,
-      'record.read',
-      document.entityId ?? undefined
-    )
+    !can(active.membership.grants, capability, document.entityId ?? undefined)
   ) {
     return NextResponse.json(
       { error: 'Not part of your access' },

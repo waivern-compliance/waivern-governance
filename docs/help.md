@@ -39,6 +39,7 @@ Every help topic the application carries, in the order it presents them.
 - [Data sharing agreements](#data-sharing-agreements) - Sharing personal data with other controllers: who with, on what basis and gateway, and which sharing no agreement covers.
 - [Personal data breaches](#personal-data-breaches) - Record every breach, decide the two statutory questions separately, and keep the reasoning for both.
 - [Data subject requests](#data-subject-requests) - Record every request from a person exercising their rights, run the month to answer it, and keep the reasoning for each decision.
+- [Records and redaction](#records-and-redaction) - Upload the records found for an access request, read each in full, redact what may be withheld with the reason, and decide once about each other person they name.
 - [Data protection complaints](#data-protection-complaints) - Record each complaint a person makes to you about how their data was handled, acknowledge it within 30 days, and keep what you looked into and what you told them.
 - [Freedom of information requests](#freedom-of-information-requests) - Record every request for information a public authority holds, under FOIA, the EIR or the Scottish Acts, and run the twenty working days to answer it.
 - [Cookies and similar technologies](#cookies-and-similar-technologies) - Inventory every cookie, pixel and stored item on your websites and apps, from Consent Analyser reports or by hand, and record the basis each relies on under UK PECR.
@@ -1182,11 +1183,47 @@ A week before a request falls due, and again once it is overdue, the scheduler r
 
 ### What the platform will not do
 
-It will not answer the request, search your systems, or redact anything. It counts the month, lists where to look, refuses what the law does not allow, and keeps the record of who looked where, who decided what, and why.
+It will not answer the request or search your systems, and it redacts nothing on its own: on an access request the records your search found can be uploaded and redacted, each redaction decided by a person (see Records and redaction). It counts the month, lists where to look, refuses what the law does not allow, and keeps the record of who looked where, who decided what, and why.
 
-**See also:** Data protection complaints · Personal data breaches · The processing register (Article 30) · Tasks, and being mentioned · The audit trail
+**See also:** Records and redaction · Data protection complaints · Personal data breaches · The processing register (Article 30) · Tasks, and being mentioned · The audit trail
 
 <sub>Also searchable as: dsar, sar, subject access, access request, article 15, erasure, right to be forgotten, article 17, objection, object, article 21, rectification, portability, restriction, one month, extension, article 12, direct marketing, rights request, article 19, recipients, search, reasonable and proportionate, processor, article 28, article 18(1)(d), lia, legitimate interests assessment, balancing test, timeliness, on time, response times, export, metrics, web form, intake, public form, privacy notice, exemption, schedule 2, schedule 3, schedule 4, adoption records, special educational needs, section 24, manual unstructured data, serious harm, health professional, immigration exemption, social work, education records, child abuse data, part 3, law enforcement, restriction, section 45</sub>
+
+## Records and redaction
+
+*Upload the records found for an access request, read each in full, redact what may be withheld with the reason, and decide once about each other person they name.*
+
+### Adding records
+
+On an access request, 'Open the records' leads to the records your search found. Upload copies: PDF, Word (.docx), Excel (.xlsx) or plain text, up to 10MB each, several at once. Each is checked, scanned for viruses where the deployment runs a scanner, and hashed like any other document, and its text is read with the platform's own reader. The same file twice on one request is refused. Say where each was found, from the request's scope, so the search and its results are one view.
+
+Emails come in as PDFs: print each one to PDF from your mail client with its headers showing, since the people in From, To and Cc are part of what you review, and add attachments separately. A scan, a photograph, a password-protected PDF or an old .doc has no text the platform can read. It is kept and listed with the reason, counted by reason, and never silently skipped.
+
+The originals are never altered. Altering, defacing, blocking, erasing, destroying or concealing information to stop it being disclosed is an offence (Data Protection Act 2018 s.173), so do not delete or change anything in your own systems because a request has been made.
+
+### The workbench
+
+Open a record to read its full text. Select text and either redact it, choosing the reason from the list for the request's law and saying why, or mark it as a mention of a third party. Under the UK GDPR the list is the Data Protection Act 2018 Schedules 2 to 4 and "not the requester's personal data", which is not an exemption and is not counted as one. Under Part 3 it is the s.45(4) grounds, s.45A privilege and s.78A national security. For a request under EU law, or both, it is Article 15(4), not the requester's data, and a restriction under Member State law, which asks for the provision and its test in words.
+
+Some reasons need more first. Redacting health data for serious harm (Schedule 3 paragraph 5) needs the appropriate health professional's opinion, recorded on the request within the last six months, that the test is met. A paragraph with tests of its own, such as the immigration exemption or the parent request paragraphs, must already be recorded as a decision on the request, where those tests are checked.
+
+Where telling the requester the reason would itself undermine its purpose, tick that and say why: the reason is then left out of the disclosure. Click anything marked to see what was decided, by whom and why, and to decide again: disclose it after all, or change its span or reason, each with the reason for the change. Nothing is overwritten; every decision is kept.
+
+Then say what happens to the record as a whole: released with its redactions, withheld entirely under a provision, or left out as not the requester's data. An entity that answers freedom of information requests can also leave out manual unstructured data under s.24, once the s.24 decision is recorded on the request. Last, record that you have read it in full, including what was not highlighted. That statement is yours, under your name, and any later change to the record clears it.
+
+### Third parties
+
+Schedule 2 paragraph 16 is decided about a person, not a phrase. Add each person to the third parties panel with a label the team will recognise, then record once in what capacity they appear, whether paragraph 17 applies (a health, social work or education worker acting as such, where disclosure is treated as reasonable), where consent stands, and whether to disclose or redact, with the reasons weighed under paragraph 16(3).
+
+Each mention, marked in the records, follows that decision, and is confirmed in the record it is in: tick each one you have checked. Changing the decision about a person sends every mention of them back to be confirmed, and clears the attestation of every record that mentions them. Removing a name is not always enough: a role, a date or "a neighbour reported" can identify a person to a requester who knows the circumstances.
+
+### What is recorded about the people doing it
+
+When each person first opened each record, every action they took, and when they attested it are recorded, shown to the person who approves the disclosure, and kept in the audit trail. The workbench says so where you work. It is information for the approver, not a gate. The audit trail refers to the text by position and hash, never by the words themselves.
+
+**See also:** Data subject requests · The audit trail
+
+<sub>Also searchable as: redaction, redact, workbench, subject access, disclosure, third party, third parties, paragraph 16, paragraph 17, consent, attestation, section 173, unreadable, article 15(4)</sub>
 
 ## Data protection complaints
 

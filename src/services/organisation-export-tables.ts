@@ -185,6 +185,11 @@ export const TABLES: readonly TableRule[] = [
   own('data_subject_request_scope'),
   own('dsr_intake_link'),
   own('dsr_intake_attempt', { withhold: { ip_hash: ONE_WAY } }),
+  own('dsr_record'),
+  own('dsr_third_party'),
+  own('dsr_redaction'),
+  own('dsr_redaction_decision'),
+  own('dsr_open'),
   own('form_appearance'),
   own('form_appearance_logo', {
     file: {

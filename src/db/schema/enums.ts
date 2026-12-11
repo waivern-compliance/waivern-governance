@@ -93,7 +93,10 @@ export const recordType = pgEnum('record_type', [
   'policy',
   'policy_version',
   // Added with Cyber Essentials.
-  'cyber_scope'
+  'cyber_scope',
+  // Added with subject access disclosure (issue #117).
+  'dsr_record',
+  'dsr_disclosure'
 ]);
 
 /**
