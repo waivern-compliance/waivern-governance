@@ -36,6 +36,7 @@ import {
   testProvider,
   type Surface
 } from '@/services/assistant';
+import { confirmProviderTerms, TermsRefused } from '@/services/assistant-terms';
 import {
   claimDomain,
   DomainRefused,
@@ -194,8 +195,9 @@ export async function saveProviderAction(
 
   const surfaces = formData.getAll('surfaces').map(String) as Surface[];
 
+  let readingSwitchedOff = false;
   try {
-    await saveProvider({
+    ({ readingSwitchedOff } = await saveProvider({
       organisationId: active.membership.organisationId,
       kind,
       baseUrl,
@@ -207,7 +209,7 @@ export async function saveProviderAction(
       apiKey: text(formData.get('apiKey')) || undefined,
       isActive: formData.get('isActive') === 'on',
       actor: actorOf(active)
-    });
+    }));
   } catch (error) {
     return {
       ok: false,
@@ -217,12 +219,59 @@ export async function saveProviderAction(
   }
 
   revalidatePath('/app/admin/assistant');
+  const enabled = readingSwitchedOff
+    ? surfaces.filter((s) => s !== 'dsar_redaction')
+    : surfaces;
+  const switchedOff = readingSwitchedOff
+    ? ' Reading subject access records is now off: the endpoint or model changed, so confirm the terms again to switch it back on.'
+    : '';
   return {
     ok: true,
     message:
-      surfaces.length === 0
+      (enabled.length === 0
         ? 'Saved. No surfaces are switched on, so nobody will see an assistant yet.'
-        : `Saved. Enabled on: ${surfaces.join(', ')}.`
+        : `Saved. Enabled on: ${enabled.join(', ')}.`) + switchedOff
+  };
+}
+
+export async function confirmProviderTermsAction(
+  _prev: AdminResult,
+  formData: FormData
+): Promise<AdminResult> {
+  const refusal = await refusedUnless('contact.outside');
+  if (refusal) return refusal;
+  const active = await requireCapability('org.manage');
+
+  // The agreement option carries its supplier, so the two cannot disagree.
+  const [supplierId, dpaId] = text(formData.get('agreement')).split(':');
+  const hosting = text(formData.get('hosting'));
+  try {
+    await confirmProviderTerms({
+      organisationId: active.membership.organisationId,
+      terms: {
+        hosting,
+        ...(hosting === 'supplier'
+          ? { supplierId: supplierId || undefined, dpaId: dpaId || undefined }
+          : {}),
+        retentionPeriod: text(formData.get('retentionPeriod')),
+        noTraining: formData.get('noTraining') === 'on',
+        processingLocation: text(formData.get('processingLocation')),
+        processingPlace: text(formData.get('processingPlace'))
+      },
+      actor: actorOf(active)
+    });
+  } catch (error) {
+    if (error instanceof TermsRefused) {
+      return { ok: false, message: error.message };
+    }
+    throw error;
+  }
+
+  revalidatePath('/app/admin/assistant');
+  return {
+    ok: true,
+    message:
+      'Terms confirmed. Reading subject access records can now be switched on above.'
   };
 }
 

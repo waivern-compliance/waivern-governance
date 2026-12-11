@@ -3228,9 +3228,22 @@ export const HELP_TOPICS: HelpTopic[] = [
           "Obvious identifiers - email addresses, telephone numbers, postcodes, card and national insurance numbers - are removed from a question before it is sent, and you are told what was removed. That catches shapes, not meaning: it will not notice a sentence about a named person's health. Do not type such things.",
           'Conversations are kept for thirty days and then deleted by the scheduled sweep.'
         ]
+      },
+      {
+        heading: 'Reading subject access records',
+        body: [
+          "Records found for a subject access request hold other people's personal data, often sensitive. Before the model may read them, an administrator confirms its terms under the provider settings: who runs it (a supplier in the register as a processor, with its processor agreement recorded and, if it processes outside the UK, a transfer mechanism; or your own infrastructure), how long the provider keeps what it is sent, that it does not train on it, and where it processes it.",
+          'The confirmation is recorded under your name and audited, and covers the endpoint and model as they were. Changing either switches reading off until the terms are confirmed again. The scheduled sweep raises a task to review them a year after they were confirmed.',
+          'A DPIA is likely to be needed for this processing (UK GDPR Art 35). The settings screen links to start one from a template; it does not require one.'
+        ]
       }
     ],
-    related: ['assessments', 'getting-started', 'audit']
+    related: [
+      'assessments',
+      'getting-started',
+      'audit',
+      'subject-access-disclosure'
+    ]
   },
   {
     id: 'templates',

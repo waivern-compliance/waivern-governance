@@ -152,7 +152,8 @@ function builtIn(scanning: boolean): Section[] {
       points: [
         'Email addresses, National Insurance numbers, card numbers, phone numbers and similar are removed from what people type before it is sent. This catches common patterns; it is not a guarantee, so do not paste personal data into it.',
         `Conversations are deleted after ${RETAIN_DAYS} days.`,
-        'It drafts and explains. It cannot change a record or make a decision; a named person always does.'
+        'It drafts and explains. It cannot change a record or make a decision; a named person always does.',
+        "Reading records found for a subject access request needs more: an administrator first records who provides the model (a processor under an agreement in the register, or the organisation's own infrastructure), how long the provider keeps what it is sent, that it does not train on it, and where it processes it. Changing the endpoint or model switches reading off until those terms are confirmed again, and they are reviewed yearly."
       ]
     },
     {

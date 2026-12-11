@@ -19,6 +19,7 @@ import { appendAuditEvent } from '@/lib/audit';
 import { openSecret, sealSecret } from '@/lib/integration/crypto';
 import { PRODUCT_NAME } from '@/lib/product';
 
+import { termsStand } from './assistant-terms';
 import type { Actor } from './templates';
 import { assertRecordIn, NotInOrganisation } from './tenancy-guards';
 import { refuseDuringTrial } from './trial-guard';
@@ -36,7 +37,8 @@ export const SURFACES = {
   assessment: 'Help with answering an assessment',
   help: 'Questions about how the platform works',
   extraction: 'Read an uploaded agreement for transfers and sub-processors',
-  import_mapping: "Suggest how an imported file's columns match"
+  import_mapping: "Suggest how an imported file's columns match",
+  dsar_redaction: 'Read subject access records and suggest redactions'
 } as const;
 export type Surface = keyof typeof SURFACES;
 
@@ -115,6 +117,18 @@ export async function providerFor(
     }
     if (!settings.baseUrl || !settings.model) return null;
 
+    // Reading subject access records needs confirmed terms for this endpoint
+    // and model. Checked here as well as on saving, so an endpoint changed by
+    // any route switches it off rather than sending records under terms
+    // nobody confirmed.
+    const surfaces = settings.surfaces ?? [];
+    const gated =
+      surfaces.includes('dsar_redaction') &&
+      !(await termsStand(db, connection.id, {
+        baseUrl: settings.baseUrl,
+        model: settings.model
+      }));
+
     return {
       config: {
         kind: settings.kind === 'anthropic' ? 'anthropic' : 'openai_compatible',
@@ -123,7 +137,9 @@ export async function providerFor(
         apiKey,
         apiVersion: settings.apiVersion
       },
-      surfaces: settings.surfaces ?? []
+      surfaces: gated
+        ? surfaces.filter((s) => s !== 'dsar_redaction')
+        : surfaces
     };
   });
 }
@@ -481,6 +497,31 @@ export async function saveProvider(input: {
         );
       }
 
+      // Reading subject access records stays on only under terms confirmed
+      // for this endpoint and model. A change to either clears it, and it
+      // cannot be switched on before the terms are confirmed.
+      const covered =
+        existing !== undefined &&
+        (await termsStand(tx, existing.id, {
+          baseUrl: settings.baseUrl,
+          model: settings.model
+        }));
+      const wasReading =
+        existing !== undefined &&
+        storedSurfaces(existing.webhookUrl).includes('dsar_redaction');
+      const readingSwitchedOff =
+        !covered && settings.surfaces?.includes('dsar_redaction') === true;
+      if (readingSwitchedOff && !wasReading) {
+        throw new Error(
+          "Confirm the provider's terms before switching on reading of subject access records."
+        );
+      }
+      if (readingSwitchedOff) {
+        settings.surfaces = settings.surfaces!.filter(
+          (s) => s !== 'dsar_redaction'
+        );
+      }
+
       const sealed = input.apiKey
         ? sealSecret(input.apiKey)
         : {
@@ -525,15 +566,24 @@ export async function saveProvider(input: {
           kind: input.kind,
           baseUrl: settings.baseUrl,
           model: settings.model,
-          surfaces: input.surfaces,
+          surfaces: settings.surfaces,
           isActive: input.isActive,
-          keyReplaced: Boolean(input.apiKey)
+          keyReplaced: Boolean(input.apiKey),
+          ...(readingSwitchedOff ? { dsarReadingSwitchedOff: true } : {})
         }
       });
 
-      return row;
+      return { row, readingSwitchedOff };
     });
   });
+}
+
+function storedSurfaces(stored: string | null): Surface[] {
+  try {
+    return (JSON.parse(stored ?? '{}') as ProviderSettings).surfaces ?? [];
+  } catch {
+    return [];
+  }
 }
 
 export async function removeProvider(input: {

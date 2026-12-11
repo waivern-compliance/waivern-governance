@@ -1,8 +1,21 @@
 import { relations } from 'drizzle-orm';
-import { index, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import {
+  boolean,
+  index,
+  pgTable,
+  text,
+  timestamp,
+  uuid
+} from 'drizzle-orm/pg-core';
+
+import type {
+  ProcessingLocation,
+  ProviderHosting
+} from '@/lib/assistant/terms';
 
 import { jsonb } from '../jsonb';
 import { assistantRole, recordType, suggestionStatus } from './enums';
+import { dpas, integrationConnections, suppliers } from './integration';
 import { entities, organisations, users } from './tenancy';
 
 /**
@@ -159,3 +172,58 @@ export const aiMessageRelations = relations(aiMessages, ({ one }) => ({
     references: [aiConversations.id]
   })
 }));
+
+/**
+ * What an administrator confirmed about the model before it may read subject
+ * access records (`lib/assistant/terms.ts`).
+ *
+ * Append-only: a fresh confirmation is a new row and the latest stands, so the
+ * terms relied on for any past reading can still be shown. It covers only the
+ * endpoint and model it names; changing either switches reading off until
+ * somebody confirms again.
+ */
+export const modelProviderTerms = pgTable(
+  'model_provider_terms',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    organisationId: uuid('organisation_id')
+      .notNull()
+      .references(() => organisations.id, { onDelete: 'cascade' }),
+    connectionId: uuid('connection_id')
+      .notNull()
+      .references(() => integrationConnections.id, { onDelete: 'cascade' }),
+    /** The endpoint and model this was confirmed for. */
+    baseUrl: text('base_url').notNull(),
+    model: text('model').notNull(),
+
+    hosting: text('hosting').$type<ProviderHosting>().notNull(),
+    /** The supplier in the register, and the Art 28 agreement with it. */
+    supplierId: uuid('supplier_id').references(() => suppliers.id, {
+      onDelete: 'restrict'
+    }),
+    dpaId: uuid('dpa_id').references(() => dpas.id, { onDelete: 'restrict' }),
+
+    /** As the provider states it: a period, such as "30 days" or "none". */
+    retentionPeriod: text('retention_period').notNull(),
+    /** Always true: a provider that trains on inputs cannot be confirmed. */
+    noTraining: boolean('no_training').notNull(),
+    processingLocation: text('processing_location')
+      .$type<ProcessingLocation>()
+      .notNull(),
+    processingPlace: text('processing_place').notNull(),
+
+    confirmedBy: uuid('confirmed_by').references(() => users.id, {
+      onDelete: 'set null'
+    }),
+    confirmedByLabel: text('confirmed_by_label').notNull(),
+    confirmedAt: timestamp('confirmed_at', { withTimezone: true })
+      .notNull()
+      .defaultNow()
+  },
+  (t) => [
+    index('model_provider_terms_connection_idx').on(
+      t.connectionId,
+      t.confirmedAt
+    )
+  ]
+);

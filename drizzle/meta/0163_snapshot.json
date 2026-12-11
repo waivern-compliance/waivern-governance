@@ -1,6 +1,6 @@
 {
-  "id": "c48111bc-aa8f-41e6-b9c7-d5aa79c38fa8",
-  "prevId": "5fa91357-bcea-4be6-a7bd-37b741b81ba3",
+  "id": "9455891c-03c1-4a5a-b8be-d47ce29a4cc0",
+  "prevId": "a072b861-d875-415b-800a-e72706114df0",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -10653,6 +10653,199 @@
           "tableFrom": "ai_suggestion",
           "columnsFrom": [
             "decided_by"
+          ],
+          "tableTo": "app_user",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "set null"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.model_provider_terms": {
+      "name": "model_provider_terms",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "organisation_id": {
+          "name": "organisation_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "connection_id": {
+          "name": "connection_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "base_url": {
+          "name": "base_url",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "model": {
+          "name": "model",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "hosting": {
+          "name": "hosting",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "supplier_id": {
+          "name": "supplier_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "dpa_id": {
+          "name": "dpa_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "retention_period": {
+          "name": "retention_period",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "no_training": {
+          "name": "no_training",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "processing_location": {
+          "name": "processing_location",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "processing_place": {
+          "name": "processing_place",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "confirmed_by": {
+          "name": "confirmed_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "confirmed_by_label": {
+          "name": "confirmed_by_label",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "confirmed_at": {
+          "name": "confirmed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "model_provider_terms_connection_idx": {
+          "name": "model_provider_terms_connection_idx",
+          "columns": [
+            {
+              "expression": "connection_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "confirmed_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        }
+      },
+      "foreignKeys": {
+        "model_provider_terms_organisation_id_organisation_id_fk": {
+          "name": "model_provider_terms_organisation_id_organisation_id_fk",
+          "tableFrom": "model_provider_terms",
+          "columnsFrom": [
+            "organisation_id"
+          ],
+          "tableTo": "organisation",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "cascade"
+        },
+        "model_provider_terms_connection_id_integration_connection_id_fk": {
+          "name": "model_provider_terms_connection_id_integration_connection_id_fk",
+          "tableFrom": "model_provider_terms",
+          "columnsFrom": [
+            "connection_id"
+          ],
+          "tableTo": "integration_connection",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "cascade"
+        },
+        "model_provider_terms_supplier_id_supplier_id_fk": {
+          "name": "model_provider_terms_supplier_id_supplier_id_fk",
+          "tableFrom": "model_provider_terms",
+          "columnsFrom": [
+            "supplier_id"
+          ],
+          "tableTo": "supplier",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "restrict"
+        },
+        "model_provider_terms_dpa_id_dpa_id_fk": {
+          "name": "model_provider_terms_dpa_id_dpa_id_fk",
+          "tableFrom": "model_provider_terms",
+          "columnsFrom": [
+            "dpa_id"
+          ],
+          "tableTo": "dpa",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "restrict"
+        },
+        "model_provider_terms_confirmed_by_app_user_id_fk": {
+          "name": "model_provider_terms_confirmed_by_app_user_id_fk",
+          "tableFrom": "model_provider_terms",
+          "columnsFrom": [
+            "confirmed_by"
           ],
           "tableTo": "app_user",
           "columnsTo": [
@@ -22209,12 +22402,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "parent_record_id": {
-          "name": "parent_record_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
         "document_id": {
           "name": "document_id",
           "type": "uuid",
@@ -22404,21 +22591,6 @@
           "method": "btree",
           "concurrently": false
         },
-        "dsr_record_parent_idx": {
-          "name": "dsr_record_parent_idx",
-          "columns": [
-            {
-              "expression": "parent_record_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "with": {},
-          "method": "btree",
-          "concurrently": false
-        },
         "dsr_record_request_sha_key": {
           "name": "dsr_record_request_sha_key",
           "columns": [
@@ -22480,19 +22652,6 @@
           ],
           "onUpdate": "no action",
           "onDelete": "set null"
-        },
-        "dsr_record_parent_record_id_dsr_record_id_fk": {
-          "name": "dsr_record_parent_record_id_dsr_record_id_fk",
-          "tableFrom": "dsr_record",
-          "columnsFrom": [
-            "parent_record_id"
-          ],
-          "tableTo": "dsr_record",
-          "columnsTo": [
-            "id"
-          ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
         },
         "dsr_record_document_id_document_id_fk": {
           "name": "dsr_record_document_id_document_id_fk",
