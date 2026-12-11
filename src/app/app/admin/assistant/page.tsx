@@ -7,9 +7,14 @@ import { TrialNotice } from '@/components/trial/TrialNotice';
 import { can } from '@/lib/rbac';
 import { getActiveSession } from '@/lib/session';
 import { providerSummary, RETAIN_DAYS } from '@/services/assistant';
+import {
+  processorChoices,
+  providerTermsSummary
+} from '@/services/assistant-terms';
 
 import { removeProviderAction } from '../actions';
 import { ProviderForm } from './ProviderForm';
+import { TermsForm } from './TermsForm';
 
 export default async function AssistantAdminPage() {
   const active = await getActiveSession();
@@ -24,7 +29,15 @@ export default async function AssistantAdminPage() {
     );
   }
 
-  const existing = await providerSummary(active.membership.organisationId);
+  const organisationId = active.membership.organisationId;
+  const existing = await providerSummary(organisationId);
+  const [terms, choices] = existing
+    ? await Promise.all([
+        providerTermsSummary(organisationId),
+        processorChoices(organisationId)
+      ])
+    : [null, []];
+  const day = (d: Date) => d.toISOString().slice(0, 10);
 
   return (
     <main className="mx-auto max-w-3xl space-y-8 px-6 py-12">
@@ -65,7 +78,23 @@ export default async function AssistantAdminPage() {
       </section>
 
       {can(active.membership.grants, 'contact.outside') ? (
-        <ProviderForm existing={existing} />
+        <>
+          <ProviderForm existing={existing} />
+          {existing ? (
+            <TermsForm
+              choices={choices}
+              confirmed={
+                terms
+                  ? {
+                      ...terms,
+                      confirmedAt: day(terms.confirmedAt),
+                      reviewDue: day(terms.reviewDue)
+                    }
+                  : null
+              }
+            />
+          ) : null}
+        </>
       ) : (
         <TrialNotice
           withheld="contact.outside"
