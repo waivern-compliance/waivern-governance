@@ -5,6 +5,7 @@ import {
   dataSubjectRequestDecisions,
   dataSubjectRequests,
   dataSubjectRequestScope,
+  dsrDisclosures,
   entities,
   organisations,
   processingActivities,
@@ -1130,7 +1131,27 @@ type ResponseInput = {
 
 export async function respondToRequest(input: ResponseInput) {
   return withOrganisation(input.organisationId, () =>
-    db.transaction((tx) => recordResponse(tx, input))
+    db.transaction(async (tx) => {
+      // A disclosure in front of its approver is released from its own page,
+      // which records the response; recording one here would go round the
+      // approval and leave the disclosure stranded.
+      const [pending] = await tx
+        .select({ id: dsrDisclosures.id })
+        .from(dsrDisclosures)
+        .where(
+          and(
+            eq(dsrDisclosures.organisationId, input.organisationId),
+            eq(dsrDisclosures.requestId, input.requestId),
+            inArray(dsrDisclosures.status, ['awaiting_approval', 'approved'])
+          )
+        )
+        .limit(1);
+      if (pending)
+        throw new RequestRefused(
+          'A disclosure for this request is with its approver or approved. Release it from the disclosure page, which records the response, or have the approver return it first.'
+        );
+      return recordResponse(tx, input);
+    })
   );
 }
 

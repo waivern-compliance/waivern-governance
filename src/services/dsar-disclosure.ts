@@ -192,10 +192,23 @@ async function build(tx: Tx, g: Gathered, letterText: string) {
   const checks: Array<{
     file: File;
     recordId: string | null;
-    removed: string[];
     byEye: boolean;
   }> = [];
-  const everythingRemoved: string[] = [];
+  // Every file is searched for every passage redacted anywhere on the
+  // request, in records withheld whole too: a name redacted in one record
+  // and left in another, or typed into the letter, is still a leak.
+  const everythingRemoved = g.records.flatMap(({ record }) =>
+    record.extractedText
+      ? applyCuts(
+          record.extractedText,
+          g.states
+            .filter(
+              (s) => s.redaction.recordId === record.id && s.state === 'redact'
+            )
+            .map((s) => ({ ...s.span, label: null }))
+        ).removed
+      : []
+  );
 
   for (const [i, { record, scopeLabel }] of g.records.entries()) {
     const number = i + 1;
@@ -216,10 +229,6 @@ async function build(tx: Tx, g: Gathered, letterText: string) {
     let output: ManifestRecord['output'] = null;
 
     if (record.disposition === 'release') {
-      const removed = record.extractedText
-        ? applyCuts(record.extractedText, cuts).removed
-        : [];
-      everythingRemoved.push(...removed);
       let file: File;
       if (record.outputDocumentId) {
         const [doc] = await tx
@@ -247,7 +256,6 @@ async function build(tx: Tx, g: Gathered, letterText: string) {
       checks.push({
         file,
         recordId: record.id,
-        removed,
         byEye: needsCheckingByEye(record) && Boolean(record.checkedByEyeAt)
       });
       output = {
@@ -327,23 +335,25 @@ async function build(tx: Tx, g: Gathered, letterText: string) {
     letterText
   );
   for (const file of [letterFile, scheduleFile])
-    checks.push({
-      file,
-      recordId: null,
-      removed: everythingRemoved,
-      byEye: false
-    });
+    checks.push({ file, recordId: null, byEye: false });
 
   const leakCheck: LeakCheckResult = {
     checkedAt: new Date().toISOString(),
-    outputs: checks.map(({ file, recordId, removed, byEye }) => {
-      const result: LeakResult = byEye
-        ? { status: 'passed', searched: 0 }
-        : checkOutput(file.contentType, file.bytes, removed);
+    outputs: checks.map(({ file, recordId, byEye }) => {
+      // A person's comparison stands in only for what the reader cannot do:
+      // whatever text an output has is still searched.
+      const result: LeakResult = checkOutput(
+        file.contentType,
+        file.bytes,
+        everythingRemoved
+      );
       return {
         name: file.name,
         recordId,
-        status: byEye ? 'checked_by_eye' : result.status,
+        status:
+          byEye && result.status !== 'failed'
+            ? 'checked_by_eye'
+            : result.status,
         searched: result.searched,
         hits: result.status === 'failed' ? result.hits : 0
       };
@@ -467,7 +477,15 @@ async function defaultLetter(tx: Tx | Pick<Db, 'select'>, g: Gathered) {
   const withheld = g.records.filter(
     (r) => !['release', 'undecided'].includes(r.record.disposition)
   ).length;
-  const passages = g.states.filter((s) => s.state === 'redact').length;
+  const passages = g.states.filter(
+    (s) =>
+      s.state === 'redact' &&
+      g.records.some(
+        (r) =>
+          r.record.id === s.redaction.recordId &&
+          r.record.disposition === 'release'
+      )
+  ).length;
   const regulator = await regulatorOfEntity(
     tx as Tx,
     g.request.organisationId,
@@ -1203,6 +1221,11 @@ export async function releaseDisclosure(input: {
       if (built.failed.length)
         throw new DisclosureRefused(leakMessage(g, built.failed));
       const releasedAt = input.releasedAt ?? new Date();
+      // The record must show the approval came first: that is its point.
+      if (disclosure.decidedAt && releasedAt < disclosure.decidedAt)
+        throw new DisclosureRefused(
+          'That is before the disclosure was approved. Record when it was actually sent.'
+        );
       const leftOut = built.passages > 0 || built.withheld > 0;
 
       try {

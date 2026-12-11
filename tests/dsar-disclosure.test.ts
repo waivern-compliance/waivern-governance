@@ -26,7 +26,10 @@ import {
 } from '@/lib/dsar/pdf-writer';
 import { reviewItems } from '@/lib/dsar/review';
 import { drawSample, sampleSize } from '@/lib/dsar/sample';
-import { recordRequest } from '@/services/data-subject-requests';
+import {
+  recordRequest,
+  respondToRequest
+} from '@/services/data-subject-requests';
 import {
   approveDisclosure,
   checkDisclosureItem,
@@ -623,6 +626,78 @@ describe('submitting, approving and releasing a disclosure', () => {
     const trail = JSON.stringify(events.map((e) => [e.before, e.after]));
     assert.ok(!trail.includes('Patel'));
     assert.ok(!trail.includes('solicitor'));
+  });
+
+  it('refuses a pack where a passage redacted in one record is left in another', async () => {
+    const w = await ready();
+    const second = await addRecord({
+      organisationId: w.org.id,
+      requestId: w.request.id,
+      filename: 'note.txt',
+      contentType: 'text/plain',
+      content: Buffer.from(
+        'File note: Mr Patel telephoned again about the noise from next door.\n'
+      ),
+      actor: w.handler.actor
+    });
+    await disposeRecord({
+      organisationId: w.org.id,
+      recordId: second.id,
+      disposition: 'release',
+      actor: w.handler.actor
+    });
+    await attestRecord({
+      organisationId: w.org.id,
+      recordId: second.id,
+      actor: w.handler.actor
+    });
+    await assert.rejects(
+      submitDisclosure({
+        organisationId: w.org.id,
+        requestId: w.request.id,
+        letterText: w.letter,
+        actor: w.handler.actor
+      }),
+      /Record 2 \(note\.txt\) still holds 1 redacted passage/
+    );
+  });
+
+  it('refuses a release dated before the approval, and a plain response while a disclosure is with its approver', async () => {
+    const w = await ready();
+    const disclosure = await submitDisclosure({
+      organisationId: w.org.id,
+      requestId: w.request.id,
+      letterText: w.letter,
+      actor: w.handler.actor
+    });
+    await assert.rejects(
+      respondToRequest({
+        organisationId: w.org.id,
+        requestId: w.request.id,
+        outcome: 'complied',
+        channel: 'email',
+        summary: 'Sent everything.',
+        toldOfComplaintRight: true,
+        actor: w.handler.actor
+      }),
+      /with its approver or approved/
+    );
+    await checkEverything(w, disclosure.id);
+    await approveDisclosure({
+      organisationId: w.org.id,
+      disclosureId: disclosure.id,
+      actor: w.approver.actor
+    });
+    await assert.rejects(
+      releaseDisclosure({
+        organisationId: w.org.id,
+        disclosureId: disclosure.id,
+        releasedAt: new Date(Date.now() - DAY),
+        channel: 'email',
+        actor: w.handler.actor
+      }),
+      /before the disclosure was approved/
+    );
   });
 
   it('refuses a pack whose letter names someone redacted, and records the failed check', async () => {
