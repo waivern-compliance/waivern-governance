@@ -299,7 +299,7 @@ describe('requests', () => {
         rationale: 'x',
         actor: SYSTEM
       }),
-      /Schedule 2 or 3/
+      /Schedule 2, 3 or 4/
     );
   });
 });
