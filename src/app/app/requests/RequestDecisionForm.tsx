@@ -15,6 +15,7 @@ import { recordRequestDecisionAction, type RequestResult } from './actions';
 import {
   ExemptionFields,
   HealthOpinionFields,
+  ManualUnstructuredFields,
   Part3RestrictionFields
 } from './ExemptionFields';
 import { inputClass, Label } from './fields';
@@ -114,7 +115,7 @@ const KINDS: Array<{
   {
     value: 'exemption',
     label: 'Relied on an exemption',
-    note: 'Data Protection Act 2018 Schedule 2 or 3. One decision for each exemption, applied to the specific information, not the whole request.',
+    note: 'Data Protection Act 2018 Schedule 2, 3 or 4. One decision for each exemption, applied to the specific information, not the whole request.',
     outcomes: [
       ['partly', 'Some information withheld'],
       ['refused', 'All of it withheld']
@@ -149,6 +150,17 @@ const KINDS: Array<{
     note: 'Anything worth a record: a search made, a team asked, a call returned.'
   }
 ];
+
+/** DPA 2018 s.24(5)-(6): only for an FOI public authority, under the UK GDPR. */
+const MANUAL_UNSTRUCTURED_KIND: (typeof KINDS)[number] = {
+  value: 'manual_unstructured',
+  label: 'Manual unstructured data (s.24)',
+  outcomes: [
+    ['partly', 'Some of it not provided'],
+    ['refused', 'None of it provided']
+  ],
+  note: 'Paper not in a filing system, held by an FOI public authority. Section 24(5) lifts the duty to give access to it where the request does not describe it, or where complying would cost more than the appropriate maximum. Under the cost condition the duty to say whether it is held stays (s.24(6)).'
+};
 
 const BASES = Object.keys(PROCESSING_BASIS_LABEL) as ProcessingBasis[];
 
@@ -231,7 +243,8 @@ export function RequestDecisionForm({
   opinions = [],
   part3 = false,
   ukLaw = true,
-  bothLaws = false
+  bothLaws = false,
+  foiAuthority = false
 }: {
   requestId: string;
   rights: string[];
@@ -245,6 +258,8 @@ export function RequestDecisionForm({
   ukLaw?: boolean;
   /** A request under both laws: the UK exemptions answer the UK obligation only. */
   bothLaws?: boolean;
+  /** The entity answers FOI requests, which makes s.24 available. */
+  foiAuthority?: boolean;
 }) {
   // A refusal keeps what was typed: an exemption can be refused for one
   // missing answer among several.
@@ -260,7 +275,9 @@ export function RequestDecisionForm({
         PART3_RESTRICTION_KIND
       ]
     : ukLaw
-      ? KINDS
+      ? foiAuthority
+        ? [...KINDS.slice(0, -1), MANUAL_UNSTRUCTURED_KIND, ...KINDS.slice(-1)]
+        : KINDS
       : KINDS.filter(
           (k) => k.value !== 'exemption' && k.value !== 'health_opinion'
         );
@@ -317,7 +334,7 @@ export function RequestDecisionForm({
       </label>
       {bothLaws && (kind === 'exemption' || kind === 'health_opinion') ? (
         <p className="rounded border border-amber-700 bg-amber-50 px-3 py-2 text-xs text-amber-900">
-          UK only. This request is under both laws, and Schedules 2 and 3 of the
+          UK only. This request is under both laws, and Schedules 2 to 4 of the
           Data Protection Act 2018 answer the UK obligation alone. Under the EU
           GDPR the same information is owed unless Member State law restricts it
           (Article 23): record that as a separate decision.
@@ -401,6 +418,7 @@ export function RequestDecisionForm({
       {kind === 'exemption' ? <ExemptionFields opinions={opinions} /> : null}
       {kind === 'health_opinion' ? <HealthOpinionFields /> : null}
       {kind === 'part3_restriction' ? <Part3RestrictionFields /> : null}
+      {kind === 'manual_unstructured' ? <ManualUnstructuredFields /> : null}
 
       <div className="grid gap-3 sm:grid-cols-2">
         {outcomes ? (
@@ -458,7 +476,8 @@ export function RequestDecisionForm({
       <div className="grid gap-3 sm:grid-cols-2">
         {kind === 'exemption' ||
         kind === 'health_opinion' ||
-        kind === 'part3_restriction' ? (
+        kind === 'part3_restriction' ||
+        kind === 'manual_unstructured' ? (
           <p className="self-end text-xs text-ink-soft">
             The provision is recorded from the paragraph chosen.
           </p>

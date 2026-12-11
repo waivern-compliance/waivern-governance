@@ -431,6 +431,8 @@ export const dsrDecisionKind = pgEnum('dsr_decision_kind', [
   'health_opinion',
   // A Part 3 restriction of information, access or reasons (DPA 2018 ss.44(4), 45(4), 45A, 48(3)).
   'part3_restriction',
+  // Manual unstructured data held by an FOI public authority (DPA 2018 s.24(5)-(6)).
+  'manual_unstructured',
   'other'
 ]);
 

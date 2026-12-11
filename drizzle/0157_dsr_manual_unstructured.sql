@@ -1,0 +1,1 @@
+ALTER TYPE "public"."dsr_decision_kind" ADD VALUE 'manual_unstructured' BEFORE 'other';

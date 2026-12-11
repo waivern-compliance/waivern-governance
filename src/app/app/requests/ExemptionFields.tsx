@@ -12,6 +12,11 @@ import {
   REQUESTER_CAPACITIES
 } from '@/lib/dpa2018/exemptions';
 import {
+  appropriateMaximum,
+  MANUAL_UNSTRUCTURED_CONDITIONS,
+  type ManualUnstructuredCondition
+} from '@/lib/dpa2018/manual-unstructured';
+import {
   RESTRICTION_GROUNDS,
   RESTRICTION_PROVISIONS
 } from '@/lib/dpa2018/part3-rights';
@@ -57,6 +62,11 @@ const PARTS: Array<{ title: string; keys: string[] }> = [
   {
     title: 'Schedule 3: health, social work, education, child abuse',
     keys: EXEMPTION_KEYS.filter((k) => k.startsWith('sch3_'))
+  },
+  {
+    title:
+      'Schedule 4: disclosure restricted by another enactment (adoption, SEN, fertilisation)',
+    keys: EXEMPTION_KEYS.filter((k) => k.startsWith('sch4_'))
   }
 ];
 
@@ -74,7 +84,7 @@ function Tick({ name, children }: { name: string; children: React.ReactNode }) {
 }
 
 /**
- * Which Schedule 2 or 3 paragraph is relied on, and what that paragraph asks
+ * Which Schedule 2, 3 or 4 paragraph is relied on, and what that paragraph asks
  * to be recorded beyond the reasons.
  */
 export function ExemptionFields({
@@ -461,6 +471,114 @@ export function Part3RestrictionFields() {
         The reasons below are the record the Commission can ask for (ss.44(7),
         45(7), 48(6)).
       </p>
+    </div>
+  );
+}
+
+/**
+ * DPA 2018 s.24(5)-(6): which condition applies, the estimate behind the cost
+ * condition, and whether the person is still told whether such data is held.
+ */
+export function ManualUnstructuredFields() {
+  const [condition, setCondition] =
+    useState<ManualUnstructuredCondition>('no_description');
+  const [confirms, setConfirms] = useState(true);
+  const local = appropriateMaximum(false);
+  const central = appropriateMaximum(true);
+  return (
+    <div className="space-y-3">
+      <fieldset className="space-y-1.5">
+        <Label text="Which condition in s.24(5)" />
+        {(
+          Object.keys(
+            MANUAL_UNSTRUCTURED_CONDITIONS
+          ) as ManualUnstructuredCondition[]
+        ).map((c) => (
+          <label
+            key={c}
+            className="flex items-start gap-2.5 text-sm"
+          >
+            <input
+              type="radio"
+              name="condition"
+              value={c}
+              checked={condition === c}
+              onChange={() => setCondition(c)}
+              className="mt-1 accent-brand"
+            />
+            <span>{MANUAL_UNSTRUCTURED_CONDITIONS[c]}</span>
+          </label>
+        ))}
+      </fieldset>
+      {condition === 'cost' ? (
+        <>
+          <p className="max-w-prose text-xs text-ink-soft">
+            Estimated under the FOIA cost regulations (s.24(7), S.I. 2004/3244):
+            £{central.pounds} for a Schedule 1 Part I body, £{local.pounds} for
+            any other, with staff time at £{local.hourlyRate} an hour. Count
+            only determining whether it is held, locating, retrieving and
+            extracting it.
+          </p>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="block space-y-1">
+              <Label text="Estimated hours" />
+              <input
+                type="number"
+                name="hours"
+                min="0.5"
+                step="0.5"
+                required
+                className={inputClass}
+              />
+            </label>
+            <label className="block space-y-1">
+              <Label
+                text="Hourly rate (£)"
+                hint={`At most £${local.hourlyRate}.`}
+              />
+              <input
+                type="number"
+                name="hourlyRate"
+                min="1"
+                max={local.hourlyRate}
+                step="0.01"
+                defaultValue={local.hourlyRate}
+                className={inputClass}
+              />
+            </label>
+          </div>
+          <Tick name="centralGovernment">
+            A Schedule 1 Part I body (central government)
+          </Tick>
+        </>
+      ) : null}
+      <label className="flex items-start gap-2.5 text-sm">
+        <input
+          type="checkbox"
+          name="confirmsHeld"
+          checked={confirms}
+          onChange={(e) => setConfirms(e.target.checked)}
+          className="mt-1 accent-brand"
+        />
+        <span>
+          They are told whether manual unstructured data about them is held
+          {condition === 'cost' ? ' (required under s.24(6))' : ''}
+        </span>
+      </label>
+      {!confirms && condition === 'cost' ? (
+        <label className="block space-y-1">
+          <Label
+            text="Why confirming alone would cost more than the maximum"
+            hint="The duty to confirm stays unless confirming by itself would exceed it."
+          />
+          <textarea
+            name="confirmationCostReason"
+            rows={2}
+            required
+            className={inputClass}
+          />
+        </label>
+      ) : null}
     </div>
   );
 }
