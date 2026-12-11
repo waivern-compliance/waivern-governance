@@ -2,14 +2,16 @@
  * What the approver of a disclosure looks at (issue #117 decision 4).
  *
  * Pure. Shown in full: changed decisions, third parties disclosed against a
- * suggestion to redact, special category data about somebody else, Schedule 3
- * redactions, whole records left out, and records checked by eye. Then a
- * sample of the rest, drawn from the seed recorded at submission, leaving out
- * the decisions the approver made themselves, whose share is shown instead.
+ * suggestion to redact (a mention taken up from a suggestion and disclosed, or
+ * a suggestion about somebody else rejected), special category data about
+ * somebody else, Schedule 3 redactions, whole records left out, and records
+ * checked by eye. Then a sample of the rest, drawn from the seed recorded at
+ * submission, leaving out the decisions the approver made themselves, whose
+ * share is shown instead.
  *
- * The rest are decisions too: each redaction decided, and each record
- * released, since releasing a record is the decision that nothing else in it
- * needed leaving out.
+ * The rest are decisions too: each redaction decided, each other suggestion
+ * rejected, and each record released, since releasing a record is the
+ * decision that nothing else in it needed leaving out.
  */
 import { drawSample } from './sample';
 
@@ -23,7 +25,7 @@ export type FullReason =
 
 export const FULL_REASON_LABEL: Record<FullReason | 'sample', string> = {
   changed: 'Changed after it was first decided',
-  against_suggestion: 'A third party disclosed against a suggestion to redact',
+  against_suggestion: 'Somebody else disclosed against a suggestion to redact',
   special: 'Special category or criminal offence data about somebody else',
   schedule3: 'Health, social work, education or child abuse data (Schedule 3)',
   withheld: 'A whole record left out',
@@ -47,6 +49,15 @@ export type ReviewRedaction = {
   schedule3: boolean;
 };
 
+/** A suggestion somebody rejected: its passage is disclosed as it stands. */
+export type ReviewSuggestion = {
+  id: string;
+  recordId: string;
+  category:
+    'third_party' | 'third_party_special' | 'not_requester' | 'exemption';
+  rejectedBy: string | null;
+};
+
 export type ReviewRecord = {
   id: string;
   disposition: string;
@@ -55,7 +66,7 @@ export type ReviewRecord = {
 };
 
 export type ReviewItem = {
-  kind: 'redaction' | 'record';
+  kind: 'redaction' | 'record' | 'suggestion';
   id: string;
   recordId: string;
   why: FullReason | 'sample';
@@ -66,6 +77,7 @@ const LEFT_OUT = new Set(['withhold', 'not_requester', 'manual_unstructured']);
 export function reviewItems(input: {
   records: readonly ReviewRecord[];
   redactions: readonly ReviewRedaction[];
+  rejected?: readonly ReviewSuggestion[];
   seed: string;
   approverUserId: string;
 }): {
@@ -111,13 +123,28 @@ export function reviewItems(input: {
     else rest.push({ ...item, why: 'sample', decidedBy: d.decidedBy });
   }
 
+  const rejected = (input.rejected ?? []).filter((r) =>
+    released.has(r.recordId)
+  );
+  for (const r of rejected) {
+    const item = {
+      kind: 'suggestion' as const,
+      id: r.id,
+      recordId: r.recordId
+    };
+    if (r.category === 'third_party' || r.category === 'third_party_special')
+      full.push({ ...item, why: 'against_suggestion' });
+    else rest.push({ ...item, why: 'sample', decidedBy: r.rejectedBy });
+  }
+
   const deciders = [
     ...input.records
       .filter((r) => r.disposition !== 'undecided')
       .map((r) => r.disposedBy),
     ...input.redactions
       .filter((d) => d.state !== 'pending' && released.has(d.recordId))
-      .map((d) => d.decidedBy)
+      .map((d) => d.decidedBy),
+    ...rejected.map((r) => r.rejectedBy)
   ];
   const pool = rest.filter((i) => i.decidedBy !== input.approverUserId);
   return {

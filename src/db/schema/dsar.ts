@@ -640,7 +640,7 @@ export const dsrDisclosureChecks = pgTable(
     disclosureId: uuid('disclosure_id')
       .notNull()
       .references(() => dsrDisclosures.id, { onDelete: 'cascade' }),
-    /** A `dsr_redaction` or a `dsr_record`. */
+    /** A `dsr_redaction`, a `dsr_record` or a rejected `dsr_suggestion`. */
     itemId: uuid('item_id').notNull(),
     checkedBy: uuid('checked_by')
       .notNull()

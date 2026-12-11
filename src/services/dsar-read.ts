@@ -477,7 +477,7 @@ export type Suggestion = typeof dsrSuggestions.$inferSelect & {
 
 /** The suggestions for some records, with what was done with each. */
 export async function suggestionsFor(
-  executor: Tx | typeof db,
+  executor: Pick<typeof db, 'select'>,
   recordIds: string[]
 ): Promise<Suggestion[]> {
   if (recordIds.length === 0) return [];

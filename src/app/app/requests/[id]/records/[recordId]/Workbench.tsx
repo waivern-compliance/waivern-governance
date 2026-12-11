@@ -409,7 +409,7 @@ function RejectForm({ action }: { action: Action }) {
       <label className="block space-y-1">
         <Label
           text="Not to be redacted: why"
-          hint="Kept with the suggestion, under your name, as the record that someone looked."
+          hint="Kept with the suggestion, under your name. The approver of the disclosure sees it."
         />
         <textarea
           name="rationale"

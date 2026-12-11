@@ -476,18 +476,48 @@ function ReviewList({
                 >
                   {item.checked ? '✓ ' : ''}Record {item.recordNumber} (
                   {item.filename}):{' '}
-                  {item.redaction
-                    ? item.redaction.state === 'redact'
-                      ? `redacted${item.redaction.provision ? ` under ${item.redaction.provision}` : ''}`
-                      : 'disclosed'
-                    : DISPOSITION_LABEL[item.record!.disposition]}
+                  {item.suggestion
+                    ? 'suggestion rejected, disclosed'
+                    : item.redaction
+                      ? item.redaction.state === 'redact'
+                        ? `redacted${item.redaction.provision ? ` under ${item.redaction.provision}` : ''}`
+                        : 'disclosed'
+                      : DISPOSITION_LABEL[item.record!.disposition]}
                 </span>{' '}
                 <span className="text-xs text-ink-soft">
                   {FULL_REASON_LABEL[item.why]}
                 </span>
               </summary>
               <div className="mt-3 space-y-2 text-sm">
-                {item.redaction ? (
+                {item.suggestion ? (
+                  <>
+                    <p className="whitespace-pre-wrap rounded bg-ground p-3 font-mono text-xs">
+                      …{item.suggestion.before}
+                      <mark className="bg-sky-100 underline decoration-dashed">
+                        {item.suggestion.passage}
+                      </mark>
+                      {item.suggestion.after}…
+                    </p>
+                    <p className="text-xs text-ink-soft">
+                      {item.suggestion.source}
+                      {item.suggestion.person
+                        ? ` · ${item.suggestion.person}`
+                        : ''}
+                    </p>
+                    {item.suggestion.modelReason ? (
+                      <p className="text-xs">
+                        <span className="text-ink-soft">
+                          The model&apos;s words:{' '}
+                        </span>
+                        {item.suggestion.modelReason}
+                      </p>
+                    ) : null}
+                    <p>Why it was rejected: {item.suggestion.rationale}</p>
+                    <p className="text-xs text-ink-soft">
+                      Rejected by {item.suggestion.rejectedByLabel}
+                    </p>
+                  </>
+                ) : item.redaction ? (
                   <>
                     <p className="whitespace-pre-wrap rounded bg-ground p-3 font-mono text-xs">
                       …{item.redaction.before}
