@@ -9,6 +9,12 @@ import { reasonFor, reasonsFor } from '@/lib/dsar/reasons';
 import { segments } from '@/lib/dsar/spans';
 import { can } from '@/lib/rbac';
 import { getActiveSession } from '@/lib/session';
+import {
+  READING_UNAVAILABLE,
+  readingAvailable,
+  recordSuggestions,
+  runsFor
+} from '@/services/dsar-read';
 import { loadRecord, needsCheckingByEye } from '@/services/dsar-records';
 
 import { ActionForm } from '../../../ActionForm';
@@ -20,11 +26,29 @@ import {
   confirmMentionsAction,
   decideRedactionAction,
   disposeRecordAction,
+  readRecordAction,
   recordOpenedAction,
+  rejectSuggestionAction,
   uploadOutputAction
 } from '../actions';
 import { Opened } from '../Opened';
-import { Workbench, type WorkbenchItem } from './Workbench';
+import {
+  Workbench,
+  type WorkbenchItem,
+  type WorkbenchSuggestion
+} from './Workbench';
+
+const CAPACITY: Record<string, string> = {
+  official: 'appears to act in an official capacity',
+  private: 'appears to act privately',
+  unknown: 'capacity unclear'
+};
+
+const PARA17: Record<string, string> = {
+  health: 'possibly a health professional (para 17)',
+  social_work: 'possibly a social worker (para 17)',
+  education: 'possibly working in education (para 17)'
+};
 
 const OUTCOME: Record<string, string> = {
   redact: 'Redacted',
@@ -56,6 +80,12 @@ export default async function WorkbenchPage({
     );
   }
   const editable = !request.closedAt;
+  const organisationId = active.membership.organisationId;
+  const [allSuggestions, runs, canRead] = await Promise.all([
+    recordSuggestions(organisationId, record.id),
+    runsFor(organisationId, record.id),
+    readingAvailable(organisationId)
+  ]);
   const reasons = reasonsFor(request);
   const words = (key: string | null) => {
     const r = key ? reasonFor(request, key) : null;
@@ -88,6 +118,39 @@ export default async function WorkbenchPage({
       at: stamp(d.decidedAt) ?? ''
     }))
   }));
+  const suggestions: WorkbenchSuggestion[] = allSuggestions
+    .filter((g) => !g.decision)
+    .map((g) => ({
+      id: g.id,
+      start: g.start,
+      end: g.end,
+      origin: g.origin,
+      mode:
+        g.category === 'third_party' || g.category === 'third_party_special'
+          ? 'mention'
+          : 'redact',
+      special: g.category === 'third_party_special',
+      source:
+        g.origin === 'pattern'
+          ? `Pattern match: ${g.kind ?? 'identifier'}`
+          : 'Suggested by the model',
+      person: g.personLabel
+        ? [
+            g.personLabel,
+            g.capacity ? CAPACITY[g.capacity] : null,
+            g.para17 ? PARA17[g.para17] : null
+          ]
+            .filter(Boolean)
+            .join(', ')
+        : null,
+      reason: words(g.proposedReason),
+      reasonKey: g.proposedReason,
+      modelReason: g.modelReason
+    }));
+  const rejected = allSuggestions.filter(
+    (g) => g.decision?.outcome === 'rejected'
+  );
+  const latestRun = runs[0] ?? null;
   const text = record.extractedText ?? '';
   const pending = items.filter((i) => i.state === 'pending').length;
   const mentionsBy = thirdParties
@@ -118,7 +181,7 @@ export default async function WorkbenchPage({
         </h1>
         <p className="text-xs text-ink-soft">
           {DISPOSITION_LABEL[record.disposition]} · {items.length} marked ·{' '}
-          {pending} to decide ·{' '}
+          {pending} to decide · {suggestions.length} suggested ·{' '}
           {record.attestedAt
             ? `read in full by ${record.attestedByLabel} ${stamp(record.attestedAt)}`
             : 'not yet attested'}
@@ -132,6 +195,71 @@ export default async function WorkbenchPage({
         <HelpLink topic="subject-access-records" />
       </header>
 
+      {record.textStatus === 'read' ? (
+        <section className="space-y-3 rounded border border-line bg-surface p-5">
+          <h2 className="text-sm font-semibold">Suggestions</h2>
+          <p className="max-w-prose text-xs text-ink-soft">
+            A reading proposes what to look at; it decides nothing, and it
+            misses things. Identifiers such as email addresses and telephone
+            numbers are found by their shape. Your organisation&apos;s model can
+            also read the record for other people, indirect identifiers and
+            passages that may be exempt: the requester&apos;s name and
+            identifiers are replaced before it is sent. Take each suggestion up
+            or reject it with a reason, and read the whole record either way.
+          </p>
+          {latestRun ? (
+            <p className="text-xs text-ink-soft">
+              Last read {stamp(latestRun.createdAt)} by{' '}
+              {latestRun.requestedByLabel}
+              {latestRun.model
+                ? ` with ${latestRun.model} (instructions ${latestRun.promptVersion})`
+                : ', identifiers only'}
+              : {latestRun.patternFindings} by pattern,{' '}
+              {latestRun.modelFindings} by the model
+              {latestRun.droppedFindings
+                ? `, ${latestRun.droppedFindings} left out because they could not be found in the text`
+                : ''}
+              .{latestRun.failure ? ` ${latestRun.failure}` : ''}
+              {rejected.length ? ` ${rejected.length} rejected so far.` : ''}
+            </p>
+          ) : null}
+          {!canRead ? (
+            <p className="max-w-prose text-xs text-amber-900">
+              {READING_UNAVAILABLE}
+            </p>
+          ) : null}
+          {editable ? (
+            <div className="flex flex-wrap gap-3">
+              {canRead ? (
+                <ActionForm
+                  action={readRecordAction.bind(null, record.id)}
+                  submit="Read it with your organisation's model"
+                  pendingLabel="Reading… this can take a minute"
+                >
+                  <input
+                    type="hidden"
+                    name="mode"
+                    value="model"
+                  />
+                </ActionForm>
+              ) : null}
+              {runs.length === 0 ? (
+                <ActionForm
+                  action={readRecordAction.bind(null, record.id)}
+                  submit="Find identifiers by pattern"
+                >
+                  <input
+                    type="hidden"
+                    name="mode"
+                    value="patterns"
+                  />
+                </ActionForm>
+              ) : null}
+            </div>
+          ) : null}
+        </section>
+      ) : null}
+
       {record.textStatus === 'unreadable' ? (
         <p className="max-w-prose rounded border border-amber-700 bg-amber-50 px-4 py-3 text-sm text-amber-900">
           This record could not be read: {record.unreadableReason} Withhold it,
@@ -141,11 +269,17 @@ export default async function WorkbenchPage({
       ) : (
         <Workbench
           text={text}
-          segments={segments(
-            text.length,
-            items.map((i) => ({ id: i.id, start: i.start, end: i.end }))
-          )}
+          segments={segments(text.length, [
+            ...items.map((i) => ({ id: i.id, start: i.start, end: i.end })),
+            ...suggestions.map((g) => ({
+              id: g.id,
+              start: g.start,
+              end: g.end
+            }))
+          ])}
           items={items}
+          suggestions={suggestions}
+          rejectAction={rejectSuggestionAction.bind(null, record.id)}
           reasons={reasons}
           parties={thirdParties.map((p) => ({ id: p.id, label: p.label }))}
           opinions={opinions}

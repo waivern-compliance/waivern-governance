@@ -89,7 +89,38 @@ export async function ask(
     redactions.push(...found);
     return { ...turn, content: text };
   });
+  const redacted = redactions.reduce((total, r) => total + r.count, 0);
+  return {
+    ...(await send(config, { ...input, turns, redacted })),
+    redactions
+  };
+}
 
+export type SendResult =
+  | { ok: true; text: string; model: string; stopReason?: string }
+  | { ok: false; reason: string; detail?: string; timedOut?: boolean };
+
+/**
+ * Send turns exactly as given.
+ *
+ * Only for a surface that does its own minimisation and has to keep what
+ * `redact()` removes: reading subject access records is finding the email
+ * addresses and telephone numbers of other people, so they are replaced with
+ * tokens the platform can map back (`lib/dsar/pseudonymise.ts`) rather than
+ * stripped. Everything else goes through `ask()`.
+ */
+export async function send(
+  config: ProviderConfig,
+  input: {
+    system: string;
+    turns: Turn[];
+    maxTokens?: number;
+    timeoutMs?: number;
+    /** How many identifiers `ask()` removed, for the log. */
+    redacted?: number;
+  }
+): Promise<SendResult> {
+  const { turns } = input;
   const controller = new AbortController();
   const budget = input.timeoutMs ?? TIMEOUT_MS;
   const timer = setTimeout(() => controller.abort(), budget);
@@ -105,7 +136,7 @@ export async function ask(
     turns: turns.length,
     maxTokens: input.maxTokens ?? 1024,
     timeoutMs: budget,
-    redacted: redactions.reduce((total, r) => total + r.count, 0)
+    ...(input.redacted !== undefined ? { redacted: input.redacted } : {})
   };
   log('info', 'assistant.request', sent);
 
@@ -134,7 +165,7 @@ export async function ask(
       replyChars: answer.text.length,
       ...(assistantBodies() ? { reply: excerpt(answer.text) } : {})
     });
-    return { ok: true, ...answer, model: config.model, redactions };
+    return { ok: true, ...answer, model: config.model };
   } catch (error) {
     // Fail soft, and never leak the endpoint or key into a user-facing string.
     const aborted = error instanceof Error && error.name === 'AbortError';
@@ -154,7 +185,7 @@ export async function ask(
       // already shown on the settings screen.
       detail: detail ?? null
     });
-    return { ok: false, reason, detail, redactions, timedOut: aborted };
+    return { ok: false, reason, detail, timedOut: aborted };
   } finally {
     clearTimeout(timer);
   }

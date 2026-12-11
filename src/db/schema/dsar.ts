@@ -337,6 +337,151 @@ export const dsrRedactionDecisions = pgTable(
 );
 
 /**
+ * One reading of a record: identifiers found by shape, and, where the
+ * organisation's model is set up for it, the model's findings (issue #117,
+ * section 7). Mirrors `extraction`: what was sent is recorded by hash and by
+ * counts of what was replaced, never as text, and a failure is kept with its
+ * diagnostics.
+ */
+export const dsrReadRuns = pgTable(
+  'dsr_read_run',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    organisationId: uuid('organisation_id')
+      .notNull()
+      .references(() => organisations.id, { onDelete: 'cascade' }),
+    requestId: uuid('request_id')
+      .notNull()
+      .references(() => dataSubjectRequests.id, { onDelete: 'cascade' }),
+    recordId: uuid('record_id')
+      .notNull()
+      .references(() => dsrRecords.id, { onDelete: 'cascade' }),
+    /** The text read, so a run is tied to one version of it. */
+    textSha256: text('text_sha256').notNull(),
+    /** Null for a run of the patterns alone, with no model. */
+    model: text('model'),
+    providerKind: text('provider_kind'),
+    promptVersion: text('prompt_version'),
+    chunks: integer('chunks').notNull().default(0),
+    /** SHA-256 of everything sent, in order. */
+    inputSha256: text('input_sha256'),
+    /** What was replaced before sending, by kind. Counts only. */
+    pseudonymised: jsonb('pseudonymised')
+      .$type<Record<string, number>>()
+      .notNull()
+      .default({}),
+    patternFindings: integer('pattern_findings').notNull().default(0),
+    modelFindings: integer('model_findings').notNull().default(0),
+    /** Findings that could not be tied to the text, or did not fit the shape. */
+    droppedFindings: integer('dropped_findings').notNull().default(0),
+    /** Why the model's part failed, in words for the person who asked. */
+    failure: text('failure'),
+    diagnostics: jsonb('diagnostics')
+      .$type<Record<string, unknown>>()
+      .notNull()
+      .default({}),
+    requestedBy: uuid('requested_by').references(() => users.id, {
+      onDelete: 'set null'
+    }),
+    requestedByLabel: text('requested_by_label').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow()
+  },
+  (t) => [index('dsr_read_run_record_idx').on(t.recordId, t.createdAt)]
+);
+
+export const dsrSuggestionOrigin = pgEnum('dsr_suggestion_origin', [
+  'pattern',
+  'model'
+]);
+
+/** Taken up as a redaction or a mention, or rejected with a reason. */
+export const dsrSuggestionOutcome = pgEnum('dsr_suggestion_outcome', [
+  'taken',
+  'rejected'
+]);
+
+/**
+ * Something a reading proposes a person looks at. Inert: nothing is redacted
+ * or disclosed because of it until a person takes it up, which makes it a
+ * redaction or a mention of a third party, or rejects it. The model's reason
+ * is its words, shown as such, never as a decision.
+ */
+export const dsrSuggestions = pgTable(
+  'dsr_suggestion',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    organisationId: uuid('organisation_id')
+      .notNull()
+      .references(() => organisations.id, { onDelete: 'cascade' }),
+    requestId: uuid('request_id')
+      .notNull()
+      .references(() => dataSubjectRequests.id, { onDelete: 'cascade' }),
+    recordId: uuid('record_id')
+      .notNull()
+      .references(() => dsrRecords.id, { onDelete: 'cascade' }),
+    runId: uuid('run_id')
+      .notNull()
+      .references(() => dsrReadRuns.id, { onDelete: 'cascade' }),
+    origin: dsrSuggestionOrigin('origin').notNull(),
+    category: dsrRedactionCategory('category').notNull(),
+    start: integer('start').notNull(),
+    end: integer('end').notNull(),
+    /** Working copy, as for redactions; the hash is kept. */
+    quotedText: text('quoted_text'),
+    quotedSha256: text('quoted_sha256').notNull(),
+    /** For a pattern match: what it looks like, such as "email address". */
+    kind: text('kind'),
+    /** The model's label for the person, within this run: "Person B". */
+    personLabel: text('person_label'),
+    capacity: dsrCapacity('capacity'),
+    para17: text('para17'),
+    /** The reason key proposed, from `lib/dsar/reasons.ts`, where one fits the request. */
+    proposedReason: text('proposed_reason'),
+    /** The model's words: why it may matter. */
+    modelReason: text('model_reason'),
+    promptVersion: text('prompt_version'),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow()
+  },
+  (t) => [
+    index('dsr_suggestion_record_idx').on(t.recordId, t.start),
+    index('dsr_suggestion_run_idx').on(t.runId)
+  ]
+);
+
+/** What a person did with a suggestion. Append-only; one per suggestion. */
+export const dsrSuggestionDecisions = pgTable(
+  'dsr_suggestion_decision',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    organisationId: uuid('organisation_id')
+      .notNull()
+      .references(() => organisations.id, { onDelete: 'cascade' }),
+    suggestionId: uuid('suggestion_id')
+      .notNull()
+      .references(() => dsrSuggestions.id, { onDelete: 'cascade' }),
+    outcome: dsrSuggestionOutcome('outcome').notNull(),
+    /** The redaction or mention it became, when taken up. */
+    redactionId: uuid('redaction_id').references(() => dsrRedactions.id, {
+      onDelete: 'cascade'
+    }),
+    /** Required to reject. */
+    rationale: text('rationale'),
+    decidedBy: uuid('decided_by').references(() => users.id, {
+      onDelete: 'set null'
+    }),
+    decidedByLabel: text('decided_by_label').notNull(),
+    decidedAt: timestamp('decided_at', { withTimezone: true })
+      .notNull()
+      .defaultNow()
+  },
+  (t) => [uniqueIndex('dsr_suggestion_decision_key').on(t.suggestionId)]
+);
+
+/**
  * When each person first and last opened a record or a disclosure, and how
  * often. Information for the approver, never a gate, and said so where the
  * person works; every open is audited as well.

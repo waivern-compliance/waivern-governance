@@ -1699,6 +1699,15 @@ export const HELP_TOPICS: HelpTopic[] = [
         ]
       },
       {
+        heading: 'Suggestions',
+        body: [
+          "A record can be searched for identifiers by their shape - email addresses, telephone numbers, postcodes, card and national insurance numbers - with no model. The requester's own contact details are left out. Where an administrator has set up the organisation's own model for reading subject access records and confirmed its terms, the record can also be read by the model, one part at a time, for other people (including indirect identifiers and people identified as the source of information), special category data about them, passages that may be exempt, and passages not about the requester.",
+          "Before anything is sent, the requester's name is replaced with a placeholder, and identifiers found by shape are replaced with tokens the platform maps back afterwards. The record is sent as data, never as instructions. Every quote the model returns must be found in the text; any that cannot be is left out and counted. The requester's forename alone is not replaced, so that another person with the same forename is not hidden from the model.",
+          'Everything found is a suggestion, shown in blue, with where it came from and, for the model, its words. Nothing is redacted until you take a suggestion up - as a mention of a person on the third parties panel, or as a redaction with a reason and your own explanation - and you can take up a different span than was suggested. Reject one with the reason it is not to be redacted; rejected suggestions are kept with that reason, under your name. A record cannot be attested while any suggestion on it is undecided. The model misses things: read the whole record either way.',
+          'Every reading is recorded with the model, the version of its instructions, counts of what was replaced and found, and a hash of what was sent, never the text. If the model fails or its answer cannot be read, that is said on the record, and the record stays reviewable by hand.'
+        ]
+      },
+      {
         heading: 'Third parties',
         body: [
           'Schedule 2 paragraph 16 is decided about a person, not a phrase. Add each person to the third parties panel with a label the team will recognise, then record once in what capacity they appear, whether paragraph 17 applies (a health, social work or education worker acting as such, where disclosure is treated as reasonable), where consent stands, and whether to disclose or redact, with the reasons weighed under paragraph 16(3).',

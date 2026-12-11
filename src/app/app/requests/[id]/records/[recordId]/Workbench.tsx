@@ -37,7 +37,30 @@ export type WorkbenchItem = {
   }>;
 };
 
+/** Something a reading proposed, not yet taken up or rejected. */
+export type WorkbenchSuggestion = {
+  id: string;
+  start: number;
+  end: number;
+  origin: 'pattern' | 'model';
+  /** Whether taking it up marks a mention of a third party, or redacts with a reason. */
+  mode: 'mention' | 'redact';
+  special: boolean;
+  /** "Pattern match: email address", "Suggested by the model". */
+  source: string;
+  /** The model's label for the person, and what it said about them. */
+  person: string | null;
+  /** The reason proposed, in words, and its key. */
+  reason: string | null;
+  reasonKey: string | null;
+  /** The model's words, shown as such. */
+  modelReason: string | null;
+};
+
 type Action = (prev: EditResult, formData: FormData) => Promise<EditResult>;
+
+const SUGGESTED_CLASS =
+  'bg-sky-100 text-ink underline decoration-sky-700 decoration-dashed';
 
 const STATE_CLASS: Record<WorkbenchItem['state'], string> = {
   pending: 'bg-amber-200 text-ink underline decoration-amber-700',
@@ -241,6 +264,7 @@ function AddForm({
   reasons,
   parties,
   opinions,
+  suggestion,
   onDone
 }: {
   action: Action;
@@ -248,9 +272,13 @@ function AddForm({
   reasons: WorkbenchReason[];
   parties: Array<{ id: string; label: string }>;
   opinions: Array<{ id: string; label: string }>;
+  /** The suggestion this takes up, if it takes one up. */
+  suggestion?: WorkbenchSuggestion;
   onDone: () => void;
 }) {
-  const [mode, setMode] = useState<'redact' | 'mention'>('redact');
+  const [mode, setMode] = useState<'redact' | 'mention'>(
+    suggestion?.mode ?? 'redact'
+  );
   const { result, pending, formProps } = useRefusableAction<EditResult>(
     async (prev, data) => {
       const out = await action(prev, data);
@@ -273,6 +301,13 @@ function AddForm({
         name="end"
         value={selection.end}
       />
+      {suggestion ? (
+        <input
+          type="hidden"
+          name="suggestionId"
+          value={suggestion.id}
+        />
+      ) : null}
       <fieldset className="space-y-1 text-sm">
         <label className="flex items-center gap-2">
           <input
@@ -302,11 +337,14 @@ function AddForm({
           <ReasonFields
             reasons={reasons}
             opinions={opinions}
+            initial={
+              suggestion?.mode === 'redact' ? suggestion.reasonKey : null
+            }
           />
           <label className="block space-y-1">
             <Label
               text="Why"
-              hint="Required: the decision has to be explainable to the requester or the regulator."
+              hint="Required, in your own words: the decision has to be explainable to the requester or the regulator."
             />
             <textarea
               name="rationale"
@@ -343,6 +381,7 @@ function AddForm({
             <input
               type="checkbox"
               name="special"
+              defaultChecked={suggestion?.special ?? false}
               className="mt-1 accent-brand"
             />
             <span>
@@ -357,6 +396,114 @@ function AddForm({
         {mode === 'redact' ? 'Redact' : 'Mark the mention'}
       </Submit>
     </form>
+  );
+}
+
+function RejectForm({ action }: { action: Action }) {
+  const { result, pending, formProps } = useRefusableAction<EditResult>(action);
+  return (
+    <form
+      {...formProps}
+      className="space-y-2 border-t border-line pt-3"
+    >
+      <label className="block space-y-1">
+        <Label
+          text="Not to be redacted: why"
+          hint="Kept with the suggestion, under your name, as the record that someone looked."
+        />
+        <textarea
+          name="rationale"
+          rows={2}
+          required
+          className={inputClass}
+        />
+      </label>
+      <Result result={result} />
+      <Submit pending={pending}>Reject the suggestion</Submit>
+    </form>
+  );
+}
+
+/** A suggestion: what proposed it and why, and taking it up or rejecting it. */
+function SuggestionPanel({
+  suggestion,
+  text,
+  selection,
+  editable,
+  addAction,
+  rejectAction,
+  reasons,
+  parties,
+  opinions,
+  onClose
+}: {
+  suggestion: WorkbenchSuggestion;
+  text: string;
+  selection: { start: number; end: number } | null;
+  editable: boolean;
+  addAction: Action;
+  rejectAction: Action;
+  reasons: WorkbenchReason[];
+  parties: Array<{ id: string; label: string }>;
+  opinions: Array<{ id: string; label: string }>;
+  onClose: () => void;
+}) {
+  const span = selection ?? { start: suggestion.start, end: suggestion.end };
+  return (
+    <div className="space-y-2">
+      <div className="flex items-baseline justify-between gap-2">
+        <h2 className="text-sm font-semibold">Suggested</h2>
+        <button
+          type="button"
+          onClick={onClose}
+          className="text-xs text-ink-soft hover:text-brand"
+        >
+          Close
+        </button>
+      </div>
+      <blockquote className="max-h-24 overflow-y-auto border-l-2 border-line pl-2 text-sm">
+        {text.slice(span.start, span.end)}
+      </blockquote>
+      <p className="text-xs text-ink-soft">
+        {suggestion.source}
+        {suggestion.person ? ` · ${suggestion.person}` : ''}
+        {suggestion.reason ? ` · points to ${suggestion.reason}` : ''}
+      </p>
+      {suggestion.modelReason ? (
+        <p className="rounded border border-line bg-ground px-2 py-1.5 text-xs">
+          <span className="text-ink-soft">The model&apos;s words: </span>
+          {suggestion.modelReason}
+        </p>
+      ) : null}
+      {selection ? (
+        <p className="text-xs text-ink-soft">
+          Taking up the text selected now instead of what was suggested.
+        </p>
+      ) : (
+        <p className="text-xs text-ink-soft">
+          To take up a different span, select it in the record while this is
+          open.
+        </p>
+      )}
+      {editable ? (
+        <>
+          <AddForm
+            key={`${suggestion.id}-${span.start}-${span.end}`}
+            action={addAction}
+            selection={span}
+            reasons={reasons}
+            parties={parties}
+            opinions={opinions}
+            suggestion={suggestion}
+            onDone={onClose}
+          />
+          <RejectForm
+            key={`reject-${suggestion.id}`}
+            action={rejectAction}
+          />
+        </>
+      ) : null}
+    </div>
   );
 }
 
@@ -481,16 +628,19 @@ export function Workbench({
   text,
   segments,
   items,
+  suggestions,
   reasons,
   parties,
   opinions,
   editable,
   addAction,
-  decideAction
+  decideAction,
+  rejectAction
 }: {
   text: string;
   segments: Array<{ start: number; end: number; ids: string[] }>;
   items: WorkbenchItem[];
+  suggestions: WorkbenchSuggestion[];
   reasons: WorkbenchReason[];
   parties: Array<{ id: string; label: string }>;
   opinions: Array<{ id: string; label: string }>;
@@ -498,6 +648,11 @@ export function Workbench({
   addAction: Action;
   decideAction: (
     redactionId: string,
+    prev: EditResult,
+    formData: FormData
+  ) => Promise<EditResult>;
+  rejectAction: (
+    suggestionId: string,
     prev: EditResult,
     formData: FormData
   ) => Promise<EditResult>;
@@ -509,7 +664,9 @@ export function Workbench({
   } | null>(null);
   const [chosen, setChosen] = useState<string | null>(null);
   const byId = new Map(items.map((i) => [i.id, i]));
+  const suggestionById = new Map(suggestions.map((s) => [s.id, s]));
   const item = chosen ? (byId.get(chosen) ?? null) : null;
+  const suggestion = chosen ? (suggestionById.get(chosen) ?? null) : null;
 
   function readSelection() {
     const sel = window.getSelection();
@@ -527,8 +684,14 @@ export function Workbench({
     const mine = ids.map((id) => byId.get(id)!).filter(Boolean);
     if (mine.some((i) => i.state === 'pending')) return 'pending' as const;
     if (mine.some((i) => i.state === 'redact')) return 'redact' as const;
-    return mine.length ? ('disclose' as const) : null;
+    if (mine.length) return 'disclose' as const;
+    return ids.some((id) => suggestionById.has(id))
+      ? ('suggested' as const)
+      : null;
   }
+
+  /** A click opens what is decided before what is only suggested. */
+  const firstOf = (ids: string[]) => ids.find((id) => byId.has(id)) ?? ids[0];
 
   return (
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
@@ -552,13 +715,13 @@ export function Workbench({
                   ? () => {
                       const sel = window.getSelection();
                       if (sel && !sel.isCollapsed) return;
-                      setChosen(s.ids[0]);
+                      setChosen(firstOf(s.ids));
                     }
                   : undefined
               }
               className={
                 state
-                  ? `cursor-pointer rounded-sm ${STATE_CLASS[state]} ${
+                  ? `cursor-pointer rounded-sm ${state === 'suggested' ? SUGGESTED_CLASS : STATE_CLASS[state]} ${
                       s.ids.includes(chosen ?? '')
                         ? 'outline outline-2 outline-brand'
                         : ''
@@ -573,7 +736,26 @@ export function Workbench({
       </div>
 
       <aside className="space-y-4 self-start rounded border border-line bg-surface p-4 lg:sticky lg:top-4">
-        {selection && editable ? (
+        {suggestion ? (
+          <SuggestionPanel
+            suggestion={suggestion}
+            text={text}
+            selection={selection}
+            editable={editable}
+            addAction={addAction}
+            rejectAction={rejectAction.bind(null, suggestion.id)}
+            reasons={reasons}
+            parties={parties}
+            opinions={opinions}
+            onClose={() => {
+              setChosen(null);
+              setSelection(null);
+              window.getSelection()?.removeAllRanges();
+            }}
+          />
+        ) : null}
+
+        {selection && editable && !suggestion ? (
           <div className="space-y-3">
             <div className="flex items-baseline justify-between gap-2">
               <h2 className="text-sm font-semibold">Selected</h2>
@@ -656,7 +838,7 @@ export function Workbench({
           </div>
         ) : null}
 
-        {!selection && !item ? (
+        {!selection && !item && !suggestion ? (
           <p className="text-sm text-ink-soft">
             {editable
               ? 'Select text in the record to redact it or mark a mention of a third party. Click something marked to see why, and to decide again.'
@@ -675,6 +857,15 @@ export function Workbench({
             <span className="rounded-sm bg-amber-200 px-1">Waiting</span> not
             yet decided
           </li>
+          {suggestions.length ? (
+            <li>
+              <span className={`rounded-sm px-1 ${SUGGESTED_CLASS}`}>
+                Suggested
+              </span>{' '}
+              proposed by a reading; nothing happens until you take it up or
+              reject it
+            </li>
+          ) : null}
           <li>
             <span className="underline decoration-emerald-700 decoration-2">
               Disclosed
