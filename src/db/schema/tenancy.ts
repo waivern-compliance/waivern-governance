@@ -78,6 +78,15 @@ export const organisations = pgTable('organisation', {
     .notNull()
     .default(30),
   /**
+   * Whether a redaction marker in a subject access disclosure names the
+   * provision relied on ("[redacted - DPA 2018 Sch. 2 para 16]") or only says
+   * "[redacted]", leaving the reasons to the schedule. Where telling the
+   * requester would undermine the purpose, the reason is left out either way.
+   */
+  dsarMarkerShowsReason: boolean('dsar_marker_shows_reason')
+    .notNull()
+    .default(false),
+  /**
    * The data protection officer (UK GDPR Articles 37–39). An entity may name its
    * own; otherwise this one acts for it. Null: none designated.
    */

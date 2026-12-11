@@ -21,6 +21,7 @@ const PATHS: Record<string, (id: string) => string> = {
   breach: (id) => `/app/breaches/${id}`,
   breach_decision: () => '/app/breaches',
   data_subject_request: (id) => `/app/requests/${id}`,
+  dsr_disclosure: (id) => `/app/requests/disclosures/${id}`,
   data_subject_request_decision: () => '/app/requests',
   data_protection_complaint: (id) => `/app/complaints/${id}`,
   information_request: (id) => `/app/information-requests/${id}`,

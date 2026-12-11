@@ -1,0 +1,879 @@
+import assert from 'node:assert/strict';
+import { after, describe, it } from 'node:test';
+import { and, eq } from 'drizzle-orm';
+
+import { db, sql as pg } from '@/db/client';
+import {
+  auditEvents,
+  dataSubjectRequestDecisions,
+  dataSubjectRequests,
+  documents,
+  dsrDisclosures,
+  entities,
+  organisations,
+  tasks,
+  users
+} from '@/db/schema';
+import { textFrom } from '@/lib/documents/text';
+import { applyCuts, marker, merged } from '@/lib/dsar/apply';
+import { checkOutput, leaks } from '@/lib/dsar/leak-check';
+import { coveringLetter, scheduleText } from '@/lib/dsar/letter';
+import {
+  encodable,
+  fromWinAnsiRead,
+  wrap,
+  writePdf
+} from '@/lib/dsar/pdf-writer';
+import { reviewItems } from '@/lib/dsar/review';
+import { drawSample, sampleSize } from '@/lib/dsar/sample';
+import {
+  recordRequest,
+  respondToRequest
+} from '@/services/data-subject-requests';
+import {
+  approveDisclosure,
+  checkDisclosureItem,
+  disclosureFor,
+  disclosureReview,
+  inDisclosureUnderReview,
+  releaseDisclosure,
+  returnDisclosure,
+  submitDisclosure
+} from '@/services/dsar-disclosure';
+import {
+  addRecord,
+  addRecordOutput,
+  attestRecord,
+  checkRecordByEye,
+  disposeRecord,
+  recordOpened
+} from '@/services/dsar-records';
+import {
+  addMention,
+  addRedaction,
+  confirmMentions,
+  decideRedaction
+} from '@/services/dsar-redactions';
+import { addThirdParty, decideThirdParty } from '@/services/dsar-third-parties';
+
+const LETTER = `Dear Alex Example,
+
+Following the complaint from your neighbour, Mrs Priya Shah of 14 Elm Road, our housing officer Tom Reed visited on 3 May 2026.
+Our solicitor advised that the claim against you is weak and that we should settle for up to £2,000 – “quickly”.
+
+Yours sincerely,
+Jane Doe, Tenancy Manager`;
+
+describe('the PDF writer', () => {
+  it('writes text the platform reads back as it was written', () => {
+    const pdf = writePdf({ title: 'Record 1', blocks: [{ text: LETTER }] });
+    assert.equal(pdf.subarray(0, 8).toString('latin1'), '%PDF-1.4');
+    const read = textFrom('application/pdf', pdf, { whole: true });
+    assert.ok(read.ok);
+    const text = fromWinAnsiRead(read.text);
+    for (const line of LETTER.split('\n').filter(Boolean))
+      for (const word of line.split(' '))
+        assert.ok(text.includes(word), `missing ${word}`);
+    assert.ok(text.includes('£2,000 – “quickly”'));
+  });
+
+  it('escapes what would end a string, and gives the same bytes for the same text', () => {
+    const text = 'A (bracketed) back\\slash and ) a stray one';
+    const pdf = writePdf({ title: 'T', blocks: [{ text }] });
+    const read = textFrom('application/pdf', pdf, { whole: true });
+    assert.ok(read.ok && read.text.includes(text));
+    assert.deepEqual(pdf, writePdf({ title: 'T', blocks: [{ text }] }));
+  });
+
+  it('breaks long lines at spaces, and words longer than a line where it must', () => {
+    const lines = wrap(`${'word '.repeat(30)}${'x'.repeat(100)}`, 20);
+    assert.ok(lines.every((l) => l.length <= 20));
+    assert.equal(lines.join('').replace(/ /g, '').length, 30 * 4 + 100);
+  });
+
+  it('says which text it cannot encode, rather than dropping characters', () => {
+    assert.equal(encodable('Café – “quoted” £5 €3'), true);
+    assert.equal(encodable('Zoë Ł'), false);
+    assert.equal(encodable('日本'), false);
+  });
+});
+
+describe('applying redactions', () => {
+  it('replaces each span with a marker, without keeping its length', () => {
+    const start = LETTER.indexOf('Mrs Priya Shah');
+    const end = start + 'Mrs Priya Shah of 14 Elm Road'.length;
+    const out = applyCuts(LETTER, [{ start, end, label: null }]);
+    assert.ok(out.text.includes('your neighbour, [redacted], our'));
+    assert.deepEqual(out.removed, ['Mrs Priya Shah of 14 Elm Road']);
+  });
+
+  it('merges overlapping spans, naming the reason only where they agree', () => {
+    assert.deepEqual(
+      merged([
+        { start: 5, end: 10, label: 'A' },
+        { start: 8, end: 12, label: 'A' },
+        { start: 20, end: 25, label: 'A' },
+        { start: 24, end: 30, label: 'B' }
+      ]),
+      [
+        { start: 5, end: 12, label: 'A' },
+        { start: 20, end: 30, label: null }
+      ]
+    );
+    assert.equal(
+      marker('DPA 2018 Sch. 2 para 19'),
+      '[redacted - DPA 2018 Sch. 2 para 19]'
+    );
+    assert.equal(marker(null), '[redacted]');
+  });
+});
+
+describe('the leak check', () => {
+  it('finds a passage whatever its case, spacing or line break', () => {
+    assert.equal(leaks('Visited by PRIYA   SHAH today', ['Priya Shah']), 1);
+    assert.equal(leaks('visited by Pri-\nya Shah', ['Priya Shah']), 1);
+    assert.equal(
+      leaks('The claim against you is\nweak and', [
+        'claim against you is weak'
+      ]),
+      1
+    );
+    assert.equal(leaks('it’s Tom’s', ["it's Tom's"]), 1);
+  });
+
+  it('does not count a short passage found inside a longer word', () => {
+    assert.equal(leaks('See you tomorrow', ['Tom']), 0);
+    assert.equal(leaks('Ask Tom, then', ['Tom']), 1);
+  });
+
+  it('passes a generated PDF with the passages removed, and fails one without', () => {
+    const start = LETTER.indexOf('Mrs Priya Shah');
+    const cut = { start, end: start + 14, label: null };
+    const applied = applyCuts(LETTER, [cut]);
+    const clean = writePdf({ title: 'R', blocks: [{ text: applied.text }] });
+    assert.equal(
+      checkOutput('application/pdf', clean, applied.removed).status,
+      'passed'
+    );
+    const leaky = writePdf({ title: 'R', blocks: [{ text: LETTER }] });
+    const result = checkOutput('application/pdf', leaky, applied.removed);
+    assert.equal(result.status, 'failed');
+    assert.equal(result.status === 'failed' && result.hits, 1);
+  });
+
+  it('cannot pass what it cannot read', () => {
+    const png = Buffer.from('89504e470d0a1a0a', 'hex');
+    assert.equal(checkOutput('image/png', png, ['x']).status, 'unreadable');
+  });
+});
+
+describe('the sample', () => {
+  it('takes a tenth, at least ten and at most fifty, and no more than there are', () => {
+    assert.equal(sampleSize(0), 0);
+    assert.equal(sampleSize(4), 4);
+    assert.equal(sampleSize(60), 10);
+    assert.equal(sampleSize(210), 21);
+    assert.equal(sampleSize(2000), 50);
+  });
+
+  it('draws the same sample from the same seed, and another from another', () => {
+    const pool = Array.from({ length: 300 }, (_, i) => ({
+      id: `id-${String(i).padStart(3, '0')}`
+    }));
+    const a = drawSample('seed-1', pool).map((p) => p.id);
+    assert.equal(a.length, 30);
+    assert.deepEqual(
+      a,
+      drawSample('seed-1', [...pool].reverse()).map((p) => p.id)
+    );
+    assert.notDeepEqual(
+      a,
+      drawSample('seed-2', pool).map((p) => p.id)
+    );
+    assert.equal(new Set(a).size, 30);
+  });
+});
+
+describe('what the approver sees', () => {
+  const record = (id: string, disposition: string, by = 'u1') => ({
+    id,
+    disposition,
+    disposedBy: by,
+    checkedByEye: false
+  });
+  const redaction = (
+    id: string,
+    over: Partial<Parameters<typeof reviewItems>[0]['redactions'][number]> = {}
+  ) => ({
+    id,
+    recordId: 'r1',
+    state: 'redact' as const,
+    origin: 'manual' as const,
+    category: 'exemption' as const,
+    thirdPartyId: null,
+    changed: false,
+    decidedBy: 'u1',
+    schedule3: false,
+    ...over
+  });
+
+  it('shows changed, special category, Schedule 3 and withheld in full, and samples the rest', () => {
+    const out = reviewItems({
+      seed: 's',
+      approverUserId: 'approver',
+      records: [
+        record('r1', 'release'),
+        record('r2', 'withhold'),
+        { ...record('r3', 'release'), checkedByEye: true }
+      ],
+      redactions: [
+        redaction('a', { changed: true }),
+        redaction('b', { category: 'third_party_special', thirdPartyId: 't' }),
+        redaction('c', { schedule3: true }),
+        redaction('d'),
+        redaction('e', { state: 'pending' }),
+        redaction('f', { recordId: 'r2' })
+      ]
+    });
+    assert.deepEqual(out.full.map((i) => `${i.id}:${i.why}`).sort(), [
+      'a:changed',
+      'b:special',
+      'c:schedule3',
+      'r2:withheld',
+      'r3:checked_by_eye'
+    ]);
+    assert.deepEqual(out.sample.map((i) => i.id).sort(), ['d', 'r1']);
+  });
+
+  it("leaves the approver's own decisions out of the sample, and counts them", () => {
+    const out = reviewItems({
+      seed: 's',
+      approverUserId: 'approver',
+      records: [record('r1', 'release', 'approver')],
+      redactions: [redaction('d', { decidedBy: 'approver' }), redaction('g')]
+    });
+    assert.deepEqual(
+      out.sample.map((i) => i.id),
+      ['g']
+    );
+    assert.equal(out.decisions, 3);
+    assert.equal(out.theirs, 2);
+  });
+});
+
+describe('the letter and the schedule', () => {
+  const base = {
+    requesterName: 'Alex Example',
+    reference: 'DSR-2026-0001',
+    receivedAt: new Date('2026-11-02T10:00:00Z'),
+    entityName: 'Example Council',
+    complainTo: 'the Information Commissioner',
+    given: 2,
+    withheld: 1,
+    passages: 3
+  };
+
+  it('tells a UK requester they may complain to the organisation, the regulator and the courts', () => {
+    const letter = coveringLetter({
+      ...base,
+      regime: 'gdpr',
+      jurisdiction: 'uk'
+    });
+    assert.match(letter, /s\.164A/);
+    assert.match(letter, /the Information Commissioner/);
+    assert.match(letter, /Article 12\(4\)/);
+    assert.match(letter, /2 November 2026/);
+  });
+
+  it('gives Part 3 its own rights', () => {
+    const letter = coveringLetter({
+      ...base,
+      regime: 'dpa_part3',
+      jurisdiction: 'uk'
+    });
+    assert.match(letter, /s\.51/);
+    assert.match(letter, /s\.167/);
+    assert.doesNotMatch(letter, /164A/);
+  });
+
+  it('says records were reformatted, and leaves out a provision it must not give', () => {
+    const text = scheduleText({
+      reference: 'DSR-2026-0001',
+      entityName: 'Example Council',
+      records: [
+        {
+          number: 1,
+          source: 'Housing case files',
+          addedAt: new Date('2026-12-01T00:00:00Z'),
+          outcome: {
+            kind: 'redacted',
+            passages: 2,
+            provisions: ['DPA 2018 Sch. 2 para 16']
+          },
+          asText: false,
+          checkedByEye: false,
+          manual: false
+        },
+        {
+          number: 2,
+          source: null,
+          addedAt: new Date('2026-12-01T00:00:00Z'),
+          outcome: { kind: 'withheld', provision: null },
+          asText: false,
+          checkedByEye: false,
+          manual: false
+        }
+      ]
+    });
+    assert.match(text, /reformatted/);
+    assert.match(text, /Record 1 - found in Housing case files/);
+    assert.match(text, /relying on DPA 2018 Sch\. 2 para 16/);
+    assert.match(text, /Record 2.*\n {2}Not given\./);
+  });
+});
+
+/* ------------------------------------------------- against the database */
+
+after(() => pg.end());
+
+const DAY = 86_400_000;
+const TEXT =
+  'Dear Ms Jones,\nYour neighbour Mr Patel reported the noise on 3 May.\nOur solicitor advised that the claim is weak.\nWe will write again soon.\n';
+const at = (needle: string) => {
+  const start = TEXT.indexOf(needle);
+  return { start, end: start + needle.length };
+};
+
+async function person(label: string) {
+  const [user] = await db
+    .insert(users)
+    .values({
+      email: `${label}-${crypto.randomUUID().slice(0, 8)}@example.com`
+    })
+    .returning();
+  return {
+    user,
+    actor: {
+      actorKind: 'user' as const,
+      actorUserId: user.id,
+      actorLabel: user.email
+    }
+  };
+}
+
+/** A request with one record decided and attested by the handler, ready to submit. */
+async function ready() {
+  const [org] = await db
+    .insert(organisations)
+    .values({
+      name: 'Disclosure',
+      slug: `disclosure-${crypto.randomUUID().slice(0, 8)}`
+    })
+    .returning();
+  const [entity] = await db
+    .insert(entities)
+    .values({
+      organisationId: org.id,
+      name: 'The Council',
+      isDefault: true,
+      dataProtectionLaw: 'uk'
+    })
+    .returning();
+  const handler = await person('handler');
+  const approver = await person('approver');
+  const request = await recordRequest({
+    organisationId: org.id,
+    entityId: entity.id,
+    rights: ['access'],
+    jurisdiction: 'uk',
+    channel: 'email',
+    receivedAt: new Date(Date.now() - 2 * DAY),
+    description: 'Everything you hold about me',
+    requesterName: 'Ms Jones',
+    actor: handler.actor
+  });
+  const record = await addRecord({
+    organisationId: org.id,
+    requestId: request.id,
+    filename: 'letter about Mr Patel.txt',
+    contentType: 'text/plain',
+    content: Buffer.from(TEXT),
+    actor: handler.actor
+  });
+  await recordOpened({
+    organisationId: org.id,
+    requestId: request.id,
+    subject: { kind: 'record', id: record.id },
+    userId: handler.user.id,
+    actor: handler.actor
+  });
+  const advice = await addRedaction({
+    organisationId: org.id,
+    recordId: record.id,
+    ...at('Our solicitor advised that the claim is weak.'),
+    reason: 'exemption:sch2_p19',
+    rationale: 'Legal advice to the council, privileged.',
+    actor: handler.actor
+  });
+  const neighbour = await addThirdParty({
+    organisationId: org.id,
+    requestId: request.id,
+    label: 'Neighbour',
+    actor: handler.actor
+  });
+  const mention = await addMention({
+    organisationId: org.id,
+    recordId: record.id,
+    thirdPartyId: neighbour.id,
+    ...at('Mr Patel'),
+    special: false,
+    actor: handler.actor
+  });
+  await decideThirdParty({
+    organisationId: org.id,
+    thirdPartyId: neighbour.id,
+    capacity: 'private',
+    para17: null,
+    information: 'Reported a complaint',
+    consent: 'refused',
+    consentNote: null,
+    decision: 'redact',
+    rationale: 'Refused consent.',
+    actor: handler.actor
+  });
+  await confirmMentions({
+    organisationId: org.id,
+    recordId: record.id,
+    thirdPartyId: neighbour.id,
+    redactionIds: [mention.id],
+    actor: handler.actor
+  });
+  await disposeRecord({
+    organisationId: org.id,
+    recordId: record.id,
+    disposition: 'release',
+    actor: handler.actor
+  });
+  await attestRecord({
+    organisationId: org.id,
+    recordId: record.id,
+    actor: handler.actor
+  });
+  const { letter } = await disclosureFor(org.id, request.id);
+  return { org, entity, request, record, handler, approver, advice, letter };
+}
+
+async function checkEverything(
+  w: Awaited<ReturnType<typeof ready>>,
+  disclosureId: string
+) {
+  const review = await disclosureReview({
+    organisationId: w.org.id,
+    disclosureId,
+    viewerUserId: w.approver.user.id
+  });
+  for (const item of [...review!.full, ...review!.sample])
+    await checkDisclosureItem({
+      organisationId: w.org.id,
+      disclosureId,
+      itemId: item.id,
+      actor: w.approver.actor
+    });
+  return review!;
+}
+
+describe('submitting, approving and releasing a disclosure', () => {
+  it('builds a pack that passes the leak check, and gives the approver a task', async () => {
+    const w = await ready();
+    assert.match(w.letter, /Dear Ms Jones/);
+    const disclosure = await submitDisclosure({
+      organisationId: w.org.id,
+      requestId: w.request.id,
+      letterText: w.letter,
+      actor: w.handler.actor
+    });
+    assert.equal(disclosure.status, 'awaiting_approval');
+    assert.equal(disclosure.version, 1);
+    assert.ok(
+      disclosure.leakCheck.outputs.every((o) => o.status === 'passed'),
+      JSON.stringify(disclosure.leakCheck)
+    );
+    assert.deepEqual(disclosure.leakCheck.outputs.map((o) => o.name).sort(), [
+      'covering-letter.pdf',
+      'records/record-01.pdf',
+      'schedule.pdf'
+    ]);
+    const [pack] = await db
+      .select()
+      .from(documents)
+      .where(eq(documents.id, disclosure.packDocumentId!));
+    assert.equal(pack.contentType, 'application/zip');
+    // The zip holds no trace of what was redacted, nor the record's filename.
+    assert.ok(!pack.content.includes(Buffer.from('Patel')));
+    const [task] = await db
+      .select()
+      .from(tasks)
+      .where(eq(tasks.subjectId, disclosure.id));
+    assert.equal(task.type, 'dsr_disclosure_approval');
+    assert.equal(task.assigneeRole, 'approver');
+    assert.equal(
+      await inDisclosureUnderReview(w.org.id, {
+        subjectType: 'dsr_record',
+        subjectId: w.record.id
+      }),
+      true
+    );
+  });
+
+  it('refuses the submitter as approver, and an approval before every item is opened', async () => {
+    const w = await ready();
+    const disclosure = await submitDisclosure({
+      organisationId: w.org.id,
+      requestId: w.request.id,
+      letterText: w.letter,
+      actor: w.handler.actor
+    });
+    await assert.rejects(
+      approveDisclosure({
+        organisationId: w.org.id,
+        disclosureId: disclosure.id,
+        actor: w.handler.actor
+      }),
+      /somebody else must approve/
+    );
+    await assert.rejects(
+      approveDisclosure({
+        organisationId: w.org.id,
+        disclosureId: disclosure.id,
+        actor: w.approver.actor
+      }),
+      /not been opened yet/
+    );
+    const review = await checkEverything(w, disclosure.id);
+    // Both redactions and the released record: a small pool, sampled whole.
+    assert.equal(review.full.length, 0);
+    assert.equal(review.sample.length, 3);
+    assert.equal(review.theirs, 0);
+    assert.equal(review.timings.length, 1);
+    await approveDisclosure({
+      organisationId: w.org.id,
+      disclosureId: disclosure.id,
+      note: 'Looked at all of it.',
+      actor: w.approver.actor
+    });
+    const [after] = await db
+      .select()
+      .from(dsrDisclosures)
+      .where(eq(dsrDisclosures.id, disclosure.id));
+    assert.equal(after.status, 'approved');
+    assert.equal(after.decidedBy, w.approver.user.id);
+  });
+
+  it('releases: records the response and a decision for each provision relied on', async () => {
+    const w = await ready();
+    const disclosure = await submitDisclosure({
+      organisationId: w.org.id,
+      requestId: w.request.id,
+      letterText: w.letter,
+      actor: w.handler.actor
+    });
+    await checkEverything(w, disclosure.id);
+    await approveDisclosure({
+      organisationId: w.org.id,
+      disclosureId: disclosure.id,
+      actor: w.approver.actor
+    });
+    await releaseDisclosure({
+      organisationId: w.org.id,
+      disclosureId: disclosure.id,
+      channel: 'email',
+      actor: w.handler.actor
+    });
+    const [request] = await db
+      .select()
+      .from(dataSubjectRequests)
+      .where(eq(dataSubjectRequests.id, w.request.id));
+    assert.ok(request.respondedAt);
+    assert.equal(request.status, 'responded');
+    assert.equal(request.toldOfComplaintRight, true);
+    const decisions = await db
+      .select()
+      .from(dataSubjectRequestDecisions)
+      .where(eq(dataSubjectRequestDecisions.requestId, w.request.id));
+    assert.deepEqual(
+      decisions
+        .filter((d) => d.kind === 'exemption')
+        .map((d) => d.exemption)
+        .sort(),
+      ['sch2_p16', 'sch2_p19']
+    );
+    assert.ok(decisions.every((d) => d.outcome === 'partly'));
+
+    // Nothing redacted, nor the record's filename, reached the audit trail.
+    const events = await db
+      .select()
+      .from(auditEvents)
+      .where(eq(auditEvents.organisationId, w.org.id));
+    const actions = new Set(events.map((e) => e.action));
+    for (const a of [
+      'dsr_disclosure.submitted',
+      'dsr_disclosure.leak_checked',
+      'dsr_disclosure.item_checked',
+      'dsr_disclosure.approved',
+      'dsr_disclosure.released'
+    ])
+      assert.ok(actions.has(a), a);
+    const trail = JSON.stringify(events.map((e) => [e.before, e.after]));
+    assert.ok(!trail.includes('Patel'));
+    assert.ok(!trail.includes('solicitor'));
+  });
+
+  it('refuses a pack where a passage redacted in one record is left in another', async () => {
+    const w = await ready();
+    const second = await addRecord({
+      organisationId: w.org.id,
+      requestId: w.request.id,
+      filename: 'note.txt',
+      contentType: 'text/plain',
+      content: Buffer.from(
+        'File note: Mr Patel telephoned again about the noise from next door.\n'
+      ),
+      actor: w.handler.actor
+    });
+    await disposeRecord({
+      organisationId: w.org.id,
+      recordId: second.id,
+      disposition: 'release',
+      actor: w.handler.actor
+    });
+    await attestRecord({
+      organisationId: w.org.id,
+      recordId: second.id,
+      actor: w.handler.actor
+    });
+    await assert.rejects(
+      submitDisclosure({
+        organisationId: w.org.id,
+        requestId: w.request.id,
+        letterText: w.letter,
+        actor: w.handler.actor
+      }),
+      /Record 2 \(note\.txt\) still holds 1 redacted passage/
+    );
+  });
+
+  it('refuses a release dated before the approval, and a plain response while a disclosure is with its approver', async () => {
+    const w = await ready();
+    const disclosure = await submitDisclosure({
+      organisationId: w.org.id,
+      requestId: w.request.id,
+      letterText: w.letter,
+      actor: w.handler.actor
+    });
+    await assert.rejects(
+      respondToRequest({
+        organisationId: w.org.id,
+        requestId: w.request.id,
+        outcome: 'complied',
+        channel: 'email',
+        summary: 'Sent everything.',
+        toldOfComplaintRight: true,
+        actor: w.handler.actor
+      }),
+      /with its approver or approved/
+    );
+    await checkEverything(w, disclosure.id);
+    await approveDisclosure({
+      organisationId: w.org.id,
+      disclosureId: disclosure.id,
+      actor: w.approver.actor
+    });
+    await assert.rejects(
+      releaseDisclosure({
+        organisationId: w.org.id,
+        disclosureId: disclosure.id,
+        releasedAt: new Date(Date.now() - DAY),
+        channel: 'email',
+        actor: w.handler.actor
+      }),
+      /before the disclosure was approved/
+    );
+  });
+
+  it('refuses a pack whose letter names someone redacted, and records the failed check', async () => {
+    const w = await ready();
+    await assert.rejects(
+      submitDisclosure({
+        organisationId: w.org.id,
+        requestId: w.request.id,
+        letterText: `${w.letter}\n\nWe have asked Mr Patel for his consent.`,
+        actor: w.handler.actor
+      }),
+      /leak check failed: covering letter still holds 1 redacted passage/
+    );
+    const failed = await db
+      .select()
+      .from(auditEvents)
+      .where(
+        and(
+          eq(auditEvents.organisationId, w.org.id),
+          eq(auditEvents.action, 'dsr_disclosure.leak_checked')
+        )
+      );
+    assert.equal(failed.length, 1);
+    assert.equal((failed[0].after as { failed: number }).failed, 1);
+    assert.equal(
+      (await disclosureFor(w.org.id, w.request.id)).versions.length,
+      0
+    );
+  });
+
+  it('no longer holds an approval once a decision changes, and a return lets it be submitted again', async () => {
+    const w = await ready();
+    const first = await submitDisclosure({
+      organisationId: w.org.id,
+      requestId: w.request.id,
+      letterText: w.letter,
+      actor: w.handler.actor
+    });
+    await checkEverything(w, first.id);
+    await decideRedaction({
+      organisationId: w.org.id,
+      redactionId: w.advice.id,
+      outcome: 'disclose',
+      rationale: 'The advice was later shared with them.',
+      actor: w.handler.actor
+    });
+    await assert.rejects(
+      approveDisclosure({
+        organisationId: w.org.id,
+        disclosureId: first.id,
+        actor: w.approver.actor
+      }),
+      /changed since it was submitted/
+    );
+    await returnDisclosure({
+      organisationId: w.org.id,
+      disclosureId: first.id,
+      reason: 'The advice decision changed.',
+      actor: w.approver.actor
+    });
+    await attestRecord({
+      organisationId: w.org.id,
+      recordId: w.record.id,
+      actor: w.handler.actor
+    });
+    const second = await submitDisclosure({
+      organisationId: w.org.id,
+      requestId: w.request.id,
+      letterText: w.letter,
+      actor: w.handler.actor
+    });
+    assert.equal(second.version, 2);
+    assert.notEqual(second.sampleSeed, first.sampleSeed);
+    const review = await disclosureReview({
+      organisationId: w.org.id,
+      disclosureId: second.id,
+      viewerUserId: w.approver.user.id
+    });
+    // The changed decision is now shown in full.
+    assert.deepEqual(
+      review!.full.map((i) => [i.id, i.why]),
+      [[w.advice.id, 'changed']]
+    );
+  });
+});
+
+describe('records redacted outside the platform', () => {
+  it('releases an unreadable record only as an upload, checked by eye, shown in full', async () => {
+    const w = await ready();
+    const scan = await addRecord({
+      organisationId: w.org.id,
+      requestId: w.request.id,
+      filename: 'scan.png',
+      contentType: 'image/png',
+      content: Buffer.concat([
+        Buffer.from('89504e470d0a1a0a', 'hex'),
+        Buffer.alloc(64)
+      ]),
+      actor: w.handler.actor
+    });
+    await assert.rejects(
+      disposeRecord({
+        organisationId: w.org.id,
+        recordId: scan.id,
+        disposition: 'release',
+        actor: w.handler.actor
+      }),
+      /upload the result first/
+    );
+    await assert.rejects(
+      addRecordOutput({
+        organisationId: w.org.id,
+        recordId: scan.id,
+        filename: 'scan.docx',
+        contentType:
+          'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        content: Buffer.from('x'),
+        actor: w.handler.actor
+      }),
+      /PDF or a plain text file/
+    );
+    const output = await addRecordOutput({
+      organisationId: w.org.id,
+      recordId: scan.id,
+      filename: 'scan-redacted.txt',
+      contentType: 'text/plain',
+      content: Buffer.from(
+        'A note about the requester, transcribed and redacted.'
+      ),
+      actor: w.handler.actor
+    });
+    assert.equal(output.readable, true);
+    await disposeRecord({
+      organisationId: w.org.id,
+      recordId: scan.id,
+      disposition: 'release',
+      actor: w.handler.actor
+    });
+    await attestRecord({
+      organisationId: w.org.id,
+      recordId: scan.id,
+      actor: w.handler.actor
+    });
+    // The leak check has nothing to search for, so a person must compare it.
+    await assert.rejects(
+      submitDisclosure({
+        organisationId: w.org.id,
+        requestId: w.request.id,
+        letterText: w.letter,
+        actor: w.handler.actor
+      }),
+      /compare it with the original/
+    );
+    await checkRecordByEye({
+      organisationId: w.org.id,
+      recordId: scan.id,
+      actor: w.handler.actor
+    });
+    const disclosure = await submitDisclosure({
+      organisationId: w.org.id,
+      requestId: w.request.id,
+      letterText: w.letter,
+      actor: w.handler.actor
+    });
+    assert.ok(
+      disclosure.leakCheck.outputs.some(
+        (o) => o.recordId === scan.id && o.status === 'checked_by_eye'
+      )
+    );
+    const review = await disclosureReview({
+      organisationId: w.org.id,
+      disclosureId: disclosure.id,
+      viewerUserId: w.approver.user.id
+    });
+    assert.ok(
+      review!.full.some((i) => i.id === scan.id && i.why === 'checked_by_eye')
+    );
+  });
+});

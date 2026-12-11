@@ -39,6 +39,8 @@ Every help topic the application carries, in the order it presents them.
 - [Data sharing agreements](#data-sharing-agreements) - Sharing personal data with other controllers: who with, on what basis and gateway, and which sharing no agreement covers.
 - [Personal data breaches](#personal-data-breaches) - Record every breach, decide the two statutory questions separately, and keep the reasoning for both.
 - [Data subject requests](#data-subject-requests) - Record every request from a person exercising their rights, run the month to answer it, and keep the reasoning for each decision.
+- [Records and redaction](#records-and-redaction) - Upload the records found for an access request, read each in full, redact what may be withheld with the reason, and decide once about each other person they name.
+- [The disclosure pack and its approval](#the-disclosure-pack-and-its-approval) - Build the pack for an access request from what was decided, check that nothing redacted is left in it, have a second person approve it, then release it and record the response.
 - [Data protection complaints](#data-protection-complaints) - Record each complaint a person makes to you about how their data was handled, acknowledge it within 30 days, and keep what you looked into and what you told them.
 - [Freedom of information requests](#freedom-of-information-requests) - Record every request for information a public authority holds, under FOIA, the EIR or the Scottish Acts, and run the twenty working days to answer it.
 - [Cookies and similar technologies](#cookies-and-similar-technologies) - Inventory every cookie, pixel and stored item on your websites and apps, from Consent Analyser reports or by hand, and record the basis each relies on under UK PECR.
@@ -246,7 +248,7 @@ Each role carries a set of capabilities. They add up: holding two roles gives yo
 - Privacy analyst - day-to-day assessment and risk work.
 - AI governance - the AI register and assessments over it.
 - AI governance lead - everything AI governance does, and also authors, publishes and routes the AI risk, supplier and equality impact templates. Organisation-wide settings, people and the other kinds stay with privacy administrators and owners. A lead counts as AI governance wherever a stage or task names that role.
-- Approver - decides approval gates and accepts risk.
+- Approver - decides approval gates, accepts risk, and approves subject access disclosures before they are released.
 - Contributor - answers what is asked of them.
 - Auditor - reads everything, changes nothing, exports the audit log.
 
@@ -1182,11 +1184,87 @@ A week before a request falls due, and again once it is overdue, the scheduler r
 
 ### What the platform will not do
 
-It will not answer the request, search your systems, or redact anything. It counts the month, lists where to look, refuses what the law does not allow, and keeps the record of who looked where, who decided what, and why.
+It will not answer the request or search your systems, and it redacts nothing on its own: on an access request the records your search found can be uploaded and redacted, each redaction decided by a person (see Records and redaction). It counts the month, lists where to look, refuses what the law does not allow, and keeps the record of who looked where, who decided what, and why.
 
-**See also:** Data protection complaints · Personal data breaches · The processing register (Article 30) · Tasks, and being mentioned · The audit trail
+**See also:** Records and redaction · Data protection complaints · Personal data breaches · The processing register (Article 30) · Tasks, and being mentioned · The audit trail
 
 <sub>Also searchable as: dsar, sar, subject access, access request, article 15, erasure, right to be forgotten, article 17, objection, object, article 21, rectification, portability, restriction, one month, extension, article 12, direct marketing, rights request, article 19, recipients, search, reasonable and proportionate, processor, article 28, article 18(1)(d), lia, legitimate interests assessment, balancing test, timeliness, on time, response times, export, metrics, web form, intake, public form, privacy notice, exemption, schedule 2, schedule 3, schedule 4, adoption records, special educational needs, section 24, manual unstructured data, serious harm, health professional, immigration exemption, social work, education records, child abuse data, part 3, law enforcement, restriction, section 45</sub>
+
+## Records and redaction
+
+*Upload the records found for an access request, read each in full, redact what may be withheld with the reason, and decide once about each other person they name.*
+
+### Adding records
+
+On an access request, 'Open the records' leads to the records your search found. Upload copies: PDF, Word (.docx), Excel (.xlsx) or plain text, up to 10MB each, several at once. Each is checked, scanned for viruses where the deployment runs a scanner, and hashed like any other document, and its text is read with the platform's own reader. The same file twice on one request is refused. Say where each was found, from the request's scope, so the search and its results are one view.
+
+Emails come in as PDFs: print each one to PDF from your mail client with its headers showing, since the people in From, To and Cc are part of what you review, and add attachments separately. A scan, a photograph, a password-protected PDF or an old .doc has no text the platform can read. It is kept and listed with the reason, counted by reason, and never silently skipped.
+
+The originals are never altered. Altering, defacing, blocking, erasing, destroying or concealing information to stop it being disclosed is an offence (Data Protection Act 2018 s.173), so do not delete or change anything in your own systems because a request has been made.
+
+### The workbench
+
+Open a record to read its full text. Select text and either redact it, choosing the reason from the list for the request's law and saying why, or mark it as a mention of a third party. Under the UK GDPR the list is the Data Protection Act 2018 Schedules 2 to 4 and "not the requester's personal data", which is not an exemption and is not counted as one. Under Part 3 it is the s.45(4) grounds, s.45A privilege and s.78A national security. For a request under EU law, or both, it is Article 15(4), not the requester's data, and a restriction under Member State law, which asks for the provision and its test in words.
+
+Some reasons need more first. Redacting health data for serious harm (Schedule 3 paragraph 5) needs the appropriate health professional's opinion, recorded on the request within the last six months, that the test is met. A paragraph with tests of its own, such as the immigration exemption or the parent request paragraphs, must already be recorded as a decision on the request, where those tests are checked.
+
+Where telling the requester the reason would itself undermine its purpose, tick that and say why: the reason is then left out of the disclosure. Click anything marked to see what was decided, by whom and why, and to decide again: disclose it after all, or change its span or reason, each with the reason for the change. Nothing is overwritten; every decision is kept.
+
+Then say what happens to the record as a whole: released with its redactions, withheld entirely under a provision, or left out as not the requester's data. An entity that answers freedom of information requests can also leave out manual unstructured data under s.24, once the s.24 decision is recorded on the request. Last, record that you have read it in full, including what was not highlighted. That statement is yours, under your name, and any later change to the record clears it.
+
+### Third parties
+
+Schedule 2 paragraph 16 is decided about a person, not a phrase. Add each person to the third parties panel with a label the team will recognise, then record once in what capacity they appear, whether paragraph 17 applies (a health, social work or education worker acting as such, where disclosure is treated as reasonable), where consent stands, and whether to disclose or redact, with the reasons weighed under paragraph 16(3).
+
+Each mention, marked in the records, follows that decision, and is confirmed in the record it is in: tick each one you have checked. Changing the decision about a person sends every mention of them back to be confirmed, and clears the attestation of every record that mentions them. Removing a name is not always enough: a role, a date or "a neighbour reported" can identify a person to a requester who knows the circumstances.
+
+### What is recorded about the people doing it
+
+When each person first opened each record, every action they took, and when they attested it are recorded, shown to the person who approves the disclosure, and kept in the audit trail. The workbench says so where you work. It is information for the approver, not a gate. The audit trail refers to the text by position and hash, never by the words themselves.
+
+**See also:** The disclosure pack and its approval · Data subject requests · The audit trail
+
+<sub>Also searchable as: redaction, redact, workbench, subject access, disclosure, third party, third parties, paragraph 16, paragraph 17, consent, attestation, section 173, unreadable, article 15(4)</sub>
+
+## The disclosure pack and its approval
+
+*Build the pack for an access request from what was decided, check that nothing redacted is left in it, have a second person approve it, then release it and record the response.*
+
+### What the pack holds
+
+From a request's page, 'The disclosure' builds the pack once every record is decided and attested and no redaction is left undecided. Each record released is set out afresh as a text PDF from the text that was read, with every redaction replaced by a marker, so nothing redacted is underneath and nothing from the original file (comments, earlier revisions, metadata) comes with it. The layout is not kept, and the schedule says so. A record with characters the PDF font cannot show is given as a plain text file instead, and the schedule says that too.
+
+Records are numbered, not named, because a filename can name somebody else. The pack also holds a schedule of every record found, saying what was given, what was left out and the law relied on, and the covering letter, which starts from the request and is yours to edit: what is enclosed, what was left out and why, and the right to complain to you (s.164A), to the regulator, and to the courts (Article 12(4)); under Part 3, the rights in ss.51 and 167 instead.
+
+Markers say only [redacted], or name the provision, as chosen on the requests page. Where telling the requester the reason would undermine its purpose, the reason is left out of the marker and the schedule whatever is chosen. The pack is a zip, downloaded and sent your usual way.
+
+### Redacting outside the platform, and checking by eye
+
+Where layout matters, or a record could not be read, redact it in your own tool and upload the result on the record, as a PDF or a plain text file: it is released in place of the generated one. Flatten it when you export. Mark the same passages in the workbench as well, so the leak check knows what to look for.
+
+If the uploaded version has no text the platform can read, or the original had none, the leak check has nothing to go on. Compare the two yourself and say so on the record: the statement is yours, under your name. The approver then sees that record in full, and the schedule says it was checked by a person rather than by machine.
+
+### The leak check
+
+Every file in the pack, the letter and the schedule included, is read back with the platform's own reader and searched for every passage redacted on the request, ignoring case, spacing, typographic quotes and words broken across lines. Any hit stops the pack and names the record. A passage redacted in one place and left in another counts, as does a name typed into the letter. It runs when the pack is submitted, when it is approved and when it is released.
+
+### Approval
+
+A second person approves the pack: somebody with the approver role, a privacy administrator or an owner, and never the person who submitted it. The DPO, as a member with the approver role, is the natural choice. They get a task, and see the counts by provision and by reviewer, the leak check, the letter, and how long each reviewer had each record open before attesting it.
+
+Shown in full are changed decisions, other people's special category data, Schedule 3 redactions, whole records left out and records checked by eye. The rest is a sample: a tenth of the other decisions, at least ten and at most fifty, drawn from a seed recorded when the pack was submitted, leaving out the decisions the approver made themselves (their share is shown). Each item must be opened and looked at. Disagreeing with any of them means returning the pack with the reason; submitting it again builds a new version with a new sample.
+
+The approval is of the pack as it was built, identified by the hash of its manifest. Any change to the records or decisions afterwards means it no longer holds, and the pack must be submitted again.
+
+### Release
+
+Once approved, a handler records when and how it was sent. The request's response is recorded from it, with the right to complain marked as given, and one decision is written to the request for each provision relied on, so the register and the refusal rules read the same record. A paragraph already recorded as a decision on the request is not recorded twice.
+
+When each person first opened the pack, each item the approver opened, and every submission, approval, return, release and download are recorded in the audit trail, and the page says so where you work.
+
+**See also:** Records and redaction · Data subject requests · Tasks, and being mentioned · The audit trail
+
+<sub>Also searchable as: disclosure, pack, approve, approval, approver, second person, sample, leak check, covering letter, schedule, release, checked by eye, marker, zip</sub>
 
 ## Data protection complaints
 

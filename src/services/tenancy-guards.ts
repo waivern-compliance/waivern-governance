@@ -105,7 +105,8 @@ const OWN_TABLE: ReadonlySet<RecordType> = new Set<RecordType>([
   'supplier_contract',
   'policy',
   'policy_version',
-  'cyber_scope'
+  'cyber_scope',
+  'dsr_record'
 ]);
 
 /** Records that reach their organisation through one parent. */

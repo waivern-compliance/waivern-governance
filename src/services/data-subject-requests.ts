@@ -5,6 +5,7 @@ import {
   dataSubjectRequestDecisions,
   dataSubjectRequests,
   dataSubjectRequestScope,
+  dsrDisclosures,
   entities,
   organisations,
   processingActivities,
@@ -1115,7 +1116,7 @@ export async function recordRequestDecision(input: {
  * that was asked must have told the person they can complain (Article 12(4)),
  * and a late one must say why it was late.
  */
-export async function respondToRequest(input: {
+type ResponseInput = {
   requestId: string;
   organisationId: string;
   outcome: 'complied' | 'partly' | 'refused';
@@ -1126,7 +1127,39 @@ export async function respondToRequest(input: {
   toldOfComplaintRight?: boolean;
   lateReason?: string | null;
   actor: Actor;
-}) {
+};
+
+export async function respondToRequest(input: ResponseInput) {
+  return withOrganisation(input.organisationId, () =>
+    db.transaction(async (tx) => {
+      // A disclosure in front of its approver is released from its own page,
+      // which records the response; recording one here would go round the
+      // approval and leave the disclosure stranded.
+      const [pending] = await tx
+        .select({ id: dsrDisclosures.id })
+        .from(dsrDisclosures)
+        .where(
+          and(
+            eq(dsrDisclosures.organisationId, input.organisationId),
+            eq(dsrDisclosures.requestId, input.requestId),
+            inArray(dsrDisclosures.status, ['awaiting_approval', 'approved'])
+          )
+        )
+        .limit(1);
+      if (pending)
+        throw new RequestRefused(
+          'A disclosure for this request is with its approver or approved. Release it from the disclosure page, which records the response, or have the approver return it first.'
+        );
+      return recordResponse(tx, input);
+    })
+  );
+}
+
+/**
+ * The response, inside the caller's transaction: for a subject access
+ * disclosure, released with the decisions it relied on in one go.
+ */
+export async function recordResponse(tx: Tx, input: ResponseInput) {
   const respondedAt = input.respondedAt ?? new Date();
   const summary = input.summary.trim();
   if (!summary)
@@ -1142,81 +1175,73 @@ export async function respondToRequest(input: {
       'A link to the response should start with https://.'
     );
 
-  return withOrganisation(input.organisationId, async () => {
-    return db.transaction(async (tx) => {
-      const request = await lockedRequest(
-        tx,
-        input.requestId,
-        input.organisationId
-      );
-      if (request.respondedAt)
-        throw new RequestRefused('A response has already been recorded.');
-      if (request.closedAt) throw new RequestRefused('This request is closed.');
-      if (respondedAt < request.receivedAt)
-        throw new RequestRefused('That is before the request arrived.');
+  const request = await lockedRequest(
+    tx,
+    input.requestId,
+    input.organisationId
+  );
+  if (request.respondedAt)
+    throw new RequestRefused('A response has already been recorded.');
+  if (request.closedAt) throw new RequestRefused('This request is closed.');
+  if (respondedAt < request.receivedAt)
+    throw new RequestRefused('That is before the request arrived.');
 
-      const decisions = await tx
-        .select()
-        .from(dataSubjectRequestDecisions)
-        .where(eq(dataSubjectRequestDecisions.requestId, input.requestId));
-      const clock = clockOf(
-        { ...request, respondedAt },
-        decisions,
-        respondedAt
-      );
-      const late = clock.state === 'late';
-      const lateReason = input.lateReason?.trim() || null;
-      if (late && !lateReason) {
-        throw new RequestRefused(
-          'This response is after the deadline. Record why it was late.'
-        );
-      }
+  const decisions = await tx
+    .select()
+    .from(dataSubjectRequestDecisions)
+    .where(eq(dataSubjectRequestDecisions.requestId, input.requestId));
+  const clock = clockOf({ ...request, respondedAt }, decisions, respondedAt);
+  const late = clock.state === 'late';
+  const lateReason = input.lateReason?.trim() || null;
+  if (late && !lateReason) {
+    throw new RequestRefused(
+      'This response is after the deadline. Record why it was late.'
+    );
+  }
 
-      const [after] = await tx
-        .update(dataSubjectRequests)
-        .set({
-          respondedAt,
-          responseChannel: input.channel,
-          responseSummary: summary,
-          responseLink: link,
-          toldOfComplaintRight: input.toldOfComplaintRight ?? null,
-          toldComplaintTo: input.toldOfComplaintRight
-            ? (
-                await regulatorOfEntity(
-                  tx,
-                  input.organisationId,
-                  request.entityId,
-                  request.jurisdiction
-                )
-              ).complainTo
-            : null,
-          lateReason,
-          status: input.outcome === 'refused' ? 'refused' : 'responded',
-          updatedAt: new Date()
-        })
-        .where(eq(dataSubjectRequests.id, input.requestId))
-        .returning();
+  const [after] = await tx
+    .update(dataSubjectRequests)
+    .set({
+      respondedAt,
+      responseChannel: input.channel,
+      responseSummary: summary,
+      responseLink: link,
+      toldOfComplaintRight: input.toldOfComplaintRight ?? null,
+      toldComplaintTo: input.toldOfComplaintRight
+        ? (
+            await regulatorOfEntity(
+              tx,
+              input.organisationId,
+              request.entityId,
+              request.jurisdiction
+            )
+          ).complainTo
+        : null,
+      lateReason,
+      status: input.outcome === 'refused' ? 'refused' : 'responded',
+      updatedAt: new Date()
+    })
+    .where(eq(dataSubjectRequests.id, input.requestId))
+    .returning();
 
-      await appendAuditEvent(tx, {
-        ...input.actor,
-        organisationId: input.organisationId,
-        entityId: request.entityId,
-        action: 'dsr.responded',
-        subjectType: 'data_subject_request',
-        subjectId: input.requestId,
-        after: {
-          reference: request.reference,
-          outcome: input.outcome,
-          respondedAt: respondedAt.toISOString(),
-          channel: input.channel,
-          late,
-          lateReason,
-          toldOfComplaintRight: input.toldOfComplaintRight ?? null
-        }
-      });
-      return after;
-    });
+  await appendAuditEvent(tx, {
+    ...input.actor,
+    organisationId: input.organisationId,
+    entityId: request.entityId,
+    action: 'dsr.responded',
+    subjectType: 'data_subject_request',
+    subjectId: input.requestId,
+    after: {
+      reference: request.reference,
+      outcome: input.outcome,
+      respondedAt: respondedAt.toISOString(),
+      channel: input.channel,
+      late,
+      lateReason,
+      toldOfComplaintRight: input.toldOfComplaintRight ?? null
+    }
   });
+  return after;
 }
 
 /**

@@ -167,6 +167,12 @@ export async function insertDocument(
     file: CheckedFile;
     description?: string | null;
     actor: Actor;
+    /**
+     * Record the filename's hash in the audit trail, not the name: for a file
+     * whose name may itself be somebody else's personal data, such as a record
+     * found for a subject access request, which the trail outlives.
+     */
+    hashFilename?: boolean;
   }
 ) {
   const { file } = input;
@@ -199,7 +205,13 @@ export async function insertDocument(
     subjectId: input.subjectId,
     after: {
       document: row.id,
-      filename: row.filename,
+      ...(input.hashFilename
+        ? {
+            filenameSha256: createHash('sha256')
+              .update(row.filename)
+              .digest('hex')
+          }
+        : { filename: row.filename }),
       bytes: file.content.byteLength,
       sha256: file.sha256,
       ...(file.scan ? { scanner: file.scan.scannerVersion } : {})
@@ -411,7 +423,14 @@ export async function recordDownload(input: {
         // for the same reason exporting the risk register is.
         after: {
           document: input.document.id,
-          filename: input.document.filename
+          // A subject access record's name may be somebody else's personal data.
+          ...(input.document.subjectType === 'dsr_record'
+            ? {
+                filenameSha256: createHash('sha256')
+                  .update(input.document.filename)
+                  .digest('hex')
+              }
+            : { filename: input.document.filename })
         }
       });
     });

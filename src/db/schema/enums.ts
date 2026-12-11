@@ -93,7 +93,10 @@ export const recordType = pgEnum('record_type', [
   'policy',
   'policy_version',
   // Added with Cyber Essentials.
-  'cyber_scope'
+  'cyber_scope',
+  // Added with subject access disclosure (issue #117).
+  'dsr_record',
+  'dsr_disclosure'
 ]);
 
 /**
@@ -695,6 +698,8 @@ export const taskType = pgEnum('task_type', [
   'complaint_intake',
   /** A website or app is due to be scanned again for cookies, on the interval set for it. */
   'pecr_rescan',
+  /** A subject access disclosure is waiting for a second person to approve it. */
+  'dsr_disclosure_approval',
   /** A cookie scan found something the inventory does not yet reflect, or a cookie newly set before consent. */
   'pecr_scan_changes',
   /** A live-call marketing activity is due to be screened against the TPS and CTPS again (every 28 days). */
