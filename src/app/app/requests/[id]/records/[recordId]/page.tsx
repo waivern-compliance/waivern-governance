@@ -9,17 +9,19 @@ import { reasonFor, reasonsFor } from '@/lib/dsar/reasons';
 import { segments } from '@/lib/dsar/spans';
 import { can } from '@/lib/rbac';
 import { getActiveSession } from '@/lib/session';
-import { loadRecord } from '@/services/dsar-records';
+import { loadRecord, needsCheckingByEye } from '@/services/dsar-records';
 
 import { ActionForm } from '../../../ActionForm';
 import { inputClass, Label, stamp } from '../../../fields';
 import {
   addRedactionAction,
   attestRecordAction,
+  checkByEyeAction,
   confirmMentionsAction,
   decideRedactionAction,
   disposeRecordAction,
-  recordOpenedAction
+  recordOpenedAction,
+  uploadOutputAction
 } from '../actions';
 import { Opened } from '../Opened';
 import { Workbench, type WorkbenchItem } from './Workbench';
@@ -133,8 +135,8 @@ export default async function WorkbenchPage({
       {record.textStatus === 'unreadable' ? (
         <p className="max-w-prose rounded border border-amber-700 bg-amber-50 px-4 py-3 text-sm text-amber-900">
           This record could not be read: {record.unreadableReason} Withhold it,
-          or leave it out, below; or redact it outside the platform and add the
-          result when the disclosure is built.
+          or leave it out, below; or redact it outside the platform, upload the
+          result as its output below, and compare the two by eye.
         </p>
       ) : (
         <Workbench
@@ -268,6 +270,30 @@ export default async function WorkbenchPage({
                 ))}
               </select>
             </label>
+            <label className="flex items-start gap-2.5 text-sm">
+              <input
+                type="checkbox"
+                name="withholdReason"
+                defaultChecked={Boolean(record.dispositionReasonWithheld)}
+                className="mt-1 accent-brand"
+              />
+              <span>
+                Do not tell the requester the provision: telling them would
+                undermine its purpose. The schedule then says only that the
+                record was not given.
+              </span>
+            </label>
+            <label className="block space-y-1">
+              <Label
+                text="If so, why"
+                hint="Recorded for the approver and the regulator, never given to the requester."
+              />
+              <input
+                name="reasonWithheld"
+                defaultValue={record.dispositionReasonWithheld ?? ''}
+                className={inputClass}
+              />
+            </label>
             <label className="block space-y-1">
               <Label
                 text="Why"
@@ -305,6 +331,94 @@ export default async function WorkbenchPage({
           </ActionForm>
         </div>
       ) : null}
+
+      <section className="space-y-3 rounded border border-line bg-surface p-5">
+        <h2 className="text-sm font-semibold">What the requester receives</h2>
+        <p className="max-w-prose text-xs text-ink-soft">
+          {record.outputDocumentId
+            ? 'The version redacted outside the platform, uploaded below, is released in place of one generated from the text.'
+            : record.textStatus === 'read'
+              ? 'A text PDF generated from this record with the redactions removed. Its layout is not kept. Where layout matters, redact it in your own tool, upload the result here, and mark the same passages above so the leak check knows what to look for.'
+              : 'Nothing yet: this record could not be read, so redact it in your own tool and upload the result.'}
+        </p>
+        <p className="flex flex-wrap gap-3 text-xs">
+          {record.documentId ? (
+            <a
+              href={`/api/documents/${record.documentId}`}
+              className="text-brand underline"
+            >
+              The original
+            </a>
+          ) : null}
+          {record.outputDocumentId ? (
+            <a
+              href={`/api/documents/${record.outputDocumentId}`}
+              className="text-brand underline"
+            >
+              The version redacted by hand
+            </a>
+          ) : null}
+          {record.checkedByEyeAt ? (
+            <span className="text-ink-soft">
+              Checked by eye by {record.checkedByEyeByLabel}{' '}
+              {stamp(record.checkedByEyeAt)}
+            </span>
+          ) : null}
+        </p>
+        {editable ? (
+          <div className="grid gap-4 md:grid-cols-2">
+            <ActionForm
+              action={uploadOutputAction.bind(null, record.id)}
+              submit={
+                record.outputDocumentId
+                  ? 'Replace the redacted version'
+                  : 'Upload the redacted version'
+              }
+              pendingLabel="Uploading…"
+            >
+              <label className="block space-y-1">
+                <Label
+                  text="Redacted outside the platform"
+                  hint="PDF or plain text, which the leak check reads in full. Flatten it when you export, so nothing redacted stays underneath."
+                />
+                <input
+                  name="file"
+                  type="file"
+                  accept=".pdf,.txt,application/pdf,text/plain"
+                  className="block text-sm"
+                />
+              </label>
+            </ActionForm>
+            {needsCheckingByEye(record) ? (
+              <ActionForm
+                action={checkByEyeAction.bind(null, record.id)}
+                submit="Record my statement"
+              >
+                <h3 className="text-sm font-semibold">Checked by eye</h3>
+                <p className="text-xs text-ink-soft">
+                  {record.textStatus !== 'read'
+                    ? 'The original could not be read, so the leak check has nothing to search for.'
+                    : 'The uploaded version has no text the leak check can read.'}{' '}
+                  Compare it with the original yourself. The approver sees the
+                  record in full, and the schedule says it was checked by a
+                  person rather than by machine.
+                </p>
+                <label className="flex items-start gap-2.5 text-sm">
+                  <input
+                    type="checkbox"
+                    name="statement"
+                    className="mt-1 accent-brand"
+                  />
+                  <span>
+                    I compared the redacted version with the original, and
+                    everything decided to be left out is left out.
+                  </span>
+                </label>
+              </ActionForm>
+            ) : null}
+          </div>
+        ) : null}
+      </section>
     </main>
   );
 }

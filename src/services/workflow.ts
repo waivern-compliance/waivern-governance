@@ -133,6 +133,8 @@ const DEFAULT_SLA_HOURS: Record<TaskType, number> = {
   complaint_intake: 24,
   /** Placeholder: the sweep sets the due date from the property's last scan and its interval. */
   pecr_rescan: 24 * 14,
+  // The month to answer is running, and the pack is ready: two days to look at it.
+  dsr_disclosure_approval: 48,
   // Cookies seen before consent may be unlawful today; a week to look at what the scan found.
   pecr_scan_changes: 24 * 7,
   // Placeholder: the sweep sets each reminder's due date to when the 28 days run out.

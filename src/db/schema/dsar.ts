@@ -1,4 +1,5 @@
 import {
+  boolean,
   index,
   integer,
   pgEnum,
@@ -136,6 +137,12 @@ export const dsrRecords = pgTable(
     /** For a withheld record: the reason key relied on, from `lib/dsar/reasons.ts`. */
     dispositionReason: text('disposition_reason'),
     dispositionRationale: text('disposition_rationale'),
+    /**
+     * Why the requester is not told the provision a withheld record relies
+     * on: telling them would undermine its purpose. The schedule then says
+     * only that the record was not given.
+     */
+    dispositionReasonWithheld: text('disposition_reason_withheld'),
     disposedBy: uuid('disposed_by').references(() => users.id, {
       onDelete: 'set null'
     }),
@@ -151,6 +158,28 @@ export const dsrRecords = pgTable(
     }),
     attestedByLabel: text('attested_by_label'),
     attestedAt: timestamp('attested_at', { withTimezone: true }),
+
+    /**
+     * The manual route: the record redacted in the reviewer's own tool and
+     * uploaded, released in place of one generated from the text. It is
+     * leak-checked like a generated one.
+     */
+    outputDocumentId: uuid('output_document_id').references(
+      () => documents.id,
+      { onDelete: 'restrict' }
+    ),
+    /** Whether the platform's reader could read the uploaded output. */
+    outputReadable: boolean('output_readable'),
+    /**
+     * "Image only, checked by eye": the reviewer compared an output the leak
+     * check cannot read against the original, and said so. The record joins
+     * what the approver sees in full.
+     */
+    checkedByEyeBy: uuid('checked_by_eye_by').references(() => users.id, {
+      onDelete: 'set null'
+    }),
+    checkedByEyeByLabel: text('checked_by_eye_by_label'),
+    checkedByEyeAt: timestamp('checked_by_eye_at', { withTimezone: true }),
 
     createdBy: uuid('created_by').references(() => users.id, {
       onDelete: 'set null'
@@ -336,4 +365,151 @@ export const dsrOpens = pgTable(
     opens: integer('opens').notNull().default(1)
   },
   (t) => [uniqueIndex('dsr_open_subject_user_key').on(t.subjectId, t.userId)]
+);
+
+export const dsrDisclosureStatus = pgEnum('dsr_disclosure_status', [
+  'awaiting_approval',
+  'returned',
+  'approved',
+  'released',
+  /** A later version was submitted. */
+  'superseded'
+]);
+
+/** One record as the disclosure gives it, by hash: what the approval is of. */
+export type ManifestRecord = {
+  id: string;
+  number: number;
+  disposition: string;
+  reason: string | null;
+  attestedAt: string | null;
+  checkedByEye: boolean;
+  output: {
+    name: string;
+    contentType: string;
+    sha256: string;
+    source: 'generated' | 'manual';
+  } | null;
+  /** Each decided redaction: its position and reason, never its text. */
+  redactions: Array<{
+    id: string;
+    state: string;
+    start: number;
+    end: number;
+    reason: string | null;
+  }>;
+};
+
+export type DisclosureManifest = {
+  records: ManifestRecord[];
+  markerShowsReason: boolean;
+  letterSha256: string;
+  scheduleSha256: string;
+};
+
+/** The leak check's result for each output: counts, never text. */
+export type LeakCheckResult = {
+  checkedAt: string;
+  outputs: Array<{
+    name: string;
+    recordId: string | null;
+    status: 'passed' | 'failed' | 'unreadable' | 'checked_by_eye';
+    searched: number;
+    hits: number;
+  }>;
+};
+
+/**
+ * A version of the disclosure pack for a request, submitted for approval.
+ *
+ * Generated and leak-checked when submitted, approved by a second person
+ * against its manifest's hash, and released by the handler. Any change to
+ * what it was generated from after that shows as a different manifest, and
+ * the approval no longer holds.
+ */
+export const dsrDisclosures = pgTable(
+  'dsr_disclosure',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    organisationId: uuid('organisation_id')
+      .notNull()
+      .references(() => organisations.id, { onDelete: 'cascade' }),
+    requestId: uuid('request_id')
+      .notNull()
+      .references(() => dataSubjectRequests.id, { onDelete: 'cascade' }),
+    version: integer('version').notNull(),
+    status: dsrDisclosureStatus('status').notNull(),
+    manifest: jsonb('manifest').$type<DisclosureManifest>().notNull(),
+    manifestSha256: text('manifest_sha256').notNull(),
+    leakCheck: jsonb('leak_check').$type<LeakCheckResult>().notNull(),
+    /** Recorded in the audit trail: with the approver, it redraws the sample. */
+    sampleSeed: text('sample_seed').notNull(),
+    letterText: text('letter_text').notNull(),
+    /** The zip, stored as a document. */
+    packDocumentId: uuid('pack_document_id').references(() => documents.id, {
+      onDelete: 'restrict'
+    }),
+    packSha256: text('pack_sha256').notNull(),
+
+    submittedBy: uuid('submitted_by').references(() => users.id, {
+      onDelete: 'set null'
+    }),
+    submittedByLabel: text('submitted_by_label').notNull(),
+    submittedAt: timestamp('submitted_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+
+    decidedBy: uuid('decided_by').references(() => users.id, {
+      onDelete: 'set null'
+    }),
+    decidedByLabel: text('decided_by_label'),
+    decidedAt: timestamp('decided_at', { withTimezone: true }),
+    approvalNote: text('approval_note'),
+    returnReason: text('return_reason'),
+
+    /** When the handler says the pack went to the requester, and how. */
+    releasedAt: timestamp('released_at', { withTimezone: true }),
+    releaseChannel: text('release_channel'),
+    releasedBy: uuid('released_by').references(() => users.id, {
+      onDelete: 'set null'
+    }),
+    releasedByLabel: text('released_by_label')
+  },
+  (t) => [
+    uniqueIndex('dsr_disclosure_request_version_key').on(t.requestId, t.version)
+  ]
+);
+
+/**
+ * An item the approver opened and looked at: a redaction or a whole record,
+ * from the set shown in full or the sample. Every one must be opened before
+ * the disclosure can be approved.
+ */
+export const dsrDisclosureChecks = pgTable(
+  'dsr_disclosure_check',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    organisationId: uuid('organisation_id')
+      .notNull()
+      .references(() => organisations.id, { onDelete: 'cascade' }),
+    disclosureId: uuid('disclosure_id')
+      .notNull()
+      .references(() => dsrDisclosures.id, { onDelete: 'cascade' }),
+    /** A `dsr_redaction` or a `dsr_record`. */
+    itemId: uuid('item_id').notNull(),
+    checkedBy: uuid('checked_by')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    checkedByLabel: text('checked_by_label').notNull(),
+    checkedAt: timestamp('checked_at', { withTimezone: true })
+      .notNull()
+      .defaultNow()
+  },
+  (t) => [
+    uniqueIndex('dsr_disclosure_check_key').on(
+      t.disclosureId,
+      t.itemId,
+      t.checkedBy
+    )
+  ]
 );

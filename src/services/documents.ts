@@ -423,7 +423,14 @@ export async function recordDownload(input: {
         // for the same reason exporting the risk register is.
         after: {
           document: input.document.id,
-          filename: input.document.filename
+          // A subject access record's name may be somebody else's personal data.
+          ...(input.document.subjectType === 'dsr_record'
+            ? {
+                filenameSha256: createHash('sha256')
+                  .update(input.document.filename)
+                  .digest('hex')
+              }
+            : { filename: input.document.filename })
         }
       });
     });

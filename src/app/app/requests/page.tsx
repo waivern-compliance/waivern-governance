@@ -21,9 +21,11 @@ import {
   requestMetrics,
   requestRegister
 } from '@/services/data-subject-requests';
+import { markerShowsReason } from '@/services/dsar-disclosure';
 import { intakeLinksFor } from '@/services/dsr-intake';
 import { formAppearancesFor } from '@/services/form-appearance';
 
+import { setMarkerAction } from './[id]/disclosure/actions';
 import { ActionForm } from './ActionForm';
 import {
   issueIntakeLinkAction,
@@ -57,17 +59,25 @@ export default async function RequestsPage() {
   }
 
   const org = active.membership.organisationId;
-  const [register, orgEntities, threshold, metrics, intakeLinks, appearances] =
-    await Promise.all([
-      requestRegister(org, visibleEntityIds(active, 'dsr.handle')),
-      scoped(org, () =>
-        db.select().from(entities).where(eq(entities.organisationId, org))
-      ),
-      objectionReviewThreshold(org),
-      requestMetrics(org, visibleEntityIds(active, 'dsr.handle')),
-      intakeLinksFor(org, visibleEntityIds(active, 'dsr.handle')),
-      formAppearancesFor(org)
-    ]);
+  const [
+    register,
+    orgEntities,
+    threshold,
+    metrics,
+    intakeLinks,
+    appearances,
+    showsReason
+  ] = await Promise.all([
+    requestRegister(org, visibleEntityIds(active, 'dsr.handle')),
+    scoped(org, () =>
+      db.select().from(entities).where(eq(entities.organisationId, org))
+    ),
+    objectionReviewThreshold(org),
+    requestMetrics(org, visibleEntityIds(active, 'dsr.handle')),
+    intakeLinksFor(org, visibleEntityIds(active, 'dsr.handle')),
+    formAppearancesFor(org),
+    markerShowsReason(org)
+  ]);
   const origin = await requestOrigin();
   const mayConfigure = mayConfigureRequests(active.membership.grants);
   // A public form reaches people outside the organisation: never in a trial.
@@ -550,6 +560,38 @@ export default async function RequestsPage() {
                 defaultValue={threshold}
                 className="w-28 rounded border border-line bg-ground px-3 py-2 text-sm"
               />
+            </label>
+          </ActionForm>
+        ) : null}
+      </section>
+
+      <section className="space-y-2 rounded border border-line bg-surface p-5">
+        <h2 className="text-sm font-semibold">
+          How redactions are marked in a disclosure
+        </h2>
+        <p className="max-w-prose text-xs text-ink-soft">
+          {showsReason
+            ? 'Each marker names the provision relied on, as in [redacted - DPA 2018 Sch. 2 para 16].'
+            : 'Each marker says only [redacted]; the schedule of records gives the provisions.'}{' '}
+          Where telling the requester the reason would undermine its purpose, it
+          is left out of both, whatever is chosen here.
+        </p>
+        {mayConfigure ? (
+          <ActionForm
+            action={setMarkerAction}
+            submit="Save"
+            className="flex flex-wrap items-end gap-3"
+          >
+            <label className="block space-y-1">
+              <Label text="Markers" />
+              <select
+                name="marker"
+                defaultValue={showsReason ? 'reason' : 'plain'}
+                className="rounded border border-line bg-ground px-3 py-2 text-sm"
+              >
+                <option value="plain">Only [redacted]</option>
+                <option value="reason">Name the provision</option>
+              </select>
             </label>
           </ActionForm>
         ) : null}

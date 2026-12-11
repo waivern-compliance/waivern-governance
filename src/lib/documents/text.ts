@@ -22,13 +22,28 @@ export type TextResult =
 /** Enough to hold a long agreement; past it we are decompressing for its own sake. */
 const MAX_TEXT = 400_000;
 
-export function textFrom(contentType: string, bytes: Buffer): TextResult {
+export type ReadOptions = {
+  /**
+   * All the text there is, however little and however it looks, with none
+   * of the checks that keep noise away from a model or a reader. For the
+   * disclosure leak check (`lib/dsar/leak-check.ts`), which must search
+   * everything an output holds: a heavily redacted page is mostly markers,
+   * and a short one is still somebody's data.
+   */
+  whole?: boolean;
+};
+
+export function textFrom(
+  contentType: string,
+  bytes: Buffer,
+  options: ReadOptions = {}
+): TextResult {
   switch (contentType) {
     case 'text/plain':
     case 'text/csv':
-      return finish(bytes.toString('utf8'));
+      return finish(bytes.toString('utf8'), options);
     case 'application/pdf':
-      return fromPdf(bytes);
+      return fromPdf(bytes, options);
     case 'application/vnd.openxmlformats-officedocument.wordprocessingml.document':
       return fromDocx(bytes);
     case 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet':
@@ -57,8 +72,13 @@ export function textFrom(contentType: string, bytes: Buffer): TextResult {
   }
 }
 
-function finish(raw: string): TextResult {
+function finish(raw: string, options: ReadOptions = {}): TextResult {
   const text = tidy(raw);
+  if (options.whole) {
+    return text
+      ? { ok: true, text, note: null }
+      : { ok: false, reason: 'No text came out of this file.' };
+  }
   if (text.length < 40) {
     return {
       ok: false,
@@ -100,14 +120,14 @@ function looksLikeProse(text: string): boolean {
 
 /* ------------------------------------------------------------------ PDF */
 
-function fromPdf(bytes: Buffer): TextResult {
+function fromPdf(bytes: Buffer, options: ReadOptions): TextResult {
   const objects = pdfObjects(bytes);
   const fonts = fontMaps(objects);
   const pieces: string[] = [];
   let total = 0;
 
   for (const object of objects.values()) {
-    if (total > MAX_TEXT) break;
+    if (total > MAX_TEXT && !options.whole) break;
     if (!object.stream || !isContentStream(object.stream)) continue;
     const text = pdfTextOperators(object.stream.toString('latin1'), fonts);
     if (!text) continue;
@@ -116,6 +136,7 @@ function fromPdf(bytes: Buffer): TextResult {
   }
 
   const joined = tidy(pieces.join('\n'));
+  if (options.whole) return finish(joined, options);
   if (!joined) {
     return {
       ok: false,

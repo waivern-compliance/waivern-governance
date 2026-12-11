@@ -234,7 +234,7 @@ export const HELP_TOPICS: HelpTopic[] = [
           'Privacy analyst - day-to-day assessment and risk work.',
           'AI governance - the AI register and assessments over it.',
           'AI governance lead - everything AI governance does, and also authors, publishes and routes the AI risk, supplier and equality impact templates. Organisation-wide settings, people and the other kinds stay with privacy administrators and owners. A lead counts as AI governance wherever a stage or task names that role.',
-          'Approver - decides approval gates and accepts risk.',
+          'Approver - decides approval gates, accepts risk, and approves subject access disclosures before they are released.',
           'Contributor - answers what is asked of them.',
           'Auditor - reads everything, changes nothing, exports the audit log.'
         ]
@@ -1712,7 +1712,73 @@ export const HELP_TOPICS: HelpTopic[] = [
         ]
       }
     ],
-    related: ['data-subject-requests', 'audit']
+    related: ['subject-access-disclosure', 'data-subject-requests', 'audit']
+  },
+  {
+    id: 'subject-access-disclosure',
+    title: 'The disclosure pack and its approval',
+    summary:
+      'Build the pack for an access request from what was decided, check that nothing redacted is left in it, have a second person approve it, then release it and record the response.',
+    keywords: [
+      'disclosure',
+      'pack',
+      'approve',
+      'approval',
+      'approver',
+      'second person',
+      'sample',
+      'leak check',
+      'covering letter',
+      'schedule',
+      'release',
+      'checked by eye',
+      'marker',
+      'zip'
+    ],
+    sections: [
+      {
+        heading: 'What the pack holds',
+        body: [
+          "From a request's page, 'The disclosure' builds the pack once every record is decided and attested and no redaction is left undecided. Each record released is set out afresh as a text PDF from the text that was read, with every redaction replaced by a marker, so nothing redacted is underneath and nothing from the original file (comments, earlier revisions, metadata) comes with it. The layout is not kept, and the schedule says so. A record with characters the PDF font cannot show is given as a plain text file instead, and the schedule says that too.",
+          'Records are numbered, not named, because a filename can name somebody else. The pack also holds a schedule of every record found, saying what was given, what was left out and the law relied on, and the covering letter, which starts from the request and is yours to edit: what is enclosed, what was left out and why, and the right to complain to you (s.164A), to the regulator, and to the courts (Article 12(4)); under Part 3, the rights in ss.51 and 167 instead.',
+          'Markers say only [redacted], or name the provision, as chosen on the requests page. Where telling the requester the reason would undermine its purpose, the reason is left out of the marker and the schedule whatever is chosen. The pack is a zip, downloaded and sent your usual way.'
+        ]
+      },
+      {
+        heading: 'Redacting outside the platform, and checking by eye',
+        body: [
+          'Where layout matters, or a record could not be read, redact it in your own tool and upload the result on the record, as a PDF or a plain text file: it is released in place of the generated one. Flatten it when you export. Mark the same passages in the workbench as well, so the leak check knows what to look for.',
+          'If the uploaded version has no text the platform can read, or the original had none, the leak check has nothing to go on. Compare the two yourself and say so on the record: the statement is yours, under your name. The approver then sees that record in full, and the schedule says it was checked by a person rather than by machine.'
+        ]
+      },
+      {
+        heading: 'The leak check',
+        body: [
+          "Every file in the pack, the letter and the schedule included, is read back with the platform's own reader and searched for every passage redacted on the request, ignoring case, spacing, typographic quotes and words broken across lines. Any hit stops the pack and names the record. A passage redacted in one place and left in another counts, as does a name typed into the letter. It runs when the pack is submitted, when it is approved and when it is released."
+        ]
+      },
+      {
+        heading: 'Approval',
+        body: [
+          'A second person approves the pack: somebody with the approver role, a privacy administrator or an owner, and never the person who submitted it. The DPO, as a member with the approver role, is the natural choice. They get a task, and see the counts by provision and by reviewer, the leak check, the letter, and how long each reviewer had each record open before attesting it.',
+          "Shown in full are changed decisions, other people's special category data, Schedule 3 redactions, whole records left out and records checked by eye. The rest is a sample: a tenth of the other decisions, at least ten and at most fifty, drawn from a seed recorded when the pack was submitted, leaving out the decisions the approver made themselves (their share is shown). Each item must be opened and looked at. Disagreeing with any of them means returning the pack with the reason; submitting it again builds a new version with a new sample.",
+          'The approval is of the pack as it was built, identified by the hash of its manifest. Any change to the records or decisions afterwards means it no longer holds, and the pack must be submitted again.'
+        ]
+      },
+      {
+        heading: 'Release',
+        body: [
+          "Once approved, a handler records when and how it was sent. The request's response is recorded from it, with the right to complain marked as given, and one decision is written to the request for each provision relied on, so the register and the refusal rules read the same record. A paragraph already recorded as a decision on the request is not recorded twice.",
+          'When each person first opened the pack, each item the approver opened, and every submission, approval, return, release and download are recorded in the audit trail, and the page says so where you work.'
+        ]
+      }
+    ],
+    related: [
+      'subject-access-records',
+      'data-subject-requests',
+      'tasks',
+      'audit'
+    ]
   },
   {
     id: 'complaints',
@@ -3690,6 +3756,7 @@ export const HELP_GROUPS: Array<{ heading: string; ids: string[] }> = [
       'breaches',
       'data-subject-requests',
       'subject-access-records',
+      'subject-access-disclosure',
       'complaints',
       'information-requests',
       'cookies',

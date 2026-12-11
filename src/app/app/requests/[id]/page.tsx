@@ -53,6 +53,7 @@ import { savedKey } from '@/lib/saved-key';
 import { getActiveSession } from '@/lib/session';
 import { complaintsAboutRequest } from '@/services/complaints';
 import { loadRequest } from '@/services/data-subject-requests';
+import { currentDisclosure } from '@/services/dsar-disclosure';
 import { recordsFor } from '@/services/dsar-records';
 import { importSourceName } from '@/services/imports';
 import { convertedFrom } from '@/services/information-requests';
@@ -85,6 +86,13 @@ const OUTCOME_LABEL: Record<string, string> = {
   not_applicable: 'not applicable'
 };
 
+const DISCLOSURE_STATUS: Record<string, string> = {
+  awaiting_approval: 'waiting for a second person to approve it',
+  returned: 'returned by the approver',
+  approved: 'approved, not yet released',
+  released: 'released',
+  superseded: 'replaced'
+};
 export default async function RequestPage({
   params
 }: {
@@ -135,6 +143,9 @@ export default async function RequestPage({
   const records = request.rights.includes('access')
     ? await recordsFor(active.membership.organisationId, request.id)
     : [];
+  const disclosure = request.rights.includes('access')
+    ? await currentDisclosure(active.membership.organisationId, request.id)
+    : null;
   const complaints = await complaintsAboutRequest(
     request.id,
     active.membership.organisationId
@@ -439,12 +450,25 @@ export default async function RequestPage({
               ? 'Upload the records your search found, read each in full, and redact what may be withheld with the reason.'
               : `${records.length} ${records.length === 1 ? 'record' : 'records'}, ${records.filter((r) => r.attestedAt).length} read in full and attested, ${records.reduce((n, r) => n + r.pending, 0)} redactions to decide.`}
           </p>
-          <Link
-            href={`/app/requests/${request.id}/records`}
-            className="text-sm text-brand hover:underline"
-          >
-            Open the records
-          </Link>
+          <p className="text-xs text-ink-soft">
+            {disclosure
+              ? `Disclosure version ${disclosure.version}: ${DISCLOSURE_STATUS[disclosure.status]}.`
+              : 'No disclosure submitted yet.'}
+          </p>
+          <div className="flex flex-wrap gap-4">
+            <Link
+              href={`/app/requests/${request.id}/records`}
+              className="text-sm text-brand hover:underline"
+            >
+              Open the records
+            </Link>
+            <Link
+              href={`/app/requests/${request.id}/disclosure`}
+              className="text-sm text-brand hover:underline"
+            >
+              The disclosure
+            </Link>
+          </div>
         </section>
       ) : null}
 
