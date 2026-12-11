@@ -13,7 +13,8 @@ import {
   disposeRecord,
   dsarEntityOf,
   recordOpened,
-  type Disposition
+  type Disposition,
+  type DsarRecord
 } from '@/services/dsar-records';
 import {
   addMention,
@@ -65,6 +66,28 @@ function revalidate(requestId: string, recordId?: string) {
     revalidatePath(`/app/requests/${requestId}/records/${recordId}`);
 }
 
+/** What an upload added, in a sentence: a file, an email with attachments, or a mailbox. */
+function uploadSummary(
+  records: Array<
+    Pick<DsarRecord, 'parentRecordId' | 'textStatus' | 'unreadableReason'>
+  >
+) {
+  const unread = (list: typeof records) =>
+    list.filter((r) => r.textStatus !== 'read').length;
+  const top = records.filter((r) => !r.parentRecordId);
+  const attached = records.length - top.length;
+  const first =
+    top.length === 1
+      ? top[0].textStatus === 'read'
+        ? 'added and read.'
+        : `added, but it could not be read. ${top[0].unreadableReason ?? ''}`.trim()
+      : `${top.length} messages added${unread(top) ? `, ${unread(top)} of them unreadable` : ''}.`;
+  const rest = records.filter((r) => r.parentRecordId);
+  return attached === 0
+    ? first
+    : `${first} ${attached} ${attached === 1 ? 'attachment' : 'attachments'} added as records of their own${unread(rest) ? `, ${unread(rest)} unreadable` : ''}.`;
+}
+
 /** One file at a time: the upload form sends each file it was given in turn. */
 export async function uploadRecordAction(
   requestId: string,
@@ -79,7 +102,7 @@ export async function uploadRecordAction(
     return { ok: false, message: 'Choose a file.' };
   let read = '';
   const result = await refusable(async () => {
-    const record = await addRecord({
+    const added = await addRecord({
       organisationId: active.membership.organisationId,
       requestId,
       filename: file.name,
@@ -88,10 +111,10 @@ export async function uploadRecordAction(
       scopeId: text(formData.get('scopeId')) || null,
       actor: actorOf(active)
     });
-    read =
-      record.textStatus === 'read'
-        ? `${file.name}: added and read.`
-        : `${file.name}: added, but it could not be read. ${record.unreadableReason}`;
+    read = [
+      `${file.name}: ${uploadSummary(added.records)}`,
+      ...added.skipped
+    ].join(' ');
   });
   revalidate(requestId);
   return result?.ok ? { ok: true, message: read } : result;

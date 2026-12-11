@@ -392,7 +392,9 @@ async function ready() {
     requesterName: 'Ms Jones',
     actor: handler.actor
   });
-  const record = await addRecord({
+  const {
+    records: [record]
+  } = await addRecord({
     organisationId: org.id,
     requestId: request.id,
     filename: 'letter about Mr Patel.txt',
@@ -630,7 +632,9 @@ describe('submitting, approving and releasing a disclosure', () => {
 
   it('refuses a pack where a passage redacted in one record is left in another', async () => {
     const w = await ready();
-    const second = await addRecord({
+    const {
+      records: [second]
+    } = await addRecord({
       organisationId: w.org.id,
       requestId: w.request.id,
       filename: 'note.txt',
@@ -787,7 +791,9 @@ describe('submitting, approving and releasing a disclosure', () => {
 describe('records redacted outside the platform', () => {
   it('releases an unreadable record only as an upload, checked by eye, shown in full', async () => {
     const w = await ready();
-    const scan = await addRecord({
+    const {
+      records: [scan]
+    } = await addRecord({
       organisationId: w.org.id,
       requestId: w.request.id,
       filename: 'scan.png',

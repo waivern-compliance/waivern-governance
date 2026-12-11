@@ -1,5 +1,8 @@
 import { inflateRawSync, inflateSync } from 'node:zlib';
 
+import { EmailUnreadable, type Email } from './email/message';
+import { EML, MBOX, MSG, readEmailFile } from './email/read';
+
 /**
  * The words inside an uploaded file.
  *
@@ -48,6 +51,14 @@ export function textFrom(
       return fromDocx(bytes);
     case 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet':
       return fromXlsx(bytes);
+    case EML:
+    case MSG:
+      return fromEmail(contentType, bytes, options);
+    case MBOX:
+      return {
+        ok: false,
+        reason: 'A mailbox is read one message at a time, not as a whole.'
+      };
     case 'application/msword':
     case 'application/vnd.ms-excel':
       return {
@@ -590,6 +601,68 @@ function lastIndexOf(bytes: Buffer, signature: number): number {
     if (bytes.readUInt32LE(at) === signature) return at;
   }
   return -1;
+}
+
+/* --------------------------------------------------------------- Email */
+
+function fromEmail(
+  contentType: string,
+  bytes: Buffer,
+  options: ReadOptions
+): TextResult {
+  let email: Email;
+  try {
+    email = readEmailFile(contentType, bytes);
+  } catch (error) {
+    if (error instanceof EmailUnreadable)
+      return { ok: false, reason: error.message };
+    throw error;
+  }
+  return textOfEmail(email, options);
+}
+
+/** An email's text, with what could not be read in it said in the note. */
+export function textOfEmail(
+  email: Email,
+  options: ReadOptions = {}
+): TextResult {
+  const read = finish(emailText(email), options);
+  if (!read.ok || email.notes.length === 0) return read;
+  return {
+    ...read,
+    note: [read.note, ...email.notes].filter(Boolean).join(' ')
+  };
+}
+
+/**
+ * An email as one text to review: the header fields that name people, then
+ * the body, then the names of what was attached, which are read as records
+ * of their own. The same bytes always give the same text, since redactions
+ * are positions in it.
+ */
+export function emailText(email: Email): string {
+  const h = email.headers;
+  const fields = (
+    [
+      ['From', h.from],
+      ['To', h.to],
+      ['Cc', h.cc],
+      ['Bcc', h.bcc],
+      ['Date', h.date],
+      ['Subject', h.subject]
+    ] as const
+  )
+    .filter(([, value]) => value)
+    .map(([name, value]) => `${name}: ${value}`);
+  const body = email.body
+    .map((b) => (b.html ? textFromHtml(b.text) : b.text))
+    .join('\n\n');
+  const attached = email.attachments.length
+    ? ['Attachments:', ...email.attachments.map((a) => `- ${a.filename}`)]
+    : [];
+  return [fields.join('\n'), body, attached.join('\n')]
+    .filter((s) => s.trim())
+    .join('\n\n');
 }
 
 /* ---------------------------------------------------------------- HTML */

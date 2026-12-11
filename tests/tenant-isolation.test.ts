@@ -288,7 +288,9 @@ async function populated() {
     requesterName: "B's requester",
     actor: SYSTEM
   });
-  const dsarRecord = await dsarRecords.addRecord({
+  const {
+    records: [dsarRecord]
+  } = await dsarRecords.addRecord({
     organisationId: id,
     requestId: subjectRequest.id,
     filename: 'b-record.txt',
@@ -1847,6 +1849,20 @@ describe("changing another organisation's records", () => {
           filename: 'x.txt',
           contentType: 'text/plain',
           content: Buffer.from('x'),
+          actor: as()
+        })
+    ],
+    [
+      'dsar addRecord, an email',
+      () =>
+        dsarRecords.addRecord({
+          organisationId: A.org.id,
+          requestId: B.subjectRequest.id,
+          filename: 'x.eml',
+          contentType: 'message/rfc822',
+          content: Buffer.from(
+            'From: a@example.com\r\nSubject: x\r\n\r\nA message long enough to read as one.\r\n'
+          ),
           actor: as()
         })
     ],
@@ -5043,6 +5059,8 @@ const NOT_TENANT_SCOPED: Record<string, string> = {
     'given a breach already loaded within the organisation',
   'documents.checkFile':
     "checks a file's bytes; writes only a refusal to the caller's own organisation's audit trail",
+  'dsar-record-files.planRecords':
+    "checks, scans and reads an upload's bytes for addRecord, which has opened the request within the organisation; writes only a refusal to the caller's own audit trail",
   'documents.insertDocument':
     "runs in the caller's transaction, once the caller has established the record is the organisation's",
   'documents.recordDownload':

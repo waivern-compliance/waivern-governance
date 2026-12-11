@@ -116,6 +116,17 @@ export default async function WorkbenchPage({
         <h1 className="text-xl font-semibold tracking-tight">
           {record.filename}
         </h1>
+        {loaded.parent ? (
+          <p className="text-xs text-ink-soft">
+            Attached to{' '}
+            <Link
+              href={`/app/requests/${request.id}/records/${loaded.parent.id}`}
+              className="text-brand hover:underline"
+            >
+              {loaded.parent.filename}
+            </Link>
+          </p>
+        ) : null}
         <p className="text-xs text-ink-soft">
           {DISPOSITION_LABEL[record.disposition]} · {items.length} marked ·{' '}
           {pending} to decide ·{' '}

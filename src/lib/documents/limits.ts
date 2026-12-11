@@ -38,6 +38,43 @@ export const ACCEPTED = new Map<string, string>([
 ]);
 
 /**
+ * Emails, accepted only as records found for a subject access request,
+ * where the people an email names are what is reviewed. Each is parsed
+ * in-house and its attachments read as records of their own
+ * (`services/dsar-records.ts`). Elsewhere an email is still printed to PDF.
+ */
+export const EMAIL_TYPES = new Map<string, string>([
+  ['message/rfc822', 'Email (.eml)'],
+  ['application/vnd.ms-outlook', 'Outlook message (.msg)'],
+  ['application/mbox', 'Mailbox (.mbox)']
+]);
+
+/** What may be added as a record for a subject access request. */
+export const RECORD_TYPES = new Map<string, string>([
+  ...ACCEPTED,
+  ...EMAIL_TYPES
+]);
+
+/**
+ * Types by extension, for when a browser does not say: most send nothing,
+ * or `application/octet-stream`, for an .msg or an .mbox.
+ */
+export const RECORD_TYPE_BY_EXTENSION: Record<string, string> = {
+  pdf: 'application/pdf',
+  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  txt: 'text/plain',
+  csv: 'text/csv',
+  png: 'image/png',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  eml: 'message/rfc822',
+  msg: 'application/vnd.ms-outlook',
+  mbox: 'application/mbox',
+  mbx: 'application/mbox'
+};
+
+/**
  * Types once accepted and now refused, with what to send instead.
  *
  * Only new uploads are refused. Files already stored in these formats stay

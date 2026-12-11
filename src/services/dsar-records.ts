@@ -19,6 +19,7 @@ import { reasonFor } from '@/lib/dsar/reasons';
 import { stateOf } from '@/lib/dsar/spans';
 
 import { checkFile, insertDocument } from './documents';
+import { planRecords, type PlannedRecord } from './dsar-record-files';
 import type { Actor } from './templates';
 import { refuseDuringTrial } from './trial-guard';
 
@@ -118,7 +119,12 @@ export async function clearAttestation(
 
 /**
  * Add one file found for a request: checked, scanned and hashed like any
- * document, stored as the original, and read for its text.
+ * document, stored as the original, and read for its text. An email's
+ * attachments become records of their own beneath it, and a mailbox becomes
+ * one record per message (`dsar-record-files.ts`).
+ *
+ * The file the person chose twice on one request is refused. An attachment
+ * or message already on the request is not added again, and is said so.
  */
 export async function addRecord(input: {
   organisationId: string;
@@ -128,7 +134,7 @@ export async function addRecord(input: {
   content: Buffer;
   scopeId?: string | null;
   actor: Actor;
-}) {
+}): Promise<{ records: DsarRecord[]; skipped: string[] }> {
   await refuseDuringTrial(input.organisationId, 'file.upload');
   const request = await withOrganisation(input.organisationId, () =>
     db.transaction((tx) =>
@@ -136,33 +142,19 @@ export async function addRecord(input: {
     )
   );
   // Outside the transaction, so the refusal of an infected file is kept.
-  const file = await checkFile({
+  const planned = await planRecords({
     organisationId: input.organisationId,
     entityId: request.entityId,
+    requestId: request.id,
     filename: input.filename,
     contentType: input.contentType,
     content: input.content,
-    actor: input.actor,
-    auditAs: { subjectType: 'data_subject_request', subjectId: request.id }
+    actor: input.actor
   });
-  const read = textFrom(file.contentType, file.content);
 
   return withOrganisation(input.organisationId, () =>
     db.transaction(async (tx) => {
       await openRequest(tx, input.organisationId, input.requestId);
-      const [same] = await tx
-        .select({ filename: dsrRecords.filename })
-        .from(dsrRecords)
-        .where(
-          and(
-            eq(dsrRecords.requestId, input.requestId),
-            eq(dsrRecords.sha256, file.sha256)
-          )
-        );
-      if (same)
-        throw new RecordRefused(
-          `${file.filename} is the same file as ${same.filename}, already on this request.`
-        );
       if (input.scopeId) {
         const [scope] = await tx
           .select({ id: dataSubjectRequestScope.id })
@@ -178,77 +170,153 @@ export async function addRecord(input: {
             'That place searched is not on this request.'
           );
       }
-      const text = read.ok ? read.text : null;
-      const [record] = await tx
-        .insert(dsrRecords)
-        .values({
-          organisationId: input.organisationId,
-          requestId: input.requestId,
-          scopeId: input.scopeId || null,
-          filename: file.filename,
-          contentType: file.contentType,
-          byteSize: file.content.byteLength,
-          sha256: file.sha256,
-          textStatus: read.ok ? 'read' : 'unreadable',
-          unreadableReason: read.ok ? null : read.reason,
-          textNote: read.ok ? read.note : null,
-          extractedText: text,
-          textSha256: text === null ? null : sha256(text),
-          createdBy: input.actor.actorUserId ?? null,
-          createdByLabel: input.actor.actorLabel
-        })
-        .returning();
-      const document = await insertDocument(tx, {
-        organisationId: input.organisationId,
-        entityId: request.entityId,
-        subjectType: 'dsr_record',
-        subjectId: record.id,
-        file,
-        hashFilename: true,
-        actor: input.actor
-      });
-      await tx
-        .update(dsrRecords)
-        .set({ documentId: document.id })
-        .where(eq(dsrRecords.id, record.id));
-
-      await appendAuditEvent(tx, {
-        ...input.actor,
-        organisationId: input.organisationId,
-        entityId: request.entityId,
-        action: 'dsr_record.added',
-        subjectType: 'data_subject_request',
-        subjectId: request.id,
-        after: {
-          record: record.id,
-          document: document.id,
-          // The name can itself identify somebody, so only its hash.
-          filenameSha256: sha256(file.filename),
-          sha256: file.sha256,
-          bytes: file.content.byteLength,
-          contentType: file.contentType,
-          scanner: file.scan?.scannerVersion ?? null,
-          scope: input.scopeId || null,
-          textSha256: record.textSha256,
-          characters: text?.length ?? null
+      // A millisecond apart in upload order, so each attachment is listed and
+      // numbered in the pack straight after its email.
+      let at = Date.now();
+      const out = {
+        records: [] as DsarRecord[],
+        skipped: [] as string[],
+        seen: new Map<string, string>()
+      };
+      const store = async (
+        p: PlannedRecord,
+        parent: DsarRecord | null
+      ): Promise<void> => {
+        const [existing] = await tx
+          .select({ filename: dsrRecords.filename })
+          .from(dsrRecords)
+          .where(
+            and(
+              eq(dsrRecords.requestId, input.requestId),
+              eq(dsrRecords.sha256, p.sha256)
+            )
+          );
+        const same = existing?.filename ?? out.seen.get(p.sha256);
+        if (same !== undefined) {
+          if (!parent && !planned.mailbox)
+            throw new RecordRefused(
+              `${p.filename} is the same file as ${same}, already on this request.`
+            );
+          out.skipped.push(
+            `${p.filename} is the same file as ${same}, already on this request, so it was not added again.`
+          );
+          return;
         }
-      });
-      if (!read.ok) {
-        await appendAuditEvent(tx, {
-          actorKind: 'system',
-          actorUserId: null,
-          actorLabel: 'text reader',
+        out.seen.set(p.sha256, p.filename);
+        const record = await insertRecord(tx, {
           organisationId: input.organisationId,
           entityId: request.entityId,
-          action: 'dsr_record.unreadable',
-          subjectType: 'data_subject_request',
-          subjectId: request.id,
-          after: { record: record.id, reason: read.reason }
+          requestId: request.id,
+          scopeId: input.scopeId || null,
+          parent,
+          planned: p,
+          createdAt: new Date(at++),
+          actor: input.actor
         });
-      }
-      return { ...record, documentId: document.id };
+        out.records.push(record);
+        for (const child of p.children) await store(child, record);
+      };
+      for (const p of planned.records) await store(p, null);
+      if (out.records.length === 0)
+        throw new RecordRefused(
+          'Every message in it is already on this request.'
+        );
+      return { records: out.records, skipped: out.skipped };
     })
   );
+}
+
+/** One planned record stored, with its original where it is kept, and audited. */
+async function insertRecord(
+  tx: Tx,
+  input: {
+    organisationId: string;
+    entityId: string;
+    requestId: string;
+    scopeId: string | null;
+    parent: DsarRecord | null;
+    planned: PlannedRecord;
+    createdAt: Date;
+    actor: Actor;
+  }
+): Promise<DsarRecord> {
+  const { planned: p, parent } = input;
+  const text = p.read.ok ? p.read.text : null;
+  const [inserted] = await tx
+    .insert(dsrRecords)
+    .values({
+      organisationId: input.organisationId,
+      requestId: input.requestId,
+      parentRecordId: parent?.id ?? null,
+      scopeId: input.scopeId,
+      filename: p.filename,
+      contentType: p.contentType,
+      byteSize: p.bytes,
+      sha256: p.sha256,
+      textStatus: p.read.ok ? 'read' : 'unreadable',
+      unreadableReason: p.read.ok ? null : p.read.reason,
+      textNote: p.read.ok ? p.read.note : null,
+      extractedText: text,
+      textSha256: text === null ? null : sha256(text),
+      createdBy: input.actor.actorUserId ?? null,
+      createdByLabel: input.actor.actorLabel,
+      createdAt: input.createdAt
+    })
+    .returning();
+  let record = inserted;
+  if (p.file) {
+    const document = await insertDocument(tx, {
+      organisationId: input.organisationId,
+      entityId: input.entityId,
+      subjectType: 'dsr_record',
+      subjectId: record.id,
+      file: p.file,
+      hashFilename: true,
+      actor: input.actor
+    });
+    await tx
+      .update(dsrRecords)
+      .set({ documentId: document.id })
+      .where(eq(dsrRecords.id, record.id));
+    record = { ...record, documentId: document.id };
+  }
+
+  await appendAuditEvent(tx, {
+    ...input.actor,
+    organisationId: input.organisationId,
+    entityId: input.entityId,
+    action: 'dsr_record.added',
+    subjectType: 'data_subject_request',
+    subjectId: input.requestId,
+    after: {
+      record: record.id,
+      parent: parent?.id ?? null,
+      document: record.documentId,
+      // The name can itself identify somebody, so only its hash.
+      filenameSha256: sha256(p.filename),
+      sha256: p.sha256,
+      bytes: p.bytes,
+      contentType: p.contentType,
+      scanner: p.file?.scan?.scannerVersion ?? null,
+      scope: input.scopeId,
+      textSha256: record.textSha256,
+      characters: text?.length ?? null
+    }
+  });
+  if (!p.read.ok) {
+    await appendAuditEvent(tx, {
+      actorKind: 'system',
+      actorUserId: null,
+      actorLabel: 'text reader',
+      organisationId: input.organisationId,
+      entityId: input.entityId,
+      action: 'dsr_record.unreadable',
+      subjectType: 'data_subject_request',
+      subjectId: input.requestId,
+      after: { record: record.id, reason: p.read.reason }
+    });
+  }
+  return record;
 }
 
 export type RecordSummary = DsarRecord & {
@@ -379,7 +447,20 @@ export async function loadRecord(organisationId: string, recordId: string) {
           eq(dataSubjectRequestDecisions.kind, 'health_opinion')
         )
       );
-    return { ...row, redactions, thirdParties, opinions };
+    // The email an attachment came in, to read it in its place.
+    const [parent] = row.record.parentRecordId
+      ? await db
+          .select({ id: dsrRecords.id, filename: dsrRecords.filename })
+          .from(dsrRecords)
+          .where(eq(dsrRecords.id, row.record.parentRecordId))
+      : [];
+    return {
+      ...row,
+      parent: parent ?? null,
+      redactions,
+      thirdParties,
+      opinions
+    };
   });
 }
 
