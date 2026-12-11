@@ -113,7 +113,14 @@ export async function planRecords(input: {
   for (const [i, message] of messages.entries()) {
     const name = `${base} ${String(i + 1).padStart(width, '0')}.eml`;
     if (i > 0) count(ctx);
-    records.push(await planBytes(ctx, name, EML, message, 0, 'mailbox'));
+    // The mailbox itself is not kept, so a message that cannot be stored on
+    // its own would be lost: refuse the mailbox rather than drop it.
+    const refusal = refusalOf(EML, message, RECORD_TYPES);
+    if (refusal)
+      throw new RecordFileRefused(
+        `Message ${i + 1} in this mailbox could not be taken out as an email, so nothing from it has been added. ${refusal} Export that message on its own and add it, or the mailbox again without it.`
+      );
+    records.push(await planFile(ctx, await check(ctx, name, EML, message), 0));
   }
   return { mailbox: true, records };
 }
@@ -168,8 +175,7 @@ async function planBytes(
   filename: string,
   contentType: string,
   content: Buffer,
-  depth: number,
-  within: 'email' | 'mailbox' = 'email'
+  depth: number
 ) {
   if (isPstFile(filename, content))
     return notKept(filename, contentType, content, PST_GUIDANCE);
@@ -179,7 +185,7 @@ async function planBytes(
       filename,
       contentType,
       content,
-      `Not kept on its own: ${refusal} It is in the original ${within}.`
+      `Not kept on its own: ${refusal} It is in the original email.`
     );
   return planFile(ctx, await check(ctx, filename, contentType, content), depth);
 }

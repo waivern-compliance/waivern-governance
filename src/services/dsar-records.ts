@@ -171,8 +171,18 @@ export async function addRecord(input: {
           );
       }
       // A millisecond apart in upload order, so each attachment is listed and
-      // numbered in the pack straight after its email.
-      let at = Date.now();
+      // numbered in the pack straight after its email. A mailbox takes
+      // hundreds of them, so each upload starts after the request's latest
+      // record (the request is locked) and never lands among its records.
+      const [{ latest }] = await tx
+        .select({
+          latest: sql<Date | null>`max(${dsrRecords.createdAt})`.mapWith(
+            dsrRecords.createdAt
+          )
+        })
+        .from(dsrRecords)
+        .where(eq(dsrRecords.requestId, input.requestId));
+      let at = Math.max(Date.now(), (latest?.getTime() ?? 0) + 1);
       const out = {
         records: [] as DsarRecord[],
         skipped: [] as string[],

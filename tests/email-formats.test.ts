@@ -122,6 +122,47 @@ describe('reading an email (MIME)', () => {
     );
   });
 
+  it('reads the HTML version when the plain one is empty', () => {
+    const email = parseEmail(
+      crlf([
+        'From: a@example.com',
+        'Subject: Empty plain',
+        'Content-Type: multipart/alternative; boundary="alt"',
+        '',
+        '--alt',
+        'Content-Type: text/plain; charset=utf-8',
+        '',
+        '  ',
+        '--alt',
+        'Content-Type: text/html; charset=utf-8',
+        '',
+        '<p>Only the HTML says it.</p>',
+        '--alt--',
+        ''
+      ])
+    );
+    assert.deepEqual(email.body, [
+      { html: true, text: '<p>Only the HTML says it.</p>' }
+    ]);
+  });
+
+  it('decodes a filename written as raw UTF-8', () => {
+    const email = parseEmail(
+      Buffer.concat([
+        Buffer.from(
+          'From: a@example.com\r\nContent-Type: multipart/mixed; boundary=b\r\n\r\n--b\r\nContent-Type: text/plain\r\n\r\nSee attached.\r\n--b\r\nContent-Type: application/pdf\r\nContent-Disposition: attachment; filename="',
+          'latin1'
+        ),
+        Buffer.from('résumé.pdf', 'utf8'),
+        Buffer.from('"\r\n\r\n%PDF-1.4\r\n--b--\r\n', 'latin1')
+      ])
+    );
+    assert.deepEqual(
+      email.attachments.map((a) => a.filename),
+      ['résumé.pdf']
+    );
+  });
+
   it('reads an HTML-only body as text', () => {
     const read = textFrom(
       'message/rfc822',

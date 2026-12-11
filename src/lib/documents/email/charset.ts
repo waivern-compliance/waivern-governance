@@ -203,16 +203,14 @@ export function headerParameters(value: string): {
             'latin1'
           )
         );
-      } else bytes.push(Buffer.from(text, 'utf8'));
+      } else bytes.push(Buffer.from(text, 'latin1'));
     }
-    const joined = Buffer.concat(bytes);
+    // Header text is one character per byte, so an unencoded value with
+    // 8-bit bytes (raw UTF-8, as many clients write a filename) is decoded
+    // here, as the header fields are.
     params.set(
       name,
-      decodeEncodedWords(
-        list.some((p) => p.encoded)
-          ? decodeBytes(joined, charset)
-          : joined.toString('utf8')
-      )
+      decodeEncodedWords(decodeBytes(Buffer.concat(bytes), charset))
     );
   }
   return { value: head.trim().toLowerCase(), params };

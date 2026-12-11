@@ -355,6 +355,53 @@ describe('a mailbox', () => {
       /same file as Inbox\.mbox|already on this request/
     );
   });
+
+  it('refuses the whole mailbox when a message in it cannot be kept, rather than lose it', async () => {
+    const { request, add } = await world();
+    const mbox = Buffer.from(
+      [
+        'From jane@example.org Tue May  3 10:15:00 2026',
+        'From: Jane <jane@example.org>',
+        'Subject: Fine',
+        '',
+        'A message that is fine.',
+        '',
+        'From bob@example.org Wed May  4 09:00:00 2026',
+        'X-Mailer: something odd',
+        '',
+        'A message with no header fields an email has.',
+        ''
+      ].join('\n'),
+      'latin1'
+    );
+    await assert.rejects(
+      add('Inbox.mbox', '', mbox),
+      /Message 2 in this mailbox could not be taken out as an email/
+    );
+    assert.deepEqual(await recordsFor(request.organisationId, request.id), []);
+  });
+
+  it('adds an upload after every record already on the request', async () => {
+    const { add } = await world();
+    const { records } = await add(
+      'first.eml',
+      '',
+      email('First', [{ name: 'n.txt', type: 'text/plain', content: NOTE }])
+    );
+    // As if the last upload's records ran ahead of the clock, as a large
+    // mailbox's do.
+    const ahead = new Date(Date.now() + 60_000);
+    await db
+      .update(dsrRecords)
+      .set({ createdAt: ahead })
+      .where(eq(dsrRecords.id, records[1].id));
+    const { records: next } = await add(
+      'later.txt',
+      'text/plain',
+      Buffer.from('A later file note about the fence.\n')
+    );
+    assert.ok(next[0].createdAt.getTime() > ahead.getTime());
+  });
 });
 
 describe('an Outlook message', () => {

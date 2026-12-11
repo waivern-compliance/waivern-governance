@@ -193,9 +193,15 @@ function walk(
       // The same text more than once: read the plain version where there is
       // one, since it is what the sender's client wrote as text. Anything
       // else in the other versions, such as inline images, is still kept.
-      const plain = children.findIndex(
-        (c) => contentTypeOf(c, childDefault).value === 'text/plain'
-      );
+      // Some clients send an empty plain version beside a full HTML one, so
+      // an empty one does not count.
+      const plain = children.findIndex((c) => {
+        const type = contentTypeOf(c, childDefault);
+        return (
+          type.value === 'text/plain' &&
+          decodeBytes(decodedBody(c), type.params.get('charset')).trim() !== ''
+        );
+      });
       const chosen = plain >= 0 ? plain : children.length - 1;
       children.forEach((child, i) =>
         walk(
