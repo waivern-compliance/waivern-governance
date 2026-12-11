@@ -365,7 +365,10 @@ export async function confirmMentions(input: {
         );
       const reason = thirdPartyReason(request);
       const outcome = party.decision === 'redact' ? 'redact' : 'disclose';
-      for (const s of chosen) {
+      // A mention already confirmed against this decision is not decided
+      // again: a second, identical decision would read as a changed one.
+      const pending = chosen.filter((c) => c.state === 'pending');
+      for (const s of pending) {
         const [decision] = await tx
           .insert(dsrRedactionDecisions)
           .values({
@@ -400,8 +403,8 @@ export async function confirmMentions(input: {
           }
         });
       }
-      await clearAttestation(tx, record);
-      return chosen.length;
+      if (pending.length) await clearAttestation(tx, record);
+      return pending.length;
     })
   );
 }
@@ -466,6 +469,10 @@ export async function decideRedaction(input: {
         );
         reasonKey = checked.reason.key;
         detail = checked.detail;
+        if (reasonKey === thirdPartyReason(request).key)
+          throw new RecordRefused(
+            "For another person's information, add them to the third parties and mark this as a mention of them: the decision about them is made once, for every place they appear."
+          );
       }
       if (input.outcome === 'changed') {
         if (

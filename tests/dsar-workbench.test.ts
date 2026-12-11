@@ -172,6 +172,43 @@ describe('spans', () => {
       'pending'
     );
   });
+
+  it('keeps a changed span when a later decision changes only the reason', () => {
+    const at = (h: number) => new Date(`2026-12-01T${10 + h}:00:00Z`);
+    const redaction = { start: 0, end: 5, thirdPartyId: null };
+    const state = stateOf(
+      redaction,
+      [
+        {
+          outcome: 'redact',
+          start: null,
+          end: null,
+          reason: 'a',
+          decidedAt: at(0)
+        },
+        {
+          outcome: 'changed',
+          start: 0,
+          end: 20,
+          reason: 'a',
+          decidedAt: at(1)
+        },
+        {
+          outcome: 'changed',
+          start: null,
+          end: null,
+          reason: 'b',
+          decidedAt: at(2)
+        }
+      ],
+      null
+    );
+    assert.deepEqual(state, {
+      state: 'redact',
+      span: { start: 0, end: 20 },
+      reason: 'b'
+    });
+  });
 });
 
 describe('records', () => {
@@ -470,6 +507,67 @@ describe('the workbench', () => {
     assert.equal(summary.attestedAt, null);
     const [party] = await thirdPartiesFor(org.id, request.id);
     assert.equal(party.toConfirm, 1);
+
+    // Confirming twice decides once: a second decision would read as a change.
+    const confirm = () =>
+      confirmMentions({
+        organisationId: org.id,
+        recordId: record.id,
+        thirdPartyId: patel.id,
+        redactionIds: [mention.id],
+        actor: SYSTEM
+      });
+    assert.equal(await confirm(), 1);
+    assert.equal(await confirm(), 0);
+    const loaded = await loadRecord(org.id, record.id);
+    const confirmed = loaded!.redactions.find(
+      (r) => r.redaction.id === mention.id
+    )!;
+    assert.equal(confirmed.state, 'disclose');
+    assert.equal(confirmed.decisions.length, 2);
+  });
+
+  it('clears a statement that the output was checked by eye when the decision about a person changes', async () => {
+    const { org, request, record } = await world();
+    const person = await addThirdParty({
+      organisationId: org.id,
+      requestId: request.id,
+      label: 'Neighbour',
+      actor: SYSTEM
+    });
+    await addMention({
+      organisationId: org.id,
+      recordId: record.id,
+      thirdPartyId: person.id,
+      ...span('Mr Patel'),
+      special: false,
+      actor: SYSTEM
+    });
+    await db
+      .update(dsrRecords)
+      .set({
+        checkedByEyeAt: new Date(),
+        checkedByEyeByLabel: 'reviewer'
+      })
+      .where(eq(dsrRecords.id, record.id));
+    await decideThirdParty({
+      organisationId: org.id,
+      thirdPartyId: person.id,
+      capacity: 'private',
+      para17: null,
+      information: null,
+      consent: 'refused',
+      consentNote: null,
+      decision: 'redact',
+      rationale: 'Refused consent.',
+      actor: SYSTEM
+    });
+    const [row] = await db
+      .select()
+      .from(dsrRecords)
+      .where(eq(dsrRecords.id, record.id));
+    assert.equal(row.checkedByEyeAt, null);
+    assert.equal(row.checkedByEyeByLabel, null);
   });
 
   it('keeps every decision, needing reasons to disclose or change one', async () => {
@@ -501,6 +599,19 @@ describe('the workbench', () => {
     const loaded = await loadRecord(org.id, record.id);
     assert.equal(loaded?.redactions[0].decisions.length, 2);
     assert.equal(loaded?.redactions[0].state, 'disclose');
+
+    // The third-party paragraph is decided once, about the person.
+    await assert.rejects(
+      decideRedaction({
+        organisationId: org.id,
+        redactionId: r.id,
+        outcome: 'changed',
+        reason: 'exemption:sch2_p16',
+        rationale: 'It is about the neighbour.',
+        actor: SYSTEM
+      }),
+      /add them to the third parties/
+    );
   });
 
   it('withholds a whole record only with a provision and a reason, and s.24 only for an FOI authority with the decision recorded', async () => {

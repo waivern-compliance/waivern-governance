@@ -32,9 +32,13 @@ export function stateOf(
   decisions: readonly Decision[],
   thirdParty: ThirdParty | null
 ): { state: RedactionState; span: Span; reason: string | null } {
-  const latest = [...decisions].sort(
+  const sorted = [...decisions].sort(
     (a, b) => a.decidedAt.getTime() - b.decidedAt.getTime()
-  )[decisions.length - 1];
+  );
+  const latest = sorted[sorted.length - 1];
+  // A decision that keeps or changes only the reason carries no span: the
+  // span is the last one any decision set.
+  const spanned = sorted.findLast((d) => d.start !== null && d.end !== null);
   const own = { start: redaction.start, end: redaction.end };
   if (!latest) return { state: 'pending', span: own, reason: null };
   if (redaction.thirdPartyId) {
@@ -46,10 +50,7 @@ export function stateOf(
     )
       return { state: 'pending', span: own, reason: null };
   }
-  const span =
-    latest.start !== null && latest.end !== null
-      ? { start: latest.start, end: latest.end }
-      : own;
+  const span = spanned ? { start: spanned.start!, end: spanned.end! } : own;
   return {
     state: latest.outcome === 'disclose' ? 'disclose' : 'redact',
     span,

@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray } from 'drizzle-orm';
+import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 
 import { db, withOrganisation } from '@/db/client';
 import { dsrRecords, dsrRedactions, dsrThirdParties } from '@/db/schema';
@@ -132,7 +132,6 @@ export async function decideThirdParty(input: {
         input.organisationId,
         party.requestId
       );
-      const decidedAt = new Date();
       const [after] = await tx
         .update(dsrThirdParties)
         .set({
@@ -145,12 +144,16 @@ export async function decideThirdParty(input: {
           rationale,
           decidedBy: input.actor.actorUserId ?? null,
           decidedByLabel: input.actor.actorLabel,
-          decidedAt
+          // The database's clock, as every mention decision uses: whether a
+          // mention was confirmed before or after this decision is decided by
+          // comparing the two.
+          decidedAt: sql`now()`
         })
         .where(eq(dsrThirdParties.id, party.id))
         .returning();
       // Every mention is confirmed again against the new decision, so every
-      // record mentioning them is no longer as its reviewer attested it.
+      // record mentioning them is no longer as its reviewer attested it, nor
+      // its output as it was compared by eye.
       const mentioned = await tx
         .selectDistinct({ recordId: dsrRedactions.recordId })
         .from(dsrRedactions)
@@ -159,7 +162,14 @@ export async function decideThirdParty(input: {
       if (ids.length > 0)
         await tx
           .update(dsrRecords)
-          .set({ attestedAt: null, attestedBy: null, attestedByLabel: null })
+          .set({
+            attestedAt: null,
+            attestedBy: null,
+            attestedByLabel: null,
+            checkedByEyeAt: null,
+            checkedByEyeBy: null,
+            checkedByEyeByLabel: null
+          })
           .where(inArray(dsrRecords.id, ids));
       await appendAuditEvent(tx, {
         ...input.actor,
