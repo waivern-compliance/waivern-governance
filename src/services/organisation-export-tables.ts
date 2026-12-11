@@ -176,6 +176,7 @@ export const TABLES: readonly TableRule[] = [
   own('ai_conversation'),
   child('ai_message', 'ai_conversation', 'conversation_id'),
   own('ai_suggestion'),
+  own('model_provider_terms'),
 
   // Breaches, requests and complaints.
   own('breach'),
