@@ -159,7 +159,7 @@ const MANUAL_UNSTRUCTURED_KIND: (typeof KINDS)[number] = {
     ['partly', 'Some of it not provided'],
     ['refused', 'None of it provided']
   ],
-  note: 'Paper not in a filing system, held by an FOI public authority. Section 24(5) lifts the duty to give access to it where the request does not describe it, or where complying would cost more than the appropriate maximum. The duty to say whether it is held stays (s.24(6)).'
+  note: 'Paper not in a filing system, held by an FOI public authority. Section 24(5) lifts the duty to give access to it where the request does not describe it, or where complying would cost more than the appropriate maximum. Under the cost condition the duty to say whether it is held stays (s.24(6)).'
 };
 
 const BASES = Object.keys(PROCESSING_BASIS_LABEL) as ProcessingBasis[];

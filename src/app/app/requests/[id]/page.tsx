@@ -1036,8 +1036,10 @@ function DecisionDetail({
           ? `Estimated ${m.hours} hours at £${m.hourlyRate}: £${m.total}, against £${m.appropriateMaximum}. `
           : ''}
         {m.confirmsHeld
-          ? 'They are told whether such data is held (s.24(6)).'
-          : `Not told whether it is held, because confirming alone would cost more: ${m.confirmationCostReason}`}
+          ? 'They are told whether such data is held.'
+          : m.condition === 'cost'
+            ? `Not told whether it is held, because confirming alone would cost more: ${m.confirmationCostReason}`
+            : 'Not told whether it is held: s.24(6) keeps that duty only where cost is the reason.'}
       </p>
     );
   }

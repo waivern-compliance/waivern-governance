@@ -562,7 +562,7 @@ export function ManualUnstructuredFields() {
         />
         <span>
           They are told whether manual unstructured data about them is held
-          (s.24(6))
+          {condition === 'cost' ? ' (required under s.24(6))' : ''}
         </span>
       </label>
       {!confirms && condition === 'cost' ? (
