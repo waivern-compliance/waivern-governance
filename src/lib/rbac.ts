@@ -31,7 +31,7 @@ export const ROLE_BLURB: Record<AppRole, string> = {
   ai_governance: 'The AI register and assessments over it',
   ai_governance_lead:
     'AI governance, plus the AI risk, supplier and equality templates and workflows',
-  approver: 'Decides approvals and accepts risk',
+  approver: 'Decides approvals, accepts risk and approves disclosures',
   contributor: 'Answers what is asked of them',
   auditor: 'Reads everything, changes nothing, exports the log'
 };
@@ -102,6 +102,14 @@ export const CAPABILITIES = [
    */
   'dsr.handle',
   /**
+   * Approve a disclosure to a data subject: the second person who looks at a
+   * subject access pack before it is released, and who must not be the one
+   * who submitted it. Given to approvers, so the DPO can be the second person
+   * without handling requests, and it reaches only the pack: the records and
+   * decisions in it, not the request register.
+   */
+  'dsr.approve_disclosure',
+  /**
    * Read and handle freedom of information requests. Separate from
    * `dsr.handle` so an organisation can give FOI to a different team; the
    * requester's name and address are still personal data, so not under
@@ -149,6 +157,7 @@ const ROLE_CAPABILITIES: Record<AppRole, readonly Capability[]> = {
     'concern.confidential',
     'contract.confidential',
     'dsr.handle',
+    'dsr.approve_disclosure',
     'foi.handle'
   ],
   privacy_analyst: [
@@ -193,7 +202,12 @@ const ROLE_CAPABILITIES: Record<AppRole, readonly Capability[]> = {
   // Deciding an approval and accepting a risk are the two acts that carry
   // personal accountability, so they sit on their own role rather than being
   // bundled into an administrative one.
-  approver: ['record.read', 'approval.decide', 'risk.accept'],
+  approver: [
+    'record.read',
+    'approval.decide',
+    'risk.accept',
+    'dsr.approve_disclosure'
+  ],
   // Contributors may send a section to somebody without an account, as they
   // always could: that is reaching outside, which a trial is refused.
   contributor: ['assessment.answer', 'contact.outside'],

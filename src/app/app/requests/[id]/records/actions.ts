@@ -7,7 +7,9 @@ import { refusable, type EditResult } from '@/lib/edit-result';
 import { NotPermitted, refusedUnless, requireCapability } from '@/lib/session';
 import {
   addRecord,
+  addRecordOutput,
   attestRecord,
+  checkRecordByEye,
   disposeRecord,
   dsarEntityOf,
   recordOpened,
@@ -127,12 +129,19 @@ export async function disposeRecordAction(
   const result = await refusable(async () => {
     if (!DISPOSITIONS.includes(disposition))
       throw new Error('Choose what happens to the record.');
+    const withholdReason = formData.get('withholdReason') === 'on';
+    const reasonWithheld = text(formData.get('reasonWithheld'));
+    if (withholdReason && !reasonWithheld)
+      throw new Error(
+        'Say why telling them the provision would undermine its purpose.'
+      );
     await disposeRecord({
       organisationId: active.membership.organisationId,
       recordId,
       disposition,
       reason: text(formData.get('reason')) || null,
       rationale: text(formData.get('rationale')) || null,
+      reasonWithheld: withholdReason ? reasonWithheld : null,
       actor: actorOf(active)
     });
   });
@@ -154,6 +163,62 @@ export async function attestRecordAction(
     };
   const result = await refusable(() =>
     attestRecord({
+      organisationId: active.membership.organisationId,
+      recordId,
+      actor: actorOf(active)
+    })
+  );
+  revalidate(requestId, recordId);
+  return result;
+}
+
+/** The manual route: the record redacted outside the platform, uploaded to be released in its place. */
+export async function uploadOutputAction(
+  recordId: string,
+  _prev: EditResult,
+  formData: FormData
+): Promise<EditResult> {
+  const { active, requestId, entityId } = await handler({ recordId });
+  const refusal = await refusedUnless('file.upload', { entityId });
+  if (refusal) return refusal;
+  const file = formData.get('file');
+  if (!(file instanceof File) || file.size === 0)
+    return { ok: false, message: 'Choose the redacted file.' };
+  let message = '';
+  const result = await refusable(async () => {
+    const { readable, byEye } = await addRecordOutput({
+      organisationId: active.membership.organisationId,
+      recordId,
+      filename: file.name,
+      contentType: file.type,
+      content: Buffer.from(await file.arrayBuffer()),
+      actor: actorOf(active)
+    });
+    message = !byEye
+      ? 'Uploaded. The leak check reads it when the disclosure is submitted.'
+      : readable
+        ? 'Uploaded. The original had no text to search for, so compare the two yourself and say so below.'
+        : 'Uploaded, but its text cannot be read, so the leak check cannot rely on it: compare it with the original and say so below.';
+  });
+  revalidate(requestId, recordId);
+  return result?.ok ? { ok: true, message } : result;
+}
+
+/** "Image only, checked by eye": the reviewer's statement under their name. */
+export async function checkByEyeAction(
+  recordId: string,
+  _prev: EditResult,
+  formData: FormData
+): Promise<EditResult> {
+  const { active, requestId } = await handler({ recordId });
+  if (formData.get('statement') !== 'on')
+    return {
+      ok: false,
+      message:
+        'Tick the statement if it is true. It is recorded under your name.'
+    };
+  const result = await refusable(() =>
+    checkRecordByEye({
       organisationId: active.membership.organisationId,
       recordId,
       actor: actorOf(active)

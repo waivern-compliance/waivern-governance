@@ -190,6 +190,8 @@ export const TABLES: readonly TableRule[] = [
   own('dsr_redaction'),
   own('dsr_redaction_decision'),
   own('dsr_open'),
+  own('dsr_disclosure'),
+  own('dsr_disclosure_check'),
   own('form_appearance'),
   own('form_appearance_logo', {
     file: {

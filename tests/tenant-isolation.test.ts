@@ -25,6 +25,7 @@ import { db, sql as pg, withOrganisation } from '@/db/client';
 import {
   aiConversations,
   auditEvents,
+  dsrDisclosures,
   entities,
   entityErasures,
   memberships,
@@ -63,6 +64,7 @@ import * as cyberSvc from '@/services/cyber-essentials';
 import * as dsr from '@/services/data-subject-requests';
 import * as documentsSvc from '@/services/documents';
 import * as domains from '@/services/domains';
+import * as disclosureSvc from '@/services/dsar-disclosure';
 import * as dsarRecords from '@/services/dsar-records';
 import * as dsarRedactions from '@/services/dsar-redactions';
 import * as dsarThirdParties from '@/services/dsar-third-parties';
@@ -318,6 +320,29 @@ async function populated() {
     rationale: 'x',
     actor: SYSTEM
   });
+  // A disclosure waiting for approval, inserted as it stands rather than
+  // built: what matters here is that A cannot reach it.
+  const [dsarPack] = await db
+    .insert(dsrDisclosures)
+    .values({
+      organisationId: id,
+      requestId: subjectRequest.id,
+      version: 1,
+      status: 'awaiting_approval',
+      manifest: {
+        records: [],
+        markerShowsReason: false,
+        letterSha256: 'x',
+        scheduleSha256: 'x'
+      },
+      manifestSha256: 'x',
+      leakCheck: { checkedAt: new Date().toISOString(), outputs: [] },
+      sampleSeed: 'seed',
+      letterText: "B's letter to B's requester",
+      packSha256: 'x',
+      submittedByLabel: 'B'
+    })
+    .returning();
   const intakeLink = await dsrIntake.issueIntakeLink({
     organisationId: id,
     entityId: o.entity.id,
@@ -782,6 +807,7 @@ async function populated() {
     dsarParty,
     dsarMention,
     dsarRedaction,
+    dsarPack,
     foiEntity,
     foiRequest,
     foiConvertedDsr,
@@ -1137,6 +1163,45 @@ describe("reading another organisation's records", () => {
       () =>
         dsarRecords.dsarEntityOf(A.org.id, { redactionId: B.dsarRedaction.id })
     ],
+    [
+      'dsar disclosureFor',
+      () => disclosureSvc.disclosureFor(A.org.id, B.subjectRequest.id)
+    ],
+    [
+      'dsar disclosureReview',
+      () =>
+        disclosureSvc.disclosureReview({
+          organisationId: A.org.id,
+          disclosureId: B.dsarPack.id,
+          viewerUserId: A.owner.user.id
+        })
+    ],
+    [
+      'dsar disclosureEntityOf',
+      () => disclosureSvc.disclosureEntityOf(A.org.id, B.dsarPack.id)
+    ],
+    [
+      'dsar currentDisclosure',
+      () => disclosureSvc.currentDisclosure(A.org.id, B.subjectRequest.id)
+    ],
+    [
+      'dsar inDisclosureUnderReview',
+      () =>
+        disclosureSvc.inDisclosureUnderReview(A.org.id, {
+          subjectType: 'dsr_disclosure',
+          subjectId: B.dsarPack.id
+        })
+    ],
+    [
+      'dsar inDisclosureUnderReview a record',
+      () =>
+        disclosureSvc.inDisclosureUnderReview(A.org.id, {
+          subjectType: 'dsr_record',
+          subjectId: B.dsarRecord.id
+        })
+    ],
+    // A's own setting: B's is never read.
+    ['dsar markerShowsReason', () => disclosureSvc.markerShowsReason(A.org.id)],
     [
       'dsarEntityOf a third party',
       () => dsarRecords.dsarEntityOf(A.org.id, { thirdPartyId: B.dsarParty.id })
@@ -1682,6 +1747,94 @@ describe("changing another organisation's records", () => {
           requestId: B.subjectRequest.id,
           organisationId: A.org.id,
           step: 'requested',
+          actor: as()
+        })
+    ],
+    [
+      'dsar submitDisclosure',
+      () =>
+        disclosureSvc.submitDisclosure({
+          organisationId: A.org.id,
+          requestId: B.subjectRequest.id,
+          letterText: 'x',
+          actor: as()
+        })
+    ],
+    [
+      'dsar checkDisclosureItem',
+      () =>
+        disclosureSvc.checkDisclosureItem({
+          organisationId: A.org.id,
+          disclosureId: B.dsarPack.id,
+          itemId: B.dsarRecord.id,
+          actor: as()
+        })
+    ],
+    [
+      'dsar approveDisclosure',
+      () =>
+        disclosureSvc.approveDisclosure({
+          organisationId: A.org.id,
+          disclosureId: B.dsarPack.id,
+          actor: as()
+        })
+    ],
+    [
+      'dsar returnDisclosure',
+      () =>
+        disclosureSvc.returnDisclosure({
+          organisationId: A.org.id,
+          disclosureId: B.dsarPack.id,
+          reason: 'x',
+          actor: as()
+        })
+    ],
+    [
+      'dsar releaseDisclosure',
+      () =>
+        disclosureSvc.releaseDisclosure({
+          organisationId: A.org.id,
+          disclosureId: B.dsarPack.id,
+          channel: 'email',
+          actor: as()
+        })
+    ],
+    [
+      'dsar packDownloaded',
+      () =>
+        disclosureSvc.packDownloaded({
+          organisationId: A.org.id,
+          disclosureId: B.dsarPack.id,
+          actor: as()
+        })
+    ],
+    [
+      'dsar setMarkerShowsReason (its own organisation only)',
+      () =>
+        disclosureSvc.setMarkerShowsReason({
+          organisationId: A.org.id,
+          value: true,
+          actor: as()
+        })
+    ],
+    [
+      'dsar addRecordOutput',
+      () =>
+        dsarRecords.addRecordOutput({
+          organisationId: A.org.id,
+          recordId: B.dsarRecord.id,
+          filename: 'x.txt',
+          contentType: 'text/plain',
+          content: Buffer.from('x'),
+          actor: as()
+        })
+    ],
+    [
+      'dsar checkRecordByEye',
+      () =>
+        dsarRecords.checkRecordByEye({
+          organisationId: A.org.id,
+          recordId: B.dsarRecord.id,
           actor: as()
         })
     ],
@@ -4763,6 +4916,8 @@ const NOT_TENANT_SCOPED: Record<string, string> = {
     "takes the caller's transaction and reads the record by the organisation it is given; exercised through every dsar write above",
   'dsar-records.clearAttestation':
     "updates the record it is handed, which the caller read with lockedRecord inside the organisation's transaction",
+  'data-subject-requests.recordResponse':
+    "takes the caller's transaction and locks the request by the organisation it is given; exercised through respondToRequest and releaseDisclosure above",
   'dsar-records.redactionStates':
     "reads by record ids the caller already scoped, with the caller's executor inside withOrganisation; exercised through loadRecord and recordsFor",
   // The checks themselves, exercised by every linking test above.

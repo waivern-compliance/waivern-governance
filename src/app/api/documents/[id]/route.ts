@@ -9,6 +9,10 @@ import {
   readDocument,
   recordDownload
 } from '@/services/documents';
+import {
+  inDisclosureUnderReview,
+  packDownloaded
+} from '@/services/dsar-disclosure';
 
 export const dynamic = 'force-dynamic';
 
@@ -62,12 +66,22 @@ export async function GET(
 
   // A record found for a subject access request is the requester's personal
   // data, and often other people's: for those who handle requests, not for
-  // everyone who reads the registers.
-  const capability =
-    document.subjectType === 'dsr_record' ? 'dsr.handle' : 'record.read';
-  if (
-    !can(active.membership.grants, capability, document.entityId ?? undefined)
-  ) {
+  // everyone who reads the registers. The person approving a disclosure sees
+  // the records and the pack of a disclosure put in front of them, and no
+  // others.
+  const entity = document.entityId ?? undefined;
+  const subjectAccess =
+    document.subjectType === 'dsr_record' ||
+    document.subjectType === 'dsr_disclosure';
+  const allowed = subjectAccess
+    ? can(active.membership.grants, 'dsr.handle', entity) ||
+      (can(active.membership.grants, 'dsr.approve_disclosure', entity) &&
+        (await inDisclosureUnderReview(
+          active.membership.organisationId,
+          document
+        )))
+    : can(active.membership.grants, 'record.read', entity);
+  if (!allowed) {
     return NextResponse.json(
       { error: 'Not part of your access' },
       { status: 403 }
@@ -87,15 +101,22 @@ export async function GET(
     );
   }
 
+  const actor = {
+    actorKind: 'user' as const,
+    actorUserId: active.userId,
+    actorLabel: active.email
+  };
   await recordDownload({
     organisationId: active.membership.organisationId,
     document,
-    actor: {
-      actorKind: 'user',
-      actorUserId: active.userId,
-      actorLabel: active.email
-    }
+    actor
   });
+  if (document.subjectType === 'dsr_disclosure')
+    await packDownloaded({
+      organisationId: active.membership.organisationId,
+      disclosureId: document.subjectId,
+      actor
+    });
 
   return new NextResponse(new Uint8Array(document.content), {
     status: 200,

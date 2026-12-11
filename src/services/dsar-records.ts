@@ -85,12 +85,33 @@ export async function lockedRecord(
   return { record, request };
 }
 
-/** A change to what is decided about a record undoes its reviewer's statement that it was read in full. */
-export async function clearAttestation(tx: Tx, record: DsarRecord) {
-  if (!record.attestedAt) return false;
+/**
+ * A change to what is decided about a record undoes its reviewer's statement
+ * that it was read in full. A change to its redactions also undoes any
+ * statement that its output was checked by eye against them; deciding what
+ * happens to the record as a whole leaves its output as it was.
+ */
+export async function clearAttestation(
+  tx: Tx,
+  record: DsarRecord,
+  opts: { outputUnchanged?: boolean } = {}
+) {
+  const eye = !opts.outputUnchanged && Boolean(record.checkedByEyeAt);
+  if (!record.attestedAt && !eye) return false;
   await tx
     .update(dsrRecords)
-    .set({ attestedAt: null, attestedBy: null, attestedByLabel: null })
+    .set({
+      attestedAt: null,
+      attestedBy: null,
+      attestedByLabel: null,
+      ...(eye
+        ? {
+            checkedByEyeAt: null,
+            checkedByEyeBy: null,
+            checkedByEyeByLabel: null
+          }
+        : {})
+    })
     .where(eq(dsrRecords.id, record.id));
   return true;
 }
@@ -455,9 +476,15 @@ export async function disposeRecord(input: {
   disposition: Disposition;
   reason?: string | null;
   rationale?: string | null;
+  /** For a withheld record: why telling the requester the provision would undermine its purpose. */
+  reasonWithheld?: string | null;
   actor: Actor;
 }) {
   const rationale = input.rationale?.trim() || null;
+  const reasonWithheld =
+    input.disposition === 'withhold'
+      ? input.reasonWithheld?.trim() || null
+      : null;
   return withOrganisation(input.organisationId, () =>
     db.transaction(async (tx) => {
       const { record, request } = await lockedRecord(
@@ -467,9 +494,9 @@ export async function disposeRecord(input: {
       );
       let reason: string | null = null;
       if (input.disposition === 'release') {
-        if (record.textStatus !== 'read')
+        if (record.textStatus !== 'read' && !record.outputDocumentId)
           throw new RecordRefused(
-            'This record could not be read, so it cannot be regenerated with redactions. Withhold it, or redact it outside the platform and upload the result.'
+            'This record could not be read, so it cannot be regenerated with redactions. Withhold it, or redact it outside the platform and upload the result first.'
           );
       } else {
         if (!rationale)
@@ -517,13 +544,16 @@ export async function disposeRecord(input: {
             'Record the s.24 decision on the request first: which condition applies, or the cost estimate.'
           );
       }
-      const cleared = await clearAttestation(tx, record);
+      const cleared = await clearAttestation(tx, record, {
+        outputUnchanged: true
+      });
       await tx
         .update(dsrRecords)
         .set({
           disposition: input.disposition,
           dispositionReason: reason,
           dispositionRationale: rationale,
+          dispositionReasonWithheld: reasonWithheld,
           disposedBy: input.actor.actorUserId ?? null,
           disposedAt: new Date()
         })
@@ -542,7 +572,185 @@ export async function disposeRecord(input: {
           reason,
           provision: reason ? reasonFor(request, reason)?.provision : null,
           rationale,
+          reasonWithheld: Boolean(reasonWithheld),
           attestationCleared: cleared
+        }
+      });
+    })
+  );
+}
+
+/** What a record redacted outside the platform may be uploaded as: what the leak check can read in full. */
+export const OUTPUT_TYPES = new Map([
+  ['application/pdf', 'PDF'],
+  ['text/plain', 'Plain text']
+]);
+
+/**
+ * The manual route: the record redacted in the reviewer's own tool, uploaded
+ * to be released in place of one generated from its text. It is checked like
+ * any upload, and leak-checked with the rest of the disclosure. A later
+ * upload replaces it; each is kept as a document.
+ */
+export async function addRecordOutput(input: {
+  organisationId: string;
+  recordId: string;
+  filename: string;
+  contentType: string;
+  content: Buffer;
+  actor: Actor;
+}) {
+  await refuseDuringTrial(input.organisationId, 'file.upload');
+  if (!OUTPUT_TYPES.has(input.contentType))
+    throw new RecordRefused(
+      'Upload the redacted record as a PDF or a plain text file: the leak check reads those in full. Word and Excel files can hide text in headers, comments and earlier revisions.'
+    );
+  const [{ entityId, requestId }] = await withOrganisation(
+    input.organisationId,
+    () =>
+      db
+        .select({
+          entityId: dataSubjectRequests.entityId,
+          requestId: dsrRecords.requestId
+        })
+        .from(dsrRecords)
+        .innerJoin(
+          dataSubjectRequests,
+          eq(dataSubjectRequests.id, dsrRecords.requestId)
+        )
+        .where(
+          and(
+            eq(dsrRecords.id, input.recordId),
+            eq(dsrRecords.organisationId, input.organisationId)
+          )
+        )
+  ).then((rows) => {
+    if (!rows.length) throw new RecordRefused('No such record.');
+    return rows;
+  });
+  const file = await checkFile({
+    organisationId: input.organisationId,
+    entityId,
+    filename: input.filename,
+    contentType: input.contentType,
+    content: input.content,
+    actor: input.actor,
+    auditAs: { subjectType: 'data_subject_request', subjectId: requestId }
+  });
+  const readable = textFrom(file.contentType, file.content, {
+    whole: true
+  }).ok;
+  return withOrganisation(input.organisationId, () =>
+    db.transaction(async (tx) => {
+      const { record, request } = await lockedRecord(
+        tx,
+        input.organisationId,
+        input.recordId
+      );
+      const document = await insertDocument(tx, {
+        organisationId: input.organisationId,
+        entityId: request.entityId,
+        subjectType: 'dsr_record',
+        subjectId: record.id,
+        file,
+        hashFilename: true,
+        actor: input.actor
+      });
+      const cleared = await clearAttestation(tx, record);
+      await tx
+        .update(dsrRecords)
+        .set({
+          outputDocumentId: document.id,
+          outputReadable: readable,
+          checkedByEyeBy: null,
+          checkedByEyeByLabel: null,
+          checkedByEyeAt: null
+        })
+        .where(eq(dsrRecords.id, record.id));
+      await appendAuditEvent(tx, {
+        ...input.actor,
+        organisationId: input.organisationId,
+        entityId: request.entityId,
+        action: 'dsr_record.output_uploaded',
+        subjectType: 'data_subject_request',
+        subjectId: request.id,
+        before: { record: record.id, output: record.outputDocumentId },
+        after: {
+          record: record.id,
+          output: document.id,
+          sha256: file.sha256,
+          contentType: file.contentType,
+          readable,
+          attestationCleared: cleared
+        }
+      });
+      return {
+        readable,
+        byEye: needsCheckingByEye({
+          ...record,
+          outputDocumentId: document.id,
+          outputReadable: readable
+        })
+      };
+    })
+  );
+}
+
+/** Whether a record's output can only be checked by a person: the leak check cannot read it, or has nothing to search for. */
+export function needsCheckingByEye(
+  record: Pick<DsarRecord, 'outputDocumentId' | 'outputReadable' | 'textStatus'>
+): boolean {
+  return Boolean(
+    record.outputDocumentId &&
+    (record.outputReadable === false || record.textStatus !== 'read')
+  );
+}
+
+/**
+ * "Image only, checked by eye": the reviewer compared an output the leak check
+ * cannot rely on against the original, and says so under their name. The
+ * record is then shown in full to the approver, and the schedule says it was
+ * checked by a person.
+ */
+export async function checkRecordByEye(input: {
+  organisationId: string;
+  recordId: string;
+  actor: Actor;
+}) {
+  return withOrganisation(input.organisationId, () =>
+    db.transaction(async (tx) => {
+      const { record, request } = await lockedRecord(
+        tx,
+        input.organisationId,
+        input.recordId
+      );
+      if (!needsCheckingByEye(record))
+        throw new RecordRefused(
+          record.outputDocumentId
+            ? 'The leak check can read this output, so it is checked by machine.'
+            : 'Upload the record redacted outside the platform first.'
+        );
+      const at = new Date();
+      await tx
+        .update(dsrRecords)
+        .set({
+          checkedByEyeBy: input.actor.actorUserId ?? null,
+          checkedByEyeByLabel: input.actor.actorLabel,
+          checkedByEyeAt: at
+        })
+        .where(eq(dsrRecords.id, record.id));
+      await appendAuditEvent(tx, {
+        ...input.actor,
+        organisationId: input.organisationId,
+        entityId: request.entityId,
+        action: 'dsr_record.checked_by_eye',
+        subjectType: 'data_subject_request',
+        subjectId: request.id,
+        after: {
+          record: record.id,
+          output: record.outputDocumentId,
+          statement:
+            'I compared the redacted output with the original, and everything decided to be left out is left out.'
         }
       });
     })
