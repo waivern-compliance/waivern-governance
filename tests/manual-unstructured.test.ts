@@ -90,14 +90,13 @@ describe('s.24(5)-(6)', () => {
     );
   });
 
-  it('keeps the duty to confirm where the request does not describe the data', () => {
-    assert.throws(
-      () =>
-        cleanManualUnstructured(
-          { condition: 'no_description', confirmsHeld: false },
-          FOI
-        ),
-      /Tell them whether/
+  it('does not require confirming the data is held where the request does not describe it', () => {
+    assert.deepEqual(
+      cleanManualUnstructured(
+        { condition: 'no_description', confirmsHeld: false },
+        FOI
+      ),
+      { condition: 'no_description', confirmsHeld: false }
     );
     assert.deepEqual(
       cleanManualUnstructured(

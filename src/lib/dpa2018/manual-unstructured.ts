@@ -10,7 +10,8 @@
  * - (b) the authority estimates that complying, so far as it relates to that
  *   data, would cost more than the appropriate maximum.
  * Under (b) the duty to confirm whether such data is processed remains,
- * unless confirming alone would cost more than the maximum (s.24(6)).
+ * unless confirming alone would cost more than the maximum (s.24(6)). Under
+ * (a) it does not: s.24(6) names (b) only.
  *
  * The estimate is made under the regulations under FOIA s.12(5) (s.24(7)):
  * S.I. 2004/3244, staff time at £25 an hour. No regulations prescribing a
@@ -43,9 +44,10 @@ export type ManualUnstructured = {
   appropriateMaximum?: number;
   centralGovernment?: boolean;
   /**
-   * s.24(6): whether the person has been, or will be, told whether such data
-   * about them is processed. Refusing to confirm needs the cost of confirming
-   * alone to exceed the maximum, said in words.
+   * Whether the person has been, or will be, told whether such data about
+   * them is processed. Under the cost condition s.24(6) keeps that duty, so
+   * not confirming needs the cost of confirming alone to exceed the maximum,
+   * said in words; under (a) it is not required.
    */
   confirmsHeld: boolean;
   confirmationCostReason?: string | null;
@@ -91,13 +93,9 @@ export function cleanManualUnstructured(
       ? input.confirmationCostReason.trim()
       : '';
 
-  if (condition === 'no_description') {
-    if (!confirmsHeld)
-      throw new ManualUnstructuredRefused(
-        'Where the request does not describe the data, s.24(5) lifts only the duty to give access. Tell them whether such data is held, and how they could describe it.'
-      );
-    return { condition, confirmsHeld: true };
-  }
+  // s.24(6) keeps the duty to confirm for the cost condition only: under
+  // (5)(a) Article 15(1)-(3) fall away whole, confirmation included.
+  if (condition === 'no_description') return { condition, confirmsHeld };
 
   const hours = Number(input.hours);
   if (!Number.isFinite(hours) || hours <= 0)
