@@ -50,6 +50,7 @@ import * as routing from '@/services/approval-routing';
 import * as assessmentsSvc from '@/services/assessments';
 import * as assetTypesSvc from '@/services/asset-types';
 import * as assistant from '@/services/assistant';
+import * as assistantTerms from '@/services/assistant-terms';
 import * as atrs from '@/services/atrs';
 import * as adm from '@/services/automated-decisions';
 import * as breachesSvc from '@/services/breaches';
@@ -4469,6 +4470,14 @@ describe('lists', () => {
         ] as const,
         ['assistant.providerSummary', assistant.providerSummary(o)] as const,
         [
+          'assistantTerms.providerTermsSummary',
+          assistantTerms.providerTermsSummary(o)
+        ] as const,
+        [
+          'assistantTerms.processorChoices',
+          assistantTerms.processorChoices(o)
+        ] as const,
+        [
           'atrs.systemsWithCurrentRecord',
           atrs.systemsWithCurrentRecord(o)
         ] as const,
@@ -5079,6 +5088,10 @@ const NOT_TENANT_SCOPED: Record<string, string> = {
   'access.inviteMember':
     "covered by the entity link test; creates a membership in the caller's organisation",
   'assistant.saveProvider': "configures the caller's own organisation",
+  'assistant-terms.confirmProviderTerms':
+    "confirms terms for the caller's own provider; a supplier or agreement of another organisation is refused (assistant-terms.test.ts)",
+  'assistant-terms.termsStand':
+    "called inside the caller's own transaction with the connection it has just read",
   'assistant.removeProvider': "configures the caller's own organisation",
   'assistant.forgetExpiredConversations':
     "deletes only the caller's own organisation's conversations",

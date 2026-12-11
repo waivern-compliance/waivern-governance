@@ -47,7 +47,8 @@ import { log } from '@/lib/log';
 import { scopeLabel } from '@/lib/risk/appetite';
 
 import { notifyAgreementChanges } from './agreement-notices';
-import { forgetExpiredConversations } from './assistant';
+import { forgetExpiredConversations, providerSummary } from './assistant';
+import { providerTermsSummary } from './assistant-terms';
 import { breachesNeedingAttention } from './breaches';
 import { complaintsNeedingAttention } from './complaints';
 import { finishRunningScans } from './consent-analyser';
@@ -131,6 +132,7 @@ export type SweepResult = {
   assetRenewalsRaised: number;
   appetiteReviewsRaised: number;
   policyReviewsRaised: number;
+  providerTermsReviewsRaised: number;
   documentsScanned: number;
   documentsQuarantined: number;
   webhooksDelivered: number;
@@ -1579,6 +1581,55 @@ async function raisePolicyReviews(organisationId: string): Promise<number> {
   return raised;
 }
 
+/**
+ * The model's confirmed terms for reading subject access records, a year on.
+ *
+ * Providers change their retention, training and data location terms, and
+ * a confirmation nobody revisits becomes a claim about a contract that no
+ * longer exists. Keyed on the confirmation, so confirming again ends it and
+ * the next review is a year from then.
+ */
+async function raiseProviderTermsReviews(
+  organisationId: string
+): Promise<number> {
+  const provider = await providerSummary(organisationId);
+  if (!provider?.surfaces.includes('dsar_redaction')) return 0;
+  const terms = await providerTermsSummary(organisationId);
+  if (!terms?.covers || terms.reviewDue > new Date()) return 0;
+
+  const [entity] = await db
+    .select({ id: entities.id })
+    .from(entities)
+    .where(
+      and(
+        eq(entities.organisationId, organisationId),
+        eq(entities.isDefault, true)
+      )
+    );
+  if (!entity) return 0;
+
+  let raised = 0;
+  await db.transaction(async (tx) => {
+    const task = await raiseTask(tx, {
+      organisationId,
+      entityId: entity.id,
+      type: 'review_assessment',
+      title: "Review the model's terms for reading subject access records",
+      description:
+        `Confirmed by ${terms.confirmedByLabel} on ${terms.confirmedAt.toISOString().slice(0, 10)}. ` +
+        "Check the provider's retention, training and data location terms still hold, " +
+        'and confirm them again under Settings, Assistant.',
+      subjectType: 'integration_connection',
+      subjectId: provider.connectionId,
+      assigneeRole: 'privacy_admin',
+      idempotencyKey: `provider-terms-review:${terms.id}`,
+      actor: SYSTEM
+    });
+    if (task) raised = 1;
+  });
+  return raised;
+}
+
 /** Few at a time: each is up to 10MB held in memory while it is scanned. */
 const SCAN_BATCH = 5;
 
@@ -1780,6 +1831,7 @@ export async function sweepOrganisation(
     assetRenewalsRaised: await raiseAssetRenewals(organisationId),
     appetiteReviewsRaised: await raiseAppetiteReviews(organisationId),
     policyReviewsRaised: await raisePolicyReviews(organisationId),
+    providerTermsReviewsRaised: await raiseProviderTermsReviews(organisationId),
     documentsScanned: 0,
     documentsQuarantined: 0,
     webhooksDelivered: 0,

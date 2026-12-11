@@ -42,6 +42,14 @@ const SURFACES: Array<{ id: string; label: string; note: string }> = [
       "Sees the field list, the file's header row and up to three sample rows, redacted, " +
       'when somebody asks it to; for case history, the header row only. Its suggestion is ' +
       'checked by the person before anything is previewed.'
+  },
+  {
+    id: 'dsar_redaction',
+    label: 'Reading subject access records',
+    note:
+      'Sees the text of records found for a subject access request, one record at a time, when somebody asks it to, ' +
+      "with the requester's name and identifiers replaced. Suggests redactions a person decides one by one. " +
+      "Needs the provider's terms confirmed below, and switches off if the endpoint or model changes."
   }
 ];
 
