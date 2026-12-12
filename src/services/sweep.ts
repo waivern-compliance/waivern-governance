@@ -59,6 +59,7 @@ import {
   objectionReviewThreshold,
   requestsNeedingAttention
 } from './data-subject-requests';
+import { workReadingQueue } from './dsar-read-queue';
 import { pruneIntakeAttempts } from './dsr-intake';
 import { forgetOldEmails } from './email-log';
 import { anyEntityUnderDataProtectionLaw } from './entities';
@@ -135,6 +136,8 @@ export type SweepResult = {
   providerTermsReviewsRaised: number;
   documentsScanned: number;
   documentsQuarantined: number;
+  recordsRead: number;
+  recordsNotRead: number;
   webhooksDelivered: number;
   webhooksFailed: number;
   notificationsEmailed: number;
@@ -1630,6 +1633,9 @@ async function raiseProviderTermsReviews(
   return raised;
 }
 
+/** How long one organisation's subject access reading may hold up the sweep. */
+const READING_BUDGET_MS = 5 * 60_000;
+
 /** Few at a time: each is up to 10MB held in memory while it is scanned. */
 const SCAN_BATCH = 5;
 
@@ -1834,6 +1840,8 @@ export async function sweepOrganisation(
     providerTermsReviewsRaised: await raiseProviderTermsReviews(organisationId),
     documentsScanned: 0,
     documentsQuarantined: 0,
+    recordsRead: 0,
+    recordsNotRead: 0,
     webhooksDelivered: 0,
     webhooksFailed: 0,
     notificationsEmailed: 0,
@@ -1844,6 +1852,15 @@ export async function sweepOrganisation(
   const scanned = await scanStoredDocuments(organisationId);
   result.documentsScanned = scanned.scanned;
   result.documentsQuarantined = scanned.quarantined;
+
+  // Subject access records whose reading a restart or a crash left
+  // unfinished. Bounded, so one large request cannot hold up the sweep for
+  // every other organisation; the rest is read next time, or by the server.
+  const reading = await workReadingQueue(organisationId, {
+    budgetMs: READING_BUDGET_MS
+  });
+  result.recordsRead = reading.read;
+  result.recordsNotRead = reading.failed;
 
   // Delivery is attempted last: a subscriber that is slow or down must not
   // delay the governance work the sweep exists to do.

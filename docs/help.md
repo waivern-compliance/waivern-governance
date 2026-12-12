@@ -1222,6 +1222,8 @@ Everything found is a suggestion, shown in blue, with where it came from and, fo
 
 Every reading is recorded with the model, the version of its instructions, counts of what was replaced and found, and a hash of what was sent, never the text. If the model fails or its answer cannot be read, that is said on the record, and the record stays reviewable by hand.
 
+To read every record of a request at once, use Read every record on the records page, by the model or by pattern. The records are read in the background, so you can carry on working or leave; the page shows how many are waiting, being read and read, and lists any that could not be read with the reason. A record already read this way is not read again, so asking twice is safe, and a record whose reading failed can be asked for again. Stop reading the rest takes off the queue whatever has not started. Each record is read on behalf of the person who asked, and only while they can still handle the request; the reading is recorded under their name, as if they had read it on its own.
+
 ### Third parties
 
 Schedule 2 paragraph 16 is decided about a person, not a phrase. Add each person to the third parties panel with a label the team will recognise, then record once in what capacity they appear, whether paragraph 17 applies (a health, social work or education worker acting as such, where disclosure is treated as reasonable), where consent stands, and whether to disclose or redact, with the reasons weighed under paragraph 16(3).
