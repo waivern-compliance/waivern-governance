@@ -55,6 +55,22 @@ export default async function RecordsPage({
         (unreadable.get(r.unreadableReason ?? 'Unknown') ?? 0) + 1
       );
   const attested = records.filter((r) => r.attestedAt).length;
+  // Each attachment beneath the email it came in.
+  const children = new Map<string | null, typeof records>();
+  for (const r of records)
+    children.set(r.parentRecordId, [
+      ...(children.get(r.parentRecordId) ?? []),
+      r
+    ]);
+  const filenames = new Map(records.map((r) => [r.id, r.filename]));
+  const listed: Array<{ r: (typeof records)[number]; depth: number }> = [];
+  const visit = (parent: string | null, depth: number) => {
+    for (const r of children.get(parent) ?? []) {
+      listed.push({ r, depth });
+      visit(r.id, depth + 1);
+    }
+  };
+  visit(null, 0);
 
   return (
     <main className="mx-auto max-w-4xl space-y-8 px-6 py-12">
@@ -99,12 +115,16 @@ export default async function RecordsPage({
             scope={loaded.scope.map((s) => ({ id: s.id, label: s.label }))}
           />
           <p className="max-w-prose text-xs text-ink-soft">
-            Emails: print each one to PDF from your mail client, with its
-            headers showing (From, To, Cc, Date and Subject), since the people
-            they name are part of what you review. Save attachments separately
-            and add them too. Scans and photographs have no text to read, so
-            they are listed as unreadable: redact them outside the platform. Old
-            .doc and .xls files must be saved as .docx or .xlsx first.
+            Emails: add each message as an .eml or .msg file, or a mailbox
+            exported as MBOX, which is split into one record per message. The
+            From, To, Cc, Date and Subject lines are part of the text you
+            review, since the people they name are, and each attachment becomes
+            a record of its own beneath its email, scanned and read the same
+            way. An Outlook data file (.pst or .ost) is not read: export the
+            messages your search found from it. Scans and photographs have no
+            text to read, so they are listed as unreadable: redact them outside
+            the platform. Old .doc and .xls files must be saved as .docx or
+            .xlsx first.
           </p>
         </div>
       ) : null}
@@ -115,11 +135,17 @@ export default async function RecordsPage({
           <p className="text-sm text-ink-soft">None added yet.</p>
         ) : (
           <ul className="divide-y divide-line overflow-hidden rounded border border-line bg-surface">
-            {records.map((r) => (
+            {listed.map(({ r, depth }) => (
               <li
                 key={r.id}
                 className="space-y-1 px-4 py-3"
+                style={{ paddingLeft: `${1 + depth * 1.5}rem` }}
               >
+                {r.parentRecordId ? (
+                  <p className="text-xs text-ink-soft">
+                    Attached to {filenames.get(r.parentRecordId)}
+                  </p>
+                ) : null}
                 <div className="flex flex-wrap items-baseline justify-between gap-x-4">
                   <Link
                     href={`/app/requests/${request.id}/records/${r.id}`}

@@ -13,6 +13,9 @@
  * it stays testable on its own.
  */
 
+import { isMbox } from './email/mbox';
+import { isMsg } from './email/msg';
+
 const startsWith = (bytes: Buffer, signature: number[], at = 0) =>
   bytes.length >= at + signature.length &&
   signature.every((b, i) => bytes[at + i] === b);
@@ -50,6 +53,25 @@ function isUtf8Text(bytes: Buffer): boolean {
   }
 }
 
+/**
+ * An email: header fields from its first line, including at least one that
+ * every message has, and no NUL bytes among them.
+ */
+function isEml(bytes: Buffer): boolean {
+  const head = bytes.subarray(0, 64 * 1024).toString('latin1');
+  const end = head.search(/\r?\n\r?\n/);
+  const block = end < 0 ? head : head.slice(0, end);
+  return (
+    !block.includes('\0') &&
+    /^[!-9;-~]+:/.test(block) &&
+    /^(from|date|subject|message-id|mime-version):/im.test(block)
+  );
+}
+
+/** A Personal Storage Table (.pst or .ost), a whole Outlook mailbox. */
+export const isPst = (bytes: Buffer) =>
+  startsWith(bytes, [0x21, 0x42, 0x44, 0x4e]);
+
 const CHECKS: Record<string, (bytes: Buffer) => boolean> = {
   'application/pdf': isPdf,
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document': (
@@ -60,7 +82,10 @@ const CHECKS: Record<string, (bytes: Buffer) => boolean> = {
   'text/plain': isUtf8Text,
   'text/csv': isUtf8Text,
   'image/png': isPng,
-  'image/jpeg': isJpeg
+  'image/jpeg': isJpeg,
+  'message/rfc822': isEml,
+  'application/vnd.ms-outlook': isMsg,
+  'application/mbox': isMbox
 };
 
 /**

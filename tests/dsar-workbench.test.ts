@@ -85,7 +85,9 @@ async function world(
     requesterName: 'Ms Jones',
     actor: SYSTEM
   });
-  const record = await addRecord({
+  const {
+    records: [record]
+  } = await addRecord({
     organisationId: org.id,
     requestId: request.id,
     filename: 'letter.txt',
@@ -259,7 +261,9 @@ describe('records', () => {
 
   it('keeps an unreadable record and counts it by reason', async () => {
     const { org, request } = await world();
-    const scan = await addRecord({
+    const {
+      records: [scan]
+    } = await addRecord({
       organisationId: org.id,
       requestId: request.id,
       filename: 'scan.png',

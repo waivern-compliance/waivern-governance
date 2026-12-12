@@ -64,35 +64,11 @@ export async function checkFile(input: {
   actor: Actor;
   /** The record the refusal of an infected file is recorded against. */
   auditAs: { subjectType: StoredDocument['subjectType']; subjectId: string };
+  /** The types allowed here, where they are not the usual `ACCEPTED`. */
+  accepted?: ReadonlyMap<string, string>;
 }): Promise<CheckedFile> {
-  if (input.content.byteLength === 0) {
-    throw new UploadRefused('That file is empty.');
-  }
-  if (input.content.byteLength > MAX_BYTES) {
-    throw new UploadRefused(
-      `That file is ${(input.content.byteLength / 1024 / 1024).toFixed(1)}MB. ` +
-        `The limit is ${MAX_BYTES / 1024 / 1024}MB - link to it instead if it is genuinely that large.`
-    );
-  }
-  if (RETIRED.has(input.contentType)) {
-    throw new UploadRefused(
-      `${RETIRED.get(input.contentType)} files are no longer accepted. ` +
-        'Save it as PDF, .docx or .xlsx and attach that instead.'
-    );
-  }
-  if (!ACCEPTED.has(input.contentType)) {
-    throw new UploadRefused(
-      `${input.contentType || 'That file type'} is not accepted. ` +
-        `Allowed: ${[...new Set(ACCEPTED.values())].join(', ')}.`
-    );
-  }
-
-  if (!contentMatchesType(input.contentType, input.content)) {
-    throw new UploadRefused(
-      `Its contents are not a ${ACCEPTED.get(input.contentType)} file, whatever its name says. ` +
-        'It may be misnamed or damaged - open it and save it again in that format.'
-    );
-  }
+  const refusal = refusalOf(input.contentType, input.content, input.accepted);
+  if (refusal) throw new UploadRefused(refusal);
 
   const sha256 = createHash('sha256').update(input.content).digest('hex');
   // Kept as sent, minus any path a browser included.
@@ -154,6 +130,39 @@ export async function checkFile(input: {
     sha256,
     scan: { scannedAt: new Date(), scannerVersion: verdict.scanner }
   };
+}
+
+/**
+ * Why a file may not be stored, before any scan: its size, its type, or
+ * contents that are not what its type says. Null when it may be.
+ */
+export function refusalOf(
+  contentType: string,
+  content: Buffer,
+  accepted: ReadonlyMap<string, string> = ACCEPTED
+): string | null {
+  if (content.byteLength === 0) return 'That file is empty.';
+  if (content.byteLength > MAX_BYTES)
+    return (
+      `That file is ${(content.byteLength / 1024 / 1024).toFixed(1)}MB. ` +
+      `The limit is ${MAX_BYTES / 1024 / 1024}MB - link to it instead if it is genuinely that large.`
+    );
+  if (RETIRED.has(contentType))
+    return (
+      `${RETIRED.get(contentType)} files are no longer accepted. ` +
+      'Save it as PDF, .docx or .xlsx and attach that instead.'
+    );
+  if (!accepted.has(contentType))
+    return (
+      `${contentType || 'That file type'} is not accepted. ` +
+      `Allowed: ${[...new Set(accepted.values())].join(', ')}.`
+    );
+  if (!contentMatchesType(contentType, content))
+    return (
+      `Its contents are not a ${accepted.get(contentType)} file, whatever its name says. ` +
+      'It may be misnamed or damaged - open it and save it again in that format.'
+    );
+  return null;
 }
 
 /** Store a checked file against a record, in the caller's transaction. */

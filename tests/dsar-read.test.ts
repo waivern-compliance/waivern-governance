@@ -109,7 +109,9 @@ async function world(opts: { reading?: boolean } = {}) {
     requesterContact: 'jane.jones@example.test',
     actor: SYSTEM_ACTOR
   });
-  const record = await addRecord({
+  const {
+    records: [record]
+  } = await addRecord({
     organisationId: org.id,
     requestId: request.id,
     filename: 'letter.txt',
@@ -413,7 +415,9 @@ describe('reading a record', () => {
 
   it('treats an instruction inside a record as text', async () => {
     const { org, request } = await world();
-    const record = await addRecord({
+    const {
+      records: [record]
+    } = await addRecord({
       organisationId: org.id,
       requestId: request.id,
       filename: 'note.txt',

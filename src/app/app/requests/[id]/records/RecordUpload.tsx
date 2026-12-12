@@ -77,13 +77,13 @@ export function RecordUpload({
       <label className="block space-y-1">
         <Label
           text="Files"
-          hint="PDF, Word (.docx), Excel (.xlsx) or plain text, up to 10MB each."
+          hint="PDF, Word (.docx), Excel (.xlsx), plain text, or emails (.eml, .msg or an MBOX mailbox), up to 10MB each."
         />
         <input
           type="file"
           name="files"
           multiple
-          accept=".pdf,.docx,.xlsx,.txt,.csv,application/pdf,text/plain"
+          accept=".pdf,.docx,.xlsx,.txt,.csv,.eml,.msg,.mbox,application/pdf,text/plain,message/rfc822,application/vnd.ms-outlook,application/mbox"
           className={inputClass}
         />
       </label>

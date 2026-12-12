@@ -7,7 +7,8 @@ import {
   text,
   timestamp,
   uniqueIndex,
-  uuid
+  uuid,
+  type AnyPgColumn
 } from 'drizzle-orm/pg-core';
 
 import { jsonb } from '../jsonb';
@@ -115,7 +116,19 @@ export const dsrRecords = pgTable(
     scopeId: uuid('scope_id').references(() => dataSubjectRequestScope.id, {
       onDelete: 'set null'
     }),
-    /** The original, never altered. Set in the transaction that stores it. */
+    /**
+     * The email this was attached to, or the message it was inside. An
+     * attachment is a record of its own, read and decided like any other.
+     */
+    parentRecordId: uuid('parent_record_id').references(
+      (): AnyPgColumn => dsrRecords.id,
+      { onDelete: 'cascade' }
+    ),
+    /**
+     * The original, never altered. Set in the transaction that stores it,
+     * and never for an attachment of a type the platform does not keep,
+     * which is listed as unreadable and found in its email.
+     */
     documentId: uuid('document_id').references(() => documents.id, {
       onDelete: 'restrict'
     }),
@@ -191,6 +204,7 @@ export const dsrRecords = pgTable(
   },
   (t) => [
     index('dsr_record_request_idx').on(t.requestId, t.createdAt),
+    index('dsr_record_parent_idx').on(t.parentRecordId),
     // The same file twice on one request is one record.
     uniqueIndex('dsr_record_request_sha_key').on(t.requestId, t.sha256)
   ]
