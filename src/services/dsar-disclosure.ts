@@ -743,7 +743,6 @@ function counts(leak: LeakCheckResult) {
   };
 }
 
-/** The items this approver must look at, from what is decided now. */
 /** Where a rejected suggestion came from, in words for the approver. */
 function rejectedSource(g: Gathered, r: Gathered['rejected'][number]): string {
   if (r.origin === 'pattern') return `Pattern match: ${r.kind ?? 'identifier'}`;
@@ -756,6 +755,7 @@ function rejectedSource(g: Gathered, r: Gathered['rejected'][number]): string {
   return r.thirdPartyId ? `Marked as a mention ${where}` : `Redacted ${where}`;
 }
 
+/** The items this approver must look at, from what is decided now. */
 function itemsFor(g: Gathered, seed: string, approverUserId: string) {
   return reviewItems({
     seed,
