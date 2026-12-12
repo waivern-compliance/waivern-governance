@@ -42,6 +42,7 @@ import {
   returnDisclosure,
   submitDisclosure
 } from '@/services/dsar-disclosure';
+import { exemptionLog } from '@/services/dsar-exemption-log';
 import { proposeAcrossRecords } from '@/services/dsar-propagate';
 import { rejectSuggestion, suggestionsFor } from '@/services/dsar-read';
 import {
@@ -59,6 +60,7 @@ import {
   decideRedaction
 } from '@/services/dsar-redactions';
 import { addThirdParty, decideThirdParty } from '@/services/dsar-third-parties';
+import { exportExemptionLog } from '@/services/exports';
 
 const LETTER = `Dear Alex Example,
 
@@ -645,6 +647,32 @@ describe('submitting, approving and releasing a disclosure', () => {
       ['sch2_p16', 'sch2_p19']
     );
     assert.ok(decisions.every((d) => d.outcome === 'partly'));
+
+    // The exemption log: one row per provision, from what was approved,
+    // with the third party's consent and never the redacted text.
+    const log = await exemptionLog(w.org.id, null);
+    assert.deepEqual(
+      log.map((r) => [r.provision, r.passages, r.records, r.thirdParties]),
+      [
+        ['DPA 2018 Sch. 2 para 16', 1, 1, 1],
+        ['DPA 2018 Sch. 2 para 19', 1, 1, 0]
+      ]
+    );
+    const p16 = log[0];
+    assert.deepEqual(p16.consent, { refused: 1 });
+    assert.deepEqual(p16.rationales, ['Refused consent.']);
+    assert.deepEqual(p16.decidedBy, [w.handler.actor.actorLabel]);
+    assert.equal(log[1].approvedBy, w.approver.actor.actorLabel);
+    assert.deepEqual(log[1].rationales, [
+      'Legal advice to the council, privileged.'
+    ]);
+    assert.equal(log[1].notTold, 0);
+    assert.ok(!JSON.stringify(log).includes('Patel'));
+    assert.ok(!JSON.stringify(log).includes('solicitor advised'));
+    assert.deepEqual(await exemptionLog(w.org.id, []), []);
+    const csv = await exportExemptionLog(w.org.id, null);
+    assert.equal(csv.rows.length, 2);
+    assert.equal(csv.rows[0][11], '1 refused');
 
     // Nothing redacted, nor the record's filename, reached the audit trail.
     const events = await db

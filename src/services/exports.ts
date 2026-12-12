@@ -30,6 +30,7 @@ import {
   describeArt10,
   describeSchedule1
 } from '@/lib/dpa2018/schedule-1';
+import { consentWords } from '@/lib/dsar/exemption-log';
 import { JURISDICTION_SHORT } from '@/lib/dsr/statutory';
 import { OUTCOME_LABEL } from '@/lib/foi/report';
 import { REGIME } from '@/lib/foi/statutory';
@@ -49,6 +50,7 @@ import { breachRegister } from './breaches';
 import { contractRegister, type ContractViewer } from './contracts';
 import { libraryFor } from './countries';
 import { requestMetrics, requestRegister } from './data-subject-requests';
+import { exemptionLog } from './dsar-exemption-log';
 import { assetRegister } from './information-assets';
 import {
   decisionsOf,
@@ -88,6 +90,7 @@ export type Dataset =
   | 'contracts'
   | 'breaches'
   | 'requests'
+  | 'exemptions'
   | 'information-requests'
   | 'trends'
   | 'countries'
@@ -104,6 +107,7 @@ export const DATASET_LABEL: Record<Dataset, string> = {
   contracts: 'Supplier contracts',
   breaches: 'Breach register (Article 33(5))',
   requests: 'Data subject requests',
+  exemptions: 'Subject access exemption log',
   'information-requests': 'Freedom of information requests',
   trends: 'Trends by month',
   countries: 'Country library',
@@ -685,6 +689,7 @@ const DATASET_EXPORT: Record<
   contracts: exportContracts,
   breaches: exportBreaches,
   requests: exportRequests,
+  exemptions: exportExemptionLog,
   'information-requests': exportInformationRequests,
   trends: exportTrends,
   countries: (org) => exportCountries(org)
@@ -1255,6 +1260,58 @@ export async function exportRequests(
       )
     };
   });
+}
+
+/**
+ * The subject access exemption log (issue #117, section 4.8): one row per
+ * provision relied on in each released disclosure, for the regulator. Built
+ * from the released decisions; it never holds the redacted text.
+ */
+export async function exportExemptionLog(
+  organisationId: string,
+  entityIds: string[] | null
+) {
+  const rows = await exemptionLog(organisationId, entityIds);
+  return {
+    columns: [
+      'Reference',
+      'Entity',
+      'Law',
+      'Released',
+      'Disclosure version',
+      'Provision',
+      'Reason',
+      'Passages redacted',
+      'Records with redactions',
+      'Records withheld entirely',
+      'Third parties',
+      'Consent',
+      'Decided by',
+      'Approved by',
+      'Rationale',
+      'Requester told the reason'
+    ],
+    rows: rows.map((r) => [
+      r.reference,
+      r.entityName,
+      `${JURISDICTION_SHORT[r.jurisdiction]}${r.regime === 'dpa_part3' ? ', Part 3' : ''}`,
+      r.releasedAt,
+      r.version,
+      r.provision,
+      r.label,
+      r.passages,
+      r.records,
+      r.withheld,
+      r.thirdParties,
+      consentWords(r.consent),
+      r.decidedBy.join('; '),
+      r.approvedBy,
+      r.rationales.join(' | '),
+      r.notTold === 0
+        ? 'yes'
+        : `not for ${r.notTold}: ${r.notToldBecause.join(' | ')}`
+    ])
+  };
 }
 
 /**

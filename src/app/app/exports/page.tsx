@@ -26,6 +26,8 @@ const BLURB: Record<Dataset, string> = {
     'Every breach with both statutory decisions and the reasoning for each, including the ones judged not notifiable.',
   requests:
     'Every request from a data subject: rights, dates, the deadline, each decision with its reasoning, and whether it was answered on time. Who asked and what they wrote stay in Govern.',
+  exemptions:
+    'Every provision relied on in a released subject access disclosure: how many passages and records, the third parties and where their consent stood, who decided, who approved, why, and whether the requester was told. Never the redacted text.',
   'information-requests':
     'Every freedom of information request: the regimes, dates, the deadline, each decision and exemption with its reasoning, what the response came to, whether it was on time, and its reviews and any case before the regulator. Who asked, what they asked for and what was sent stay in Govern.',
   trends:
@@ -94,7 +96,7 @@ export default async function ExportsPage({
           .filter(
             (d) =>
               (d !== 'audit' || mayExportAudit) &&
-              (d !== 'requests' || mayExportRequests) &&
+              ((d !== 'requests' && d !== 'exemptions') || mayExportRequests) &&
               (d !== 'information-requests' || mayExportFoi)
           )
           .map((d) => (
