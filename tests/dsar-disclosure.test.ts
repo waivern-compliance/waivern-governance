@@ -11,6 +11,7 @@ import {
   documents,
   dsrDisclosures,
   dsrReadRuns,
+  dsrSuggestionDecisions,
   dsrSuggestions,
   entities,
   organisations,
@@ -35,6 +36,7 @@ import {
   recordRequest,
   respondToRequest
 } from '@/services/data-subject-requests';
+import { suggestionAcceptance, takenShare } from '@/services/dsar-acceptance';
 import {
   approveDisclosure,
   checkDisclosureItem,
@@ -1004,6 +1006,74 @@ describe('submitting, approving and releasing a disclosure', () => {
     assert.deepEqual(
       review!.full.map((i) => [i.id, i.why]),
       [[w.advice.id, 'changed']]
+    );
+  });
+});
+
+describe('how suggestions are taken up', () => {
+  it('counts taken and rejected by source and prompt version, for the entities handled', async () => {
+    const w = await ready();
+    const suggest = async (promptVersion: string, text: string) => {
+      const [run] = await db
+        .insert(dsrReadRuns)
+        .values({
+          organisationId: w.org.id,
+          requestId: w.request.id,
+          recordId: w.record.id,
+          textSha256: w.record.textSha256!,
+          model: 'test-model',
+          promptVersion,
+          requestedByLabel: w.handler.actor.actorLabel
+        })
+        .returning();
+      const [suggestion] = await db
+        .insert(dsrSuggestions)
+        .values({
+          organisationId: w.org.id,
+          requestId: w.request.id,
+          recordId: w.record.id,
+          runId: run.id,
+          origin: 'model',
+          category: 'third_party',
+          ...at(text),
+          quotedText: text,
+          quotedSha256: 'x',
+          modelReason: 'Could identify someone.'
+        })
+        .returning();
+      return suggestion;
+    };
+    const a = await suggest('v1', '3 May');
+    await suggest('v1', 'Mr Patel');
+    const b = await suggest('v2', '3 May');
+    await rejectSuggestion({
+      organisationId: w.org.id,
+      suggestionId: a.id,
+      rationale: 'The requester knows the date.',
+      actor: w.handler.actor
+    });
+    await db.insert(dsrSuggestionDecisions).values({
+      organisationId: w.org.id,
+      suggestionId: b.id,
+      outcome: 'taken',
+      redactionId: w.advice.id,
+      decidedByLabel: w.handler.actor.actorLabel
+    });
+
+    const rows = await suggestionAcceptance(w.org.id, null);
+    assert.deepEqual(
+      rows.map((r) => [r.promptVersion, r.suggested, r.taken, r.rejected]),
+      [
+        ['v2', 1, 1, 0],
+        ['v1', 2, 0, 1]
+      ]
+    );
+    assert.equal(takenShare(rows[1]), 0);
+    assert.equal(takenShare({ taken: 0, rejected: 0 }), null);
+    assert.deepEqual(await suggestionAcceptance(w.org.id, []), []);
+    assert.equal(
+      (await suggestionAcceptance(w.org.id, [crypto.randomUUID()])).length,
+      0
     );
   });
 });
