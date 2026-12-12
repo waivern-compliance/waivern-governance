@@ -202,6 +202,8 @@ const GATED: Record<string, (typeof TRIAL_WITHHELD)[number]> = {
   'src/app/app/admin/actions.ts confirmProviderTermsAction': 'contact.outside',
   'src/app/app/requests/[id]/records/actions.ts readRecordAction':
     'contact.outside',
+  'src/app/app/requests/[id]/records/actions.ts queueReadingAction':
+    'contact.outside',
   'src/app/app/admin/actions.ts inviteAction': 'member.manage',
   'src/app/app/admin/actions.ts revokeRoleAction': 'member.manage',
   'src/app/app/admin/actions.ts setActiveAction': 'member.manage',

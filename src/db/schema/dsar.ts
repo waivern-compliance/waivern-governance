@@ -1,3 +1,4 @@
+import { sql } from 'drizzle-orm';
 import {
   boolean,
   index,
@@ -403,6 +404,66 @@ export const dsrReadRuns = pgTable(
       .defaultNow()
   },
   (t) => [index('dsr_read_run_record_idx').on(t.recordId, t.createdAt)]
+);
+
+export const dsrReadJobStatus = pgEnum('dsr_read_job_status', [
+  'queued',
+  'running',
+  'done',
+  'failed',
+  'cancelled'
+]);
+
+/**
+ * A record waiting to be read, asked for with the rest of a request's records
+ * (issue #117, section 4.2). Reading a large request takes longer than anyone
+ * can wait on a page, so it runs off the request path: the server starts on
+ * the queue once the handler has their answer, and the sweep finishes what a
+ * restart or a crash left behind. At most one open job per record and mode,
+ * and a record already read by this model with these instructions is not
+ * queued again.
+ */
+export const dsrReadJobs = pgTable(
+  'dsr_read_job',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    organisationId: uuid('organisation_id')
+      .notNull()
+      .references(() => organisations.id, { onDelete: 'cascade' }),
+    requestId: uuid('request_id')
+      .notNull()
+      .references(() => dataSubjectRequests.id, { onDelete: 'cascade' }),
+    recordId: uuid('record_id')
+      .notNull()
+      .references(() => dsrRecords.id, { onDelete: 'cascade' }),
+    /** False to find identifiers by shape alone. */
+    withModel: boolean('with_model').notNull(),
+    status: dsrReadJobStatus('status').notNull().default('queued'),
+    attempts: integer('attempts').notNull().default(0),
+    /** The reading it produced, which carries any partial failure. */
+    runId: uuid('run_id').references(() => dsrReadRuns.id, {
+      onDelete: 'set null'
+    }),
+    /** Why it could not be read at all, in words for the handler. */
+    failure: text('failure'),
+    /** Whose request it is read on: checked again when it is worked. */
+    requestedBy: uuid('requested_by').references(() => users.id, {
+      onDelete: 'set null'
+    }),
+    requestedByLabel: text('requested_by_label').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    startedAt: timestamp('started_at', { withTimezone: true }),
+    finishedAt: timestamp('finished_at', { withTimezone: true })
+  },
+  (t) => [
+    index('dsr_read_job_request_idx').on(t.requestId, t.createdAt),
+    index('dsr_read_job_status_idx').on(t.organisationId, t.status),
+    uniqueIndex('dsr_read_job_open_key')
+      .on(t.recordId, t.withModel)
+      .where(sql`status in ('queued', 'running')`)
+  ]
 );
 
 export const dsrSuggestionOrigin = pgEnum('dsr_suggestion_origin', [

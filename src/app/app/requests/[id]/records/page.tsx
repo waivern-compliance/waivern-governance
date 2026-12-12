@@ -8,11 +8,19 @@ import { reasonFor } from '@/lib/dsar/reasons';
 import { can } from '@/lib/rbac';
 import { getActiveSession } from '@/lib/session';
 import { loadRequest } from '@/services/data-subject-requests';
+import { READING_UNAVAILABLE, readingAvailable } from '@/services/dsar-read';
+import { readingQueueFor } from '@/services/dsar-read-queue';
 import { recordsFor } from '@/services/dsar-records';
 import { thirdPartiesFor } from '@/services/dsar-third-parties';
 
+import { ActionForm } from '../../ActionForm';
 import { stamp } from '../../fields';
-import { uploadRecordAction } from './actions';
+import {
+  cancelReadingAction,
+  queueReadingAction,
+  uploadRecordAction
+} from './actions';
+import { ReadingProgress } from './ReadingProgress';
 import { RecordUpload } from './RecordUpload';
 
 /**
@@ -41,6 +49,10 @@ export default async function RecordsPage({
   }
   const records = await recordsFor(organisationId, request.id);
   const parties = await thirdPartiesFor(organisationId, request.id);
+  const queue = await readingQueueFor(organisationId, request.id);
+  const canRead = await readingAvailable(organisationId);
+  const withText = records.filter((r) => r.textStatus === 'read').length;
+  const reading = queue.queued + queue.running > 0;
   const open = !request.closedAt;
   const mayUpload = can(
     active.membership.grants,
@@ -189,6 +201,88 @@ export default async function RecordsPage({
           </ul>
         )}
       </section>
+
+      {withText > 0 ? (
+        <section className="space-y-2">
+          <h2 className="text-sm font-semibold">Reading for suggestions</h2>
+          <ReadingProgress active={reading} />
+          <p className="max-w-prose text-xs text-ink-soft">
+            Read every record that has text, rather than opening each in turn.
+            It runs in the background, so you can carry on working or leave the
+            page; records already read this way are not read again. What it
+            finds are suggestions, decided in each record as usual.
+          </p>
+          {reading || queue.done > 0 || queue.failed.length > 0 ? (
+            <p className="text-xs text-ink-soft">
+              {queue.running > 0 ? `${queue.running} being read · ` : ''}
+              {queue.queued > 0 ? `${queue.queued} waiting · ` : ''}
+              {queue.done} read in the background
+              {queue.failed.length > 0 ? (
+                <span className="text-amber-900">
+                  {' '}
+                  · {queue.failed.length} could not be read
+                </span>
+              ) : null}
+              {reading ? '. This page updates as they finish.' : '.'}
+            </p>
+          ) : null}
+          {queue.failed.length > 0 ? (
+            <ul className="space-y-1 text-xs text-amber-900">
+              {queue.failed.map((f) => (
+                <li key={f.jobId}>
+                  <Link
+                    href={`/app/requests/${request.id}/records/${f.recordId}`}
+                    className="underline"
+                  >
+                    {f.filename}
+                  </Link>
+                  {f.withModel ? ' (by the model)' : ' (by pattern)'}:{' '}
+                  {f.failure}
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          {!canRead ? (
+            <p className="max-w-prose text-xs text-amber-900">
+              {READING_UNAVAILABLE}
+            </p>
+          ) : null}
+          {open ? (
+            <div className="flex flex-wrap gap-3">
+              {canRead ? (
+                <ActionForm
+                  action={queueReadingAction.bind(null, request.id)}
+                  submit="Read every record with your organisation's model"
+                >
+                  <input
+                    type="hidden"
+                    name="mode"
+                    value="model"
+                  />
+                </ActionForm>
+              ) : null}
+              <ActionForm
+                action={queueReadingAction.bind(null, request.id)}
+                submit="Find identifiers in every record by pattern"
+              >
+                <input
+                  type="hidden"
+                  name="mode"
+                  value="patterns"
+                />
+              </ActionForm>
+              {queue.queued > 0 ? (
+                <ActionForm
+                  action={cancelReadingAction.bind(null, request.id)}
+                  submit="Stop reading the rest"
+                >
+                  {null}
+                </ActionForm>
+              ) : null}
+            </div>
+          ) : null}
+        </section>
+      ) : null}
 
       {unreadable.size > 0 ? (
         <section className="space-y-1">

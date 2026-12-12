@@ -26,6 +26,7 @@ import {
   aiConversations,
   auditEvents,
   dsrDisclosures,
+  dsrReadJobs,
   dsrReadRuns,
   dsrSuggestions,
   entities,
@@ -69,6 +70,7 @@ import * as documentsSvc from '@/services/documents';
 import * as domains from '@/services/domains';
 import * as disclosureSvc from '@/services/dsar-disclosure';
 import * as dsarRead from '@/services/dsar-read';
+import * as dsarQueue from '@/services/dsar-read-queue';
 import * as dsarRecords from '@/services/dsar-records';
 import * as dsarRedactions from '@/services/dsar-redactions';
 import * as dsarThirdParties from '@/services/dsar-third-parties';
@@ -352,6 +354,17 @@ async function populated() {
       quotedText: 'Mr Secret',
       quotedSha256: 'x',
       modelReason: "B's neighbour"
+    })
+    .returning();
+  // A record waiting to be read in the background.
+  const [dsarJob] = await db
+    .insert(dsrReadJobs)
+    .values({
+      organisationId: id,
+      requestId: subjectRequest.id,
+      recordId: dsarRecord.id,
+      withModel: false,
+      requestedByLabel: 'system'
     })
     .returning();
   // A disclosure waiting for approval, inserted as it stands rather than
@@ -842,6 +855,7 @@ async function populated() {
     dsarMention,
     dsarRedaction,
     dsarSuggestion,
+    dsarJob,
     dsarPack,
     foiEntity,
     foiRequest,
@@ -1210,6 +1224,19 @@ describe("reading another organisation's records", () => {
       () => dsarRead.recordSuggestions(A.org.id, B.dsarRecord.id)
     ],
     ['dsar runsFor', () => dsarRead.runsFor(A.org.id, B.dsarRecord.id)],
+    [
+      'dsar readingQueueFor',
+      () =>
+        dsarQueue
+          .readingQueueFor(A.org.id, B.subjectRequest.id)
+          .then((q) =>
+            q.queued + q.running + q.done + q.failed.length === 0 ? null : q
+          )
+    ],
+    [
+      'dsar recordQueued',
+      () => dsarQueue.recordQueued(A.org.id, B.dsarRecord.id)
+    ],
     [
       'dsar disclosureFor',
       () => disclosureSvc.disclosureFor(A.org.id, B.subjectRequest.id)
@@ -1985,6 +2012,25 @@ describe("changing another organisation's records", () => {
           organisationId: A.org.id,
           recordId: B.dsarRecord.id,
           withModel: false,
+          actor: as()
+        })
+    ],
+    [
+      'dsar queueReading',
+      () =>
+        dsarQueue.queueReading({
+          organisationId: A.org.id,
+          requestId: B.subjectRequest.id,
+          withModel: false,
+          actor: as()
+        })
+    ],
+    [
+      'dsar cancelReading',
+      () =>
+        dsarQueue.cancelReading({
+          organisationId: A.org.id,
+          requestId: B.subjectRequest.id,
           actor: as()
         })
     ],
@@ -3518,6 +3564,16 @@ describe("changing another organisation's records", () => {
     ]
   ];
 
+  it("leaves B's reading queue alone: workReadingQueue", async () => {
+    await dsarQueue.workReadingQueue(A.org.id, { budgetMs: 5_000 });
+    const [job] = await db
+      .select()
+      .from(dsrReadJobs)
+      .where(eq(dsrReadJobs.id, B.dsarJob.id));
+    assert.equal(job.status, 'queued');
+    assert.equal(job.attempts, 0);
+  });
+
   for (const [name, write] of writes) {
     it(`is refused and changes nothing: ${name}`, async () => {
       const before = await bSnapshot();
@@ -5025,6 +5081,8 @@ const NOT_TENANT_SCOPED: Record<string, string> = {
     "reads only the organisation's own provider, through providerFor",
   'dsar-read.refuseDecided':
     "takes the caller's transaction and a suggestion the caller read by its organisation; exercised through rejectSuggestion and addRedaction above",
+  'dsar-read-queue.startReadingQueue':
+    'starts workReadingQueue for the organisation given, which is checked here; a process-wide guard, no reads of its own',
   'dsar-read.suggestionsFor':
     "reads by record ids the caller already scoped, with the caller's executor inside withOrganisation; exercised through recordSuggestions",
   'dsar-records.redactionStates':
