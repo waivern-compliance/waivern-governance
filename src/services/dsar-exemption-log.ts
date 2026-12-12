@@ -10,6 +10,7 @@ import {
   dsrThirdParties,
   entities,
   users,
+  type ManifestRecord,
   type RedactionDecisionDetail
 } from '@/db/schema';
 import {
@@ -79,8 +80,8 @@ export async function exemptionLog(
     const mentions = redactionIds.length
       ? await db
           .select({
-            id: dsrRedactions.id,
-            thirdPartyId: dsrThirdParties.id,
+            redactionId: dsrRedactions.id,
+            id: dsrThirdParties.id,
             consent: dsrThirdParties.consent,
             rationale: dsrThirdParties.rationale,
             decidedByLabel: dsrThirdParties.decidedByLabel
@@ -92,19 +93,47 @@ export async function exemptionLog(
           )
           .where(inArray(dsrRedactions.id, redactionIds))
       : [];
-    const mentionOf = new Map(mentions.map((m) => [m.id, m]));
+    const mentionOf = new Map(mentions.map((m) => [m.redactionId, m]));
+    // Packs built before the manifest carried the decisions fall back to the
+    // records and people as they stand now.
     const records = recordIds.length
       ? await db
           .select({
             id: dsrRecords.id,
             rationale: dsrRecords.dispositionRationale,
             reasonWithheld: dsrRecords.dispositionReasonWithheld,
-            disposedByLabel: users.email
+            disposedBy: dsrRecords.disposedBy
           })
           .from(dsrRecords)
-          .leftJoin(users, eq(users.id, dsrRecords.disposedBy))
           .where(inArray(dsrRecords.id, recordIds))
       : [];
+    const liveRecord = new Map(records.map((r) => [r.id, r]));
+    const decisionOf = (rec: ManifestRecord) => {
+      if (rec.decision) return rec.decision;
+      const live = liveRecord.get(rec.id);
+      return {
+        by: live?.disposedBy ?? null,
+        rationale: live?.rationale ?? null,
+        reasonWithheld: live?.reasonWithheld ?? null
+      };
+    };
+    const deciders = [
+      ...new Set(
+        released.flatMap((r) =>
+          r.disclosure.manifest.records.flatMap((rec) => {
+            const by = decisionOf(rec).by;
+            return by ? [by] : [];
+          })
+        )
+      )
+    ];
+    const people = deciders.length
+      ? await db
+          .select({ id: users.id, email: users.email })
+          .from(users)
+          .where(inArray(users.id, deciders))
+      : [];
+    const emailOf = new Map(people.map((p) => [p.id, p.email]));
 
     return released.flatMap(({ disclosure, request, entityName }) => {
       const releasedAt = disclosure.releasedAt ?? disclosure.submittedAt;
@@ -118,7 +147,8 @@ export async function exemptionLog(
             )
             .sort((a, b) => a.decidedAt.getTime() - b.decidedAt.getTime())
             .at(-1);
-          const mention = mentionOf.get(red.id);
+          // The person as decided when the pack was approved.
+          const mention = red.thirdParty ?? mentionOf.get(red.id);
           redactions.set(red.id, {
             // A mention is decided on the person, not passage by passage.
             decidedByLabel:
@@ -128,19 +158,24 @@ export async function exemptionLog(
               (latest?.detail as RedactionDecisionDetail | undefined)
                 ?.reasonWithheld ?? null,
             thirdParty: mention
-              ? { id: mention.thirdPartyId, consent: mention.consent }
+              ? { id: mention.id, consent: mention.consent }
               : null
           });
         }
       const recordMap = new Map<string, LogRecord>(
-        records.map((r) => [
-          r.id,
-          {
-            disposedByLabel: r.disposedByLabel,
-            rationale: r.rationale,
-            reasonWithheld: r.reasonWithheld
-          }
-        ])
+        disclosure.manifest.records.map((rec) => {
+          const decision = decisionOf(rec);
+          return [
+            rec.id,
+            {
+              disposedByLabel: decision.by
+                ? (emailOf.get(decision.by) ?? null)
+                : null,
+              rationale: decision.rationale,
+              reasonWithheld: decision.reasonWithheld
+            }
+          ];
+        })
       );
       return logRows({
         request: { ...request, entityName },
