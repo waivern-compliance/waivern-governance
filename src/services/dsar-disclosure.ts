@@ -13,6 +13,7 @@ import {
   dsrRecords,
   entities,
   organisations,
+  processingActivities,
   type DisclosureManifest,
   type LeakCheckResult,
   type ManifestRecord,
@@ -29,6 +30,12 @@ import {
 import { encodable, writePdf } from '@/lib/dsar/pdf-writer';
 import { exemptionOf, NOT_REQUESTER, reasonFor } from '@/lib/dsar/reasons';
 import { reviewItems, type ReviewItem } from '@/lib/dsar/review';
+import {
+  automatedIn,
+  supplementaryText,
+  TO_COMPLETE,
+  type SupplementaryActivity
+} from '@/lib/dsar/supplementary';
 import { zip } from '@/lib/zip';
 
 import { recordResponse, RequestRefused } from './data-subject-requests';
@@ -107,10 +114,56 @@ async function gather(
     (s) => s.decision?.outcome === 'rejected'
   );
   const inconsistent = await inconsistenciesIn(tx, requestId);
-  return { ...row, records, states, rejected, inconsistent };
+  const activities = await activitiesFound(tx, requestId);
+  return { ...row, records, states, rejected, inconsistent, activities };
 }
 
 type Gathered = Awaited<ReturnType<typeof gather>>;
+
+/**
+ * The processing activities in scope where the person's data was found, for
+ * the supplementary information. An activity searched and found not to hold
+ * their data says nothing about them, so it is left out.
+ */
+async function activitiesFound(
+  tx: Tx | Pick<Db, 'select'>,
+  requestId: string
+): Promise<SupplementaryActivity[]> {
+  const rows = await tx
+    .select({
+      id: processingActivities.id,
+      name: processingActivities.name,
+      purposes: processingActivities.purposes,
+      dataCategories: processingActivities.dataCategories,
+      recipients: processingActivities.recipients,
+      retention: processingActivities.retention,
+      transfers: processingActivities.transfers,
+      automatedDecisions: processingActivities.automatedDecisions
+    })
+    .from(dataSubjectRequestScope)
+    .innerJoin(
+      processingActivities,
+      eq(processingActivities.id, dataSubjectRequestScope.processingActivityId)
+    )
+    .where(
+      and(
+        eq(dataSubjectRequestScope.requestId, requestId),
+        inArray(dataSubjectRequestScope.status, [
+          'found',
+          'actioned',
+          'not_actioned'
+        ])
+      )
+    )
+    .orderBy(asc(processingActivities.name));
+  // An activity can be in scope more than once (as customer and recipient).
+  const seen = new Set<string>();
+  return rows.flatMap(({ id, automatedDecisions, ...a }) => {
+    if (seen.has(id)) return [];
+    seen.add(id);
+    return [{ ...a, automatedDecisions: automatedDecisions === true }];
+  });
+}
 type State = Gathered['states'][number];
 
 const latestDetail = (s: State): RedactionDecisionDetail =>
@@ -344,12 +397,30 @@ async function build(tx: Tx, g: Gathered, letterText: string) {
       records: schedule
     })
   );
+  const { complainTo } = await regulatorOfEntity(
+    tx,
+    g.request.organisationId,
+    g.request.entityId,
+    g.request.jurisdiction
+  );
+  const informationFile = render(
+    'how-we-use-your-data',
+    `How we use your personal data - ${g.request.reference}`,
+    supplementaryText({
+      reference: g.request.reference,
+      entityName: g.entityName,
+      regime: g.request.regime,
+      jurisdiction: g.request.jurisdiction,
+      complainTo,
+      activities: g.activities
+    })
+  );
   const letterFile = render(
     'covering-letter',
     `Covering letter - ${g.request.reference}`,
     letterText
   );
-  for (const file of [letterFile, scheduleFile])
+  for (const file of [letterFile, scheduleFile, informationFile])
     checks.push({ file, recordId: null, byEye: false });
 
   const leakCheck: LeakCheckResult = {
@@ -379,10 +450,11 @@ async function build(tx: Tx, g: Gathered, letterText: string) {
     records: manifest,
     markerShowsReason: g.markerShowsReason,
     letterSha256: sha256(letterText),
-    scheduleSha256: sha256(scheduleFile.bytes)
+    scheduleSha256: sha256(scheduleFile.bytes),
+    informationSha256: sha256(informationFile.bytes)
   };
   return {
-    files: [letterFile, scheduleFile, ...files],
+    files: [letterFile, scheduleFile, informationFile, ...files],
     manifest: m,
     manifestSha256: sha256(JSON.stringify(m)),
     leakCheck,
@@ -517,7 +589,8 @@ async function defaultLetter(tx: Tx | Pick<Db, 'select'>, g: Gathered) {
     complainTo: regulator.complainTo,
     given,
     withheld,
-    passages
+    passages,
+    automated: automatedIn(g.activities)
   });
 }
 
@@ -563,6 +636,10 @@ export async function submitDisclosure(input: {
   if (!letterText)
     throw new DisclosureRefused(
       'Write the covering letter: what is enclosed, what was left out and why, and the right to complain.'
+    );
+  if (letterText.includes(TO_COMPLETE))
+    throw new DisclosureRefused(
+      `The covering letter still has a passage to complete, marked ${TO_COMPLETE}: say what is needed there, then submit.`
     );
   let failedCheck: {
     entityId: string;

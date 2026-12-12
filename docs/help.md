@@ -1257,6 +1257,10 @@ From a request's page, 'The disclosure' builds the pack once every record is dec
 
 Records are numbered, not named, because a filename can name somebody else. An email's attachments are records of their own, numbered straight after it. The pack also holds a schedule of every record found, saying what was given, what was left out and the law relied on, and the covering letter, which starts from the request and is yours to edit: what is enclosed, what was left out and why, and the right to complain to you (s.164A), to the regulator, and to the courts (Article 12(4)); under Part 3, the rights in ss.51 and 167 instead.
 
+The pack also holds a statement of how the requester's data is used, which Article 15 requires alongside the copy (under Part 3, s.45(2)). It is built from the processing activities in the request's scope where their data was found: for each, the purposes, the categories of data, the recipients, how long it is kept, any transfers abroad and their safeguards, and whether decisions are made about them by automated means; then where the data came from and their rights. An activity searched and found not to hold their data is left out. Keep the register of processing current, because this statement is only as good as it is.
+
+Where an activity in scope makes decisions by automated means, the generated letter names it and leaves a passage marked [To complete: ...] for you to explain the logic involved and its likely consequences: the register does not hold that. The pack cannot be submitted until the passage is written.
+
 Markers say only [redacted], or name the provision, as chosen on the requests page. Where telling the requester the reason would undermine its purpose, the reason is left out of the marker and the schedule whatever is chosen. The pack is a zip, downloaded and sent your usual way.
 
 ### Redacting outside the platform, and checking by eye
