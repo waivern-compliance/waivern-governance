@@ -9,6 +9,8 @@ import {
   dataSubjectRequests,
   documents,
   dsrDisclosures,
+  dsrReadRuns,
+  dsrSuggestions,
   entities,
   organisations,
   tasks,
@@ -40,6 +42,7 @@ import {
   returnDisclosure,
   submitDisclosure
 } from '@/services/dsar-disclosure';
+import { rejectSuggestion } from '@/services/dsar-read';
 import {
   addRecord,
   addRecordOutput,
@@ -258,6 +261,37 @@ describe('what the approver sees', () => {
     );
     assert.equal(out.decisions, 3);
     assert.equal(out.theirs, 2);
+  });
+
+  it('shows rejected suggestions about somebody else in full, and samples the rest', () => {
+    const rejected = (
+      id: string,
+      category: 'third_party' | 'third_party_special' | 'exemption',
+      recordId = 'r1'
+    ) => ({ id, recordId, category, rejectedBy: 'u1' });
+    const out = reviewItems({
+      seed: 's',
+      approverUserId: 'approver',
+      records: [record('r1', 'release', 'approver'), record('r2', 'withhold')],
+      redactions: [],
+      rejected: [
+        rejected('s1', 'third_party'),
+        rejected('s2', 'third_party_special'),
+        rejected('s3', 'exemption'),
+        rejected('s4', 'third_party', 'r2')
+      ]
+    });
+    assert.deepEqual(
+      out.full
+        .filter((i) => i.kind === 'suggestion')
+        .map((i) => `${i.id}:${i.why}`),
+      ['s1:against_suggestion', 's2:against_suggestion']
+    );
+    assert.deepEqual(
+      out.sample.map((i) => i.id),
+      ['s3']
+    );
+    assert.equal(out.decisions, 5);
   });
 });
 
@@ -780,6 +814,132 @@ describe('submitting, approving and releasing a disclosure', () => {
     assert.deepEqual(
       review!.full.map((i) => [i.id, i.why]),
       [[w.advice.id, 'changed']]
+    );
+  });
+});
+
+describe('rejected suggestions', () => {
+  it('are shown to the approver in full when about somebody else, and must be opened', async () => {
+    const w = await ready();
+    // A reading's suggestion, inserted as it stands: no model is needed to
+    // show what the approver sees once it is rejected.
+    const [run] = await db
+      .insert(dsrReadRuns)
+      .values({
+        organisationId: w.org.id,
+        requestId: w.request.id,
+        recordId: w.record.id,
+        textSha256: w.record.textSha256!,
+        requestedByLabel: w.handler.actor.actorLabel
+      })
+      .returning();
+    const [suggestion] = await db
+      .insert(dsrSuggestions)
+      .values({
+        organisationId: w.org.id,
+        requestId: w.request.id,
+        recordId: w.record.id,
+        runId: run.id,
+        origin: 'model',
+        category: 'third_party',
+        ...at('3 May'),
+        quotedText: '3 May',
+        quotedSha256: 'x',
+        modelReason: 'The date could identify who reported the noise.'
+      })
+      .returning();
+    await rejectSuggestion({
+      organisationId: w.org.id,
+      suggestionId: suggestion.id,
+      rationale: 'The requester already knows the date of the visit.',
+      actor: w.handler.actor
+    });
+    const disclosure = await submitDisclosure({
+      organisationId: w.org.id,
+      requestId: w.request.id,
+      letterText: w.letter,
+      actor: w.handler.actor
+    });
+    const review = await disclosureReview({
+      organisationId: w.org.id,
+      disclosureId: disclosure.id,
+      viewerUserId: w.approver.user.id
+    });
+    const item = review!.full.find((i) => i.id === suggestion.id);
+    assert.ok(item, 'the rejected suggestion is in the set shown in full');
+    assert.equal(item.why, 'against_suggestion');
+    assert.equal(item.suggestion?.passage, '3 May');
+    assert.equal(
+      item.suggestion?.rationale,
+      'The requester already knows the date of the visit.'
+    );
+    assert.equal(
+      item.suggestion?.modelReason,
+      'The date could identify who reported the noise.'
+    );
+    await checkDisclosureItem({
+      organisationId: w.org.id,
+      disclosureId: disclosure.id,
+      itemId: suggestion.id,
+      actor: w.approver.actor
+    });
+    const after = await disclosureReview({
+      organisationId: w.org.id,
+      disclosureId: disclosure.id,
+      viewerUserId: w.approver.user.id
+    });
+    assert.equal(
+      after!.full.find((i) => i.id === suggestion.id)?.checked,
+      true
+    );
+  });
+
+  it('are not shown as disclosed when a redaction removes them anyway', async () => {
+    const w = await ready();
+    const [run] = await db
+      .insert(dsrReadRuns)
+      .values({
+        organisationId: w.org.id,
+        requestId: w.request.id,
+        recordId: w.record.id,
+        textSha256: w.record.textSha256!,
+        requestedByLabel: w.handler.actor.actorLabel
+      })
+      .returning();
+    // Inside the solicitor's advice, which ready() redacts.
+    const [suggestion] = await db
+      .insert(dsrSuggestions)
+      .values({
+        organisationId: w.org.id,
+        requestId: w.request.id,
+        recordId: w.record.id,
+        runId: run.id,
+        origin: 'model',
+        category: 'third_party',
+        ...at('solicitor'),
+        quotedText: 'solicitor',
+        quotedSha256: 'x'
+      })
+      .returning();
+    await rejectSuggestion({
+      organisationId: w.org.id,
+      suggestionId: suggestion.id,
+      rationale: 'Redacted with the advice.',
+      actor: w.handler.actor
+    });
+    const disclosure = await submitDisclosure({
+      organisationId: w.org.id,
+      requestId: w.request.id,
+      letterText: w.letter,
+      actor: w.handler.actor
+    });
+    const review = await disclosureReview({
+      organisationId: w.org.id,
+      disclosureId: disclosure.id,
+      viewerUserId: w.approver.user.id
+    });
+    assert.ok(
+      ![...review!.full, ...review!.sample].some((i) => i.id === suggestion.id)
     );
   });
 });

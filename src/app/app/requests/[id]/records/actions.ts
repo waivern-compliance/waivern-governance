@@ -5,6 +5,7 @@ import { revalidatePath } from 'next/cache';
 import type { RedactionDecisionDetail } from '@/db/schema';
 import { refusable, type EditResult } from '@/lib/edit-result';
 import { NotPermitted, refusedUnless, requireCapability } from '@/lib/session';
+import { readRecord, rejectSuggestion } from '@/services/dsar-read';
 import {
   addRecord,
   addRecordOutput,
@@ -264,6 +265,7 @@ export async function addRedactionAction(
         start,
         end,
         special: formData.get('special') === 'on',
+        suggestionId: text(formData.get('suggestionId')) || undefined,
         actor: actorOf(active)
       });
     } else {
@@ -280,6 +282,7 @@ export async function addRedactionAction(
         reason: text(formData.get('reason')),
         detail,
         rationale: text(formData.get('rationale')),
+        suggestionId: text(formData.get('suggestionId')) || undefined,
         actor: actorOf(active)
       });
     }
@@ -402,5 +405,61 @@ export async function decideThirdPartyAction(
     });
   });
   revalidate(requestId);
+  return result;
+}
+
+/** Search a record for identifiers, or have the organisation's model read it. */
+export async function readRecordAction(
+  recordId: string,
+  _prev: EditResult,
+  formData: FormData
+): Promise<EditResult> {
+  const { active, requestId, entityId } = await handler({ recordId });
+  const withModel = text(formData.get('mode')) === 'model';
+  if (withModel) {
+    // The record leaves the platform, for the organisation's own model.
+    const refusal = await refusedUnless('contact.outside', { entityId });
+    if (refusal) return refusal;
+  }
+  let outcome: EditResult = null;
+  const result = await refusable(async () => {
+    const { run, suggested } = await readRecord({
+      organisationId: active.membership.organisationId,
+      recordId,
+      withModel,
+      actor: actorOf(active)
+    });
+    const found =
+      suggested === 0
+        ? 'Nothing new to suggest.'
+        : `${suggested} ${suggested === 1 ? 'suggestion' : 'suggestions'} to decide.`;
+    const dropped = run.droppedFindings
+      ? ` ${run.droppedFindings} of the model's findings could not be found in the text and were left out.`
+      : '';
+    outcome = run.failure
+      ? { ok: false, message: `${run.failure} ${found}` }
+      : { ok: true, message: `${found}${dropped}` };
+  });
+  revalidate(requestId, recordId);
+  return result?.ok ? outcome : result;
+}
+
+/** Reject a suggestion, with the reason. */
+export async function rejectSuggestionAction(
+  recordId: string,
+  suggestionId: string,
+  _prev: EditResult,
+  formData: FormData
+): Promise<EditResult> {
+  const { active, requestId } = await handler({ suggestionId });
+  const result = await refusable(() =>
+    rejectSuggestion({
+      organisationId: active.membership.organisationId,
+      suggestionId,
+      rationale: text(formData.get('rationale')),
+      actor: actorOf(active)
+    })
+  );
+  revalidate(requestId, recordId);
   return result;
 }

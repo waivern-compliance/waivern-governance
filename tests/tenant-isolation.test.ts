@@ -26,6 +26,8 @@ import {
   aiConversations,
   auditEvents,
   dsrDisclosures,
+  dsrReadRuns,
+  dsrSuggestions,
   entities,
   entityErasures,
   memberships,
@@ -66,6 +68,7 @@ import * as dsr from '@/services/data-subject-requests';
 import * as documentsSvc from '@/services/documents';
 import * as domains from '@/services/domains';
 import * as disclosureSvc from '@/services/dsar-disclosure';
+import * as dsarRead from '@/services/dsar-read';
 import * as dsarRecords from '@/services/dsar-records';
 import * as dsarRedactions from '@/services/dsar-redactions';
 import * as dsarThirdParties from '@/services/dsar-third-parties';
@@ -321,6 +324,34 @@ async function populated() {
     rationale: 'x',
     actor: SYSTEM
   });
+  // A reading's suggestion, inserted as it stands: a model is not needed to
+  // show that A cannot reach it.
+  const [dsarRun] = await db
+    .insert(dsrReadRuns)
+    .values({
+      organisationId: id,
+      requestId: subjectRequest.id,
+      recordId: dsarRecord.id,
+      textSha256: dsarRecord.textSha256!,
+      requestedByLabel: 'system'
+    })
+    .returning();
+  const [dsarSuggestion] = await db
+    .insert(dsrSuggestions)
+    .values({
+      organisationId: id,
+      requestId: subjectRequest.id,
+      recordId: dsarRecord.id,
+      runId: dsarRun.id,
+      origin: 'model',
+      category: 'third_party',
+      start: 31,
+      end: 40,
+      quotedText: 'Mr Secret',
+      quotedSha256: 'x',
+      modelReason: "B's neighbour"
+    })
+    .returning();
   // A disclosure waiting for approval, inserted as it stands rather than
   // built: what matters here is that A cannot reach it.
   const [dsarPack] = await db
@@ -808,6 +839,7 @@ async function populated() {
     dsarParty,
     dsarMention,
     dsarRedaction,
+    dsarSuggestion,
     dsarPack,
     foiEntity,
     foiRequest,
@@ -1164,6 +1196,18 @@ describe("reading another organisation's records", () => {
       () =>
         dsarRecords.dsarEntityOf(A.org.id, { redactionId: B.dsarRedaction.id })
     ],
+    [
+      'dsarEntityOf a suggestion',
+      () =>
+        dsarRecords.dsarEntityOf(A.org.id, {
+          suggestionId: B.dsarSuggestion.id
+        })
+    ],
+    [
+      'dsar recordSuggestions',
+      () => dsarRead.recordSuggestions(A.org.id, B.dsarRecord.id)
+    ],
+    ['dsar runsFor', () => dsarRead.runsFor(A.org.id, B.dsarRecord.id)],
     [
       'dsar disclosureFor',
       () => disclosureSvc.disclosureFor(A.org.id, B.subjectRequest.id)
@@ -1915,6 +1959,40 @@ describe("changing another organisation's records", () => {
           recordId: B.dsarRecord.id,
           thirdPartyId: B.dsarParty.id,
           redactionIds: [B.dsarMention.id],
+          actor: as()
+        })
+    ],
+    [
+      'dsar readRecord',
+      () =>
+        dsarRead.readRecord({
+          organisationId: A.org.id,
+          recordId: B.dsarRecord.id,
+          withModel: false,
+          actor: as()
+        })
+    ],
+    [
+      'dsar rejectSuggestion',
+      () =>
+        dsarRead.rejectSuggestion({
+          organisationId: A.org.id,
+          suggestionId: B.dsarSuggestion.id,
+          rationale: 'x',
+          actor: as()
+        })
+    ],
+    [
+      'dsar addRedaction taking up a suggestion',
+      () =>
+        dsarRedactions.addRedaction({
+          organisationId: A.org.id,
+          recordId: B.dsarRecord.id,
+          start: 31,
+          end: 40,
+          reason: 'not_requester',
+          rationale: 'x',
+          suggestionId: B.dsarSuggestion.id,
           actor: as()
         })
     ],
@@ -4927,6 +5005,12 @@ const NOT_TENANT_SCOPED: Record<string, string> = {
     "updates the record it is handed, which the caller read with lockedRecord inside the organisation's transaction",
   'data-subject-requests.recordResponse':
     "takes the caller's transaction and locks the request by the organisation it is given; exercised through respondToRequest and releaseDisclosure above",
+  'dsar-read.readingAvailable':
+    "reads only the organisation's own provider, through providerFor",
+  'dsar-read.refuseDecided':
+    "takes the caller's transaction and a suggestion the caller read by its organisation; exercised through rejectSuggestion and addRedaction above",
+  'dsar-read.suggestionsFor':
+    "reads by record ids the caller already scoped, with the caller's executor inside withOrganisation; exercised through recordSuggestions",
   'dsar-records.redactionStates':
     "reads by record ids the caller already scoped, with the caller's executor inside withOrganisation; exercised through loadRecord and recordsFor",
   // The checks themselves, exercised by every linking test above.

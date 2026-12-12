@@ -33,6 +33,7 @@ import { zip } from '@/lib/zip';
 
 import { recordResponse, RequestRefused } from './data-subject-requests';
 import { insertDocument } from './documents';
+import { suggestionsFor } from './dsar-read';
 import { needsCheckingByEye, redactionStates } from './dsar-records';
 import { regulatorOfEntity } from './regulator';
 import type { Actor } from './templates';
@@ -97,11 +98,14 @@ async function gather(
       )
     )
     .orderBy(asc(dsrRecords.createdAt), asc(dsrRecords.id));
-  const states = await redactionStates(
-    tx,
-    records.map((r) => r.record.id)
+  const recordIds = records.map((r) => r.record.id);
+  const states = await redactionStates(tx, recordIds);
+  // Rejected suggestions change nothing in the output, but the approver sees
+  // them: a passage disclosed after a reading said to look at it.
+  const rejected = (await suggestionsFor(tx, recordIds)).filter(
+    (s) => s.decision?.outcome === 'rejected'
   );
-  return { ...row, records, states };
+  return { ...row, records, states, rejected };
 }
 
 type Gathered = Awaited<ReturnType<typeof gather>>;
@@ -754,7 +758,26 @@ function itemsFor(g: Gathered, seed: string, approverUserId: string) {
           ? Boolean(reasonFor(g.request, s.reason)?.schedule3)
           : false
       };
-    })
+    }),
+    // A rejected suggestion inside a passage redacted anyway is not
+    // disclosed, so it is not shown as disclosed against a suggestion.
+    rejected: g.rejected
+      .filter(
+        (r) =>
+          !g.states.some(
+            (s) =>
+              s.state === 'redact' &&
+              s.redaction.recordId === r.recordId &&
+              s.span.start <= r.start &&
+              s.span.end >= r.end
+          )
+      )
+      .map((s) => ({
+        id: s.id,
+        recordId: s.recordId,
+        category: s.category,
+        rejectedBy: s.decision?.decidedBy ?? null
+      }))
   });
 }
 
@@ -820,10 +843,32 @@ export async function disclosureReview(input: {
               outputDocumentId: record.outputDocumentId,
               checkedByEyeByLabel: record.checkedByEyeByLabel
             },
-            redaction: null
+            redaction: null,
+            suggestion: null
           };
-        const s = g.states.find((x) => x.redaction.id === item.id)!;
         const text = record.extractedText ?? '';
+        if (item.kind === 'suggestion') {
+          const r = g.rejected.find((x) => x.id === item.id)!;
+          return {
+            ...base,
+            record: null,
+            redaction: null,
+            suggestion: {
+              before: text.slice(Math.max(0, r.start - CONTEXT), r.start),
+              passage: text.slice(r.start, r.end),
+              after: text.slice(r.end, r.end + CONTEXT),
+              source:
+                r.origin === 'pattern'
+                  ? `Pattern match: ${r.kind ?? 'identifier'}`
+                  : 'Suggested by the model',
+              person: r.personLabel,
+              modelReason: r.modelReason,
+              rationale: r.decision?.rationale ?? null,
+              rejectedByLabel: r.decision?.decidedByLabel ?? null
+            }
+          };
+        }
+        const s = g.states.find((x) => x.redaction.id === item.id)!;
         const latest = s.decisions[s.decisions.length - 1];
         return {
           ...base,
@@ -846,7 +891,8 @@ export async function disclosureReview(input: {
             rationale: latest?.rationale ?? s.thirdParty?.rationale ?? null,
             decidedByLabel: latest?.decidedByLabel ?? null,
             history: s.decisions.length
-          }
+          },
+          suggestion: null
         };
       };
 
