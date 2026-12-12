@@ -68,6 +68,7 @@ import * as cyberSvc from '@/services/cyber-essentials';
 import * as dsr from '@/services/data-subject-requests';
 import * as documentsSvc from '@/services/documents';
 import * as domains from '@/services/domains';
+import * as dsarAcceptance from '@/services/dsar-acceptance';
 import * as disclosureSvc from '@/services/dsar-disclosure';
 import * as dsarExemptionLog from '@/services/dsar-exemption-log';
 import * as dsarPropagate from '@/services/dsar-propagate';
@@ -4701,6 +4702,10 @@ describe('lists', () => {
         [
           'dsarExemptionLog.exemptionLog',
           dsarExemptionLog.exemptionLog(o, null)
+        ] as const,
+        [
+          'dsarAcceptance.suggestionAcceptance',
+          dsarAcceptance.suggestionAcceptance(o, null)
         ] as const,
         [
           'exportsSvc.exportInformationRequests',

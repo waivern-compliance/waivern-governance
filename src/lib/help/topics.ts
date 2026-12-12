@@ -1709,6 +1709,12 @@ export const HELP_TOPICS: HelpTopic[] = [
         ]
       },
       {
+        heading: 'How suggestions are taken up',
+        body: [
+          "From the requests register, 'How suggestions are taken up' counts the suggestions made for every request you handle: how many were taken up and how many rejected, by where they came from (a pattern, a model, or carried across records) and by what they were about. For a model it counts each version of its instructions apart, so you can see whether a change helped, and whether the model is worth its cost at all. It holds counts only."
+        ]
+      },
+      {
         heading: 'Across records',
         body: [
           'Email threads quote earlier messages, and the same person is named in record after record. Text you redact, or mark as naming a person on the third parties panel, is looked for in every other record that may be released. Quoting marks at the start of lines, line breaks and capitals are ignored when comparing, and only whole words match, so a short name is not found inside a longer word. Records withheld or left out are not searched: nothing of them is disclosed.',

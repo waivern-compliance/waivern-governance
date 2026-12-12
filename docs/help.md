@@ -1225,6 +1225,10 @@ Every reading is recorded with the model, the version of its instructions, count
 
 To read every record of a request at once, use Read every record on the records page, by the model or by pattern. The records are read in the background, so you can carry on working or leave; the page shows how many are waiting, being read and read, and lists any that could not be read with the reason. A record already read this way is not read again, so asking twice is safe, and a record whose reading failed can be asked for again. Stop reading the rest takes off the queue whatever has not started. Each record is read on behalf of the person who asked, and only while they can still handle the request; the reading is recorded under their name, as if they had read it on its own.
 
+### How suggestions are taken up
+
+From the requests register, 'How suggestions are taken up' counts the suggestions made for every request you handle: how many were taken up and how many rejected, by where they came from (a pattern, a model, or carried across records) and by what they were about. For a model it counts each version of its instructions apart, so you can see whether a change helped, and whether the model is worth its cost at all. It holds counts only.
+
 ### Across records
 
 Email threads quote earlier messages, and the same person is named in record after record. Text you redact, or mark as naming a person on the third parties panel, is looked for in every other record that may be released. Quoting marks at the start of lines, line breaks and capitals are ignored when comparing, and only whole words match, so a short name is not found inside a longer word. Records withheld or left out are not searched: nothing of them is disclosed.
