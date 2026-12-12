@@ -643,6 +643,8 @@ export type DisclosureManifest = {
   markerShowsReason: boolean;
   letterSha256: string;
   scheduleSha256: string;
+  /** The supplementary information; absent from packs built before it was added. */
+  informationSha256?: string;
 };
 
 /** The leak check's result for each output: counts, never text. */

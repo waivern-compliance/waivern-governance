@@ -7,12 +7,14 @@ import {
   auditEvents,
   dataSubjectRequestDecisions,
   dataSubjectRequests,
+  dataSubjectRequestScope,
   documents,
   dsrDisclosures,
   dsrReadRuns,
   dsrSuggestions,
   entities,
   organisations,
+  processingActivities,
   tasks,
   users
 } from '@/db/schema';
@@ -28,6 +30,7 @@ import {
 } from '@/lib/dsar/pdf-writer';
 import { reviewItems } from '@/lib/dsar/review';
 import { drawSample, sampleSize } from '@/lib/dsar/sample';
+import { supplementaryText, TO_COMPLETE } from '@/lib/dsar/supplementary';
 import {
   recordRequest,
   respondToRequest
@@ -307,7 +310,8 @@ describe('the letter and the schedule', () => {
     complainTo: 'the Information Commissioner',
     given: 2,
     withheld: 1,
-    passages: 3
+    passages: 3,
+    automated: [] as string[]
   };
 
   it('tells a UK requester they may complain to the organisation, the regulator and the courts', () => {
@@ -331,6 +335,69 @@ describe('the letter and the schedule', () => {
     assert.match(letter, /s\.51/);
     assert.match(letter, /s\.167/);
     assert.doesNotMatch(letter, /164A/);
+  });
+
+  it('encloses the supplementary information, and leaves automated decisions for a person to explain', () => {
+    const plain = coveringLetter({
+      ...base,
+      regime: 'gdpr',
+      jurisdiction: 'uk'
+    });
+    assert.match(plain, /how we use your personal data/);
+    assert.ok(!plain.includes(TO_COMPLETE));
+    const adm = coveringLetter({
+      ...base,
+      regime: 'gdpr',
+      jurisdiction: 'uk',
+      automated: ['Credit scoring']
+    });
+    assert.match(
+      adm,
+      /Credit scoring involves decisions made about you by automated means/
+    );
+    assert.ok(adm.includes(TO_COMPLETE));
+  });
+
+  it('sets out each activity where the data was found, with transfers and its rights', () => {
+    const text = supplementaryText({
+      reference: 'DSR-2026-0001',
+      entityName: 'Example Council',
+      regime: 'gdpr',
+      jurisdiction: 'uk',
+      complainTo: 'the Information Commissioner',
+      activities: [
+        {
+          name: 'Council tax',
+          purposes: ['Collecting council tax', 'Collecting council tax'],
+          dataCategories: ['Contact details', 'Bank details'],
+          recipients: [],
+          retention: '',
+          transfers: [{ country: 'India', mechanism: 'the UK IDTA' }],
+          automatedDecisions: true
+        }
+      ]
+    });
+    assert.equal(text.match(/Collecting council tax/g)?.length, 1);
+    assert.match(text, /Bank details/);
+    assert.match(text, /Nobody outside our organisation/);
+    assert.match(text, /How long we keep it: Not recorded/);
+    assert.match(
+      text,
+      /Sent outside the UK:\n  - India, protected by the UK IDTA/
+    );
+    assert.match(text, /automated means: yes/);
+    assert.match(text, /complain to the Information Commissioner/);
+    assert.match(
+      supplementaryText({
+        reference: 'x',
+        entityName: 'y',
+        regime: 'gdpr',
+        jurisdiction: 'uk',
+        complainTo: 'z',
+        activities: []
+      }),
+      /did not find your personal data in any of the activities/
+    );
   });
 
   it('says records were reformatted, and leaves out a provision it must not give', () => {
@@ -539,6 +606,7 @@ describe('submitting, approving and releasing a disclosure', () => {
     );
     assert.deepEqual(disclosure.leakCheck.outputs.map((o) => o.name).sort(), [
       'covering-letter.pdf',
+      'how-we-use-your-data.pdf',
       'records/record-01.pdf',
       'schedule.pdf'
     ]);
@@ -606,6 +674,70 @@ describe('submitting, approving and releasing a disclosure', () => {
       .where(eq(dsrDisclosures.id, disclosure.id));
     assert.equal(after.status, 'approved');
     assert.equal(after.decidedBy, w.approver.user.id);
+  });
+
+  it('sets out the activities where the data was found, and holds the pack until automated decisions are explained', async () => {
+    const w = await ready();
+    const activity = async (
+      name: string,
+      status: 'found' | 'not_held',
+      automatedDecisions: boolean
+    ) => {
+      const [a] = await db
+        .insert(processingActivities)
+        .values({
+          organisationId: w.org.id,
+          entityId: w.entity.id,
+          reference: `ROPA-${crypto.randomUUID().slice(0, 6)}`,
+          name,
+          purposes: [`${name} purpose`],
+          dataCategories: ['Contact details'],
+          recipients: ['Debt collection agency'],
+          retention: 'Six years after the account closes',
+          automatedDecisions
+        })
+        .returning();
+      await db.insert(dataSubjectRequestScope).values({
+        organisationId: w.org.id,
+        requestId: w.request.id,
+        kind: 'activity',
+        key: `activity:${a.id}`,
+        processingActivityId: a.id,
+        label: name,
+        reason: 'customer',
+        status
+      });
+    };
+    await activity('Council tax', 'found', true);
+    await activity('Parking permits', 'not_held', false);
+
+    const { letter } = await disclosureFor(w.org.id, w.request.id);
+    assert.match(letter, /Council tax involves decisions made about you/);
+    await assert.rejects(
+      submitDisclosure({
+        organisationId: w.org.id,
+        requestId: w.request.id,
+        letterText: letter,
+        actor: w.handler.actor
+      }),
+      /still has a passage to complete/
+    );
+    const finished = letter.replace(
+      /\[To complete:[^\]]*\]/,
+      'The band is set from the valuation list without anyone reviewing it.'
+    );
+    const disclosure = await submitDisclosure({
+      organisationId: w.org.id,
+      requestId: w.request.id,
+      letterText: finished,
+      actor: w.handler.actor
+    });
+    assert.ok(
+      disclosure.leakCheck.outputs.some(
+        (o) => o.name === 'how-we-use-your-data.pdf' && o.status === 'passed'
+      )
+    );
+    assert.ok(disclosure.manifest.informationSha256);
   });
 
   it('releases: records the response and a decision for each provision relied on', async () => {
