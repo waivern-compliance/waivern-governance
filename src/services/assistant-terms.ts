@@ -70,13 +70,45 @@ async function latestTerms(executor: Executor, connectionId: string) {
   return row ?? null;
 }
 
-/** Whether confirmed terms cover the provider as it is configured now. */
+/**
+ * Why confirmed terms no longer hold although the endpoint and model are
+ * unchanged, or null if they hold: the supplier was retired, or the processor
+ * agreement they relied on was archived or has expired since.
+ */
+async function lapsedBy(
+  executor: Executor,
+  terms: typeof modelProviderTerms.$inferSelect
+): Promise<string | null> {
+  if (terms.hosting !== 'supplier') return null;
+  const [supplier] = terms.supplierId
+    ? await executor
+        .select()
+        .from(suppliers)
+        .where(eq(suppliers.id, terms.supplierId))
+    : [];
+  if (!supplier || supplier.retiredAt)
+    return 'The supplier these terms named has been retired from the register.';
+  const [dpa] = terms.dpaId
+    ? await executor.select().from(dpas).where(eq(dpas.id, terms.dpaId))
+    : [];
+  if (!dpa) return 'The processor agreement these terms relied on is gone.';
+  return agreementProblem(dpa, terms.processingLocation, new Date());
+}
+
+/**
+ * Whether confirmed terms cover the provider as it is configured now, under
+ * an agreement still in force. Checked every time a record would be sent, so
+ * an agreement that lapses switches reading off on the day it lapses rather
+ * than at the yearly review.
+ */
 export async function termsStand(
   executor: Executor,
   connectionId: string,
   current: { baseUrl: string; model: string }
 ): Promise<boolean> {
-  return termsCover(await latestTerms(executor, connectionId), current);
+  const terms = await latestTerms(executor, connectionId);
+  if (!terms || !termsCover(terms, current)) return false;
+  return (await lapsedBy(executor, terms)) === null;
 }
 
 /** Why a processor agreement cannot be relied on for this, or null if it can. */
@@ -231,6 +263,8 @@ export type TermsSummary = {
   reviewDue: Date;
   /** Whether it covers the endpoint and model configured now. */
   covers: boolean;
+  /** Why it no longer holds although it covers them, or null. */
+  lapsed: string | null;
 };
 
 /** The latest confirmation, for the settings and security screens. */
@@ -270,7 +304,8 @@ export async function providerTermsSummary(
       covers: termsCover(terms, {
         baseUrl: settings.baseUrl ?? '',
         model: settings.model ?? ''
-      })
+      }),
+      lapsed: await lapsedBy(db, terms)
     };
   });
 }

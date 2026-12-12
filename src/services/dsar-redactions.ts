@@ -6,6 +6,8 @@ import {
   dataSubjectRequestDecisions,
   dsrRedactionDecisions,
   dsrRedactions,
+  dsrSuggestionDecisions,
+  dsrSuggestions,
   dsrThirdParties,
   type RedactionDecisionDetail
 } from '@/db/schema';
@@ -19,6 +21,7 @@ import {
 } from '@/lib/dsar/reasons';
 import { trimSpan, validSpan, type Span } from '@/lib/dsar/spans';
 
+import { refuseDecided } from './dsar-read';
 import {
   clearAttestation,
   lockedRecord,
@@ -55,6 +58,68 @@ function spanIn(record: DsarRecord, span: Span) {
   if (trimmed.end <= trimmed.start)
     throw new RecordRefused('The selection is only spaces. Select the words.');
   return { span: trimmed, quoted: text.slice(trimmed.start, trimmed.end) };
+}
+
+/**
+ * The suggestion a redaction takes up, where it takes one up: on this record,
+ * and not yet decided.
+ */
+async function suggestionToTake(
+  tx: Tx,
+  record: DsarRecord,
+  suggestionId: string | undefined
+) {
+  if (!suggestionId) return null;
+  const [suggestion] = await tx
+    .select()
+    .from(dsrSuggestions)
+    .where(
+      and(
+        eq(dsrSuggestions.id, suggestionId),
+        eq(dsrSuggestions.recordId, record.id)
+      )
+    );
+  if (!suggestion)
+    throw new RecordRefused('That suggestion is not on this record.');
+  await refuseDecided(tx, suggestion.id);
+  return suggestion;
+}
+
+/** Record that a suggestion became this redaction or mention. */
+async function markTaken(
+  tx: Tx,
+  organisationId: string,
+  suggestion: typeof dsrSuggestions.$inferSelect | null,
+  redactionId: string,
+  actor: Actor
+) {
+  if (!suggestion) return;
+  await tx.insert(dsrSuggestionDecisions).values({
+    organisationId,
+    suggestionId: suggestion.id,
+    outcome: 'taken',
+    redactionId,
+    decidedBy: actor.actorUserId ?? null,
+    decidedByLabel: actor.actorLabel
+  });
+}
+
+/** What the audit trail says about a suggestion taken up. */
+function takenFrom(
+  suggestion: typeof dsrSuggestions.$inferSelect | null,
+  span: Span,
+  reason: string | null
+) {
+  if (!suggestion) return {};
+  return {
+    suggestion: suggestion.id,
+    origin: suggestion.origin,
+    promptVersion: suggestion.promptVersion,
+    departsFromSuggestion:
+      suggestion.start !== span.start ||
+      suggestion.end !== span.end ||
+      (reason !== null && suggestion.proposedReason !== reason)
+  };
 }
 
 /**
@@ -153,6 +218,8 @@ export async function addRedaction(input: {
   reason: string;
   detail?: RedactionDecisionDetail;
   rationale: string;
+  /** The suggestion this takes up, if it takes one up. */
+  suggestionId?: string;
   actor: Actor;
 }) {
   const rationale = input.rationale.trim();
@@ -167,6 +234,7 @@ export async function addRedaction(input: {
         input.organisationId,
         input.recordId
       );
+      const suggestion = await suggestionToTake(tx, record, input.suggestionId);
       const { span, quoted } = spanIn(record, input);
       const checked = await checkReason(
         tx,
@@ -185,7 +253,7 @@ export async function addRedaction(input: {
           organisationId: input.organisationId,
           requestId: request.id,
           recordId: record.id,
-          origin: 'manual',
+          origin: suggestion?.origin ?? 'manual',
           category:
             checked.reason.key === 'not_requester'
               ? 'not_requester'
@@ -212,6 +280,13 @@ export async function addRedaction(input: {
           decidedByLabel: input.actor.actorLabel
         })
         .returning();
+      await markTaken(
+        tx,
+        input.organisationId,
+        suggestion,
+        redaction.id,
+        input.actor
+      );
       const cleared = await clearAttestation(tx, record);
       await appendAuditEvent(tx, {
         ...input.actor,
@@ -224,6 +299,7 @@ export async function addRedaction(input: {
           record: record.id,
           redaction: redaction.id,
           decision: decision.id,
+          ...takenFrom(suggestion, span, checked.reason.key),
           start: span.start,
           end: span.end,
           quotedSha256,
@@ -252,6 +328,8 @@ export async function addMention(input: {
   end: number;
   /** Special category or criminal offence data about them: always shown to the approver in full. */
   special: boolean;
+  /** The suggestion this takes up, if it takes one up. */
+  suggestionId?: string;
   actor: Actor;
 }) {
   return withOrganisation(input.organisationId, () =>
@@ -272,6 +350,7 @@ export async function addMention(input: {
         );
       if (!party)
         throw new RecordRefused('That person is not on this request.');
+      const suggestion = await suggestionToTake(tx, record, input.suggestionId);
       const { span, quoted } = spanIn(record, input);
       const quotedSha256 = sha256(quoted);
       const [redaction] = await tx
@@ -281,7 +360,7 @@ export async function addMention(input: {
           requestId: request.id,
           recordId: record.id,
           thirdPartyId: party.id,
-          origin: 'manual',
+          origin: suggestion?.origin ?? 'manual',
           category: input.special ? 'third_party_special' : 'third_party',
           start: span.start,
           end: span.end,
@@ -292,6 +371,13 @@ export async function addMention(input: {
           createdByLabel: input.actor.actorLabel
         })
         .returning();
+      await markTaken(
+        tx,
+        input.organisationId,
+        suggestion,
+        redaction.id,
+        input.actor
+      );
       const cleared = await clearAttestation(tx, record);
       await appendAuditEvent(tx, {
         ...input.actor,
@@ -304,6 +390,7 @@ export async function addMention(input: {
           record: record.id,
           redaction: redaction.id,
           thirdParty: party.id,
+          ...takenFrom(suggestion, span, null),
           category: redaction.category,
           start: span.start,
           end: span.end,

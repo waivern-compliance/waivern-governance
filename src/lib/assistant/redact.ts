@@ -14,7 +14,11 @@
 
 export type Redaction = { kind: string; count: number };
 
-const RULES: Array<{ kind: string; pattern: RegExp; replace: string }> = [
+export const IDENTIFIER_RULES: Array<{
+  kind: string;
+  pattern: RegExp;
+  replace: string;
+}> = [
   {
     kind: 'email address',
     pattern: /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g,
@@ -56,7 +60,7 @@ export function redact(text: string): {
   let out = text;
   const redactions: Redaction[] = [];
 
-  for (const rule of RULES) {
+  for (const rule of IDENTIFIER_RULES) {
     const matches = out.match(rule.pattern);
     if (!matches || matches.length === 0) continue;
     out = out.replace(rule.pattern, rule.replace);

@@ -1,5 +1,5 @@
 {
-  "id": "dc6992f2-9651-4e4a-b75b-b2fbf0640e1b",
+  "id": "1338108d-f7d5-4344-aa49-28fd219cfb05",
   "prevId": "9455891c-03c1-4a5a-b8be-d47ce29a4cc0",
   "version": "7",
   "dialect": "postgresql",
@@ -22373,6 +22373,216 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
+    "public.dsr_read_run": {
+      "name": "dsr_read_run",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "organisation_id": {
+          "name": "organisation_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "request_id": {
+          "name": "request_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "record_id": {
+          "name": "record_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "text_sha256": {
+          "name": "text_sha256",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "model": {
+          "name": "model",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "provider_kind": {
+          "name": "provider_kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "prompt_version": {
+          "name": "prompt_version",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "chunks": {
+          "name": "chunks",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "input_sha256": {
+          "name": "input_sha256",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "pseudonymised": {
+          "name": "pseudonymised",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::jsonb"
+        },
+        "pattern_findings": {
+          "name": "pattern_findings",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "model_findings": {
+          "name": "model_findings",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "dropped_findings": {
+          "name": "dropped_findings",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "failure": {
+          "name": "failure",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "diagnostics": {
+          "name": "diagnostics",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::jsonb"
+        },
+        "requested_by": {
+          "name": "requested_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "requested_by_label": {
+          "name": "requested_by_label",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "dsr_read_run_record_idx": {
+          "name": "dsr_read_run_record_idx",
+          "columns": [
+            {
+              "expression": "record_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "dsr_read_run_organisation_id_organisation_id_fk": {
+          "name": "dsr_read_run_organisation_id_organisation_id_fk",
+          "tableFrom": "dsr_read_run",
+          "tableTo": "organisation",
+          "columnsFrom": [
+            "organisation_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "dsr_read_run_request_id_data_subject_request_id_fk": {
+          "name": "dsr_read_run_request_id_data_subject_request_id_fk",
+          "tableFrom": "dsr_read_run",
+          "tableTo": "data_subject_request",
+          "columnsFrom": [
+            "request_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "dsr_read_run_record_id_dsr_record_id_fk": {
+          "name": "dsr_read_run_record_id_dsr_record_id_fk",
+          "tableFrom": "dsr_read_run",
+          "tableTo": "dsr_record",
+          "columnsFrom": [
+            "record_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "dsr_read_run_requested_by_app_user_id_fk": {
+          "name": "dsr_read_run_requested_by_app_user_id_fk",
+          "tableFrom": "dsr_read_run",
+          "tableTo": "app_user",
+          "columnsFrom": [
+            "requested_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
     "public.dsr_record": {
       "name": "dsr_record",
       "schema": "",
@@ -22398,12 +22608,6 @@
         },
         "scope_id": {
           "name": "scope_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "parent_record_id": {
-          "name": "parent_record_id",
           "type": "uuid",
           "primaryKey": false,
           "notNull": false
@@ -22597,21 +22801,6 @@
           "method": "btree",
           "with": {}
         },
-        "dsr_record_parent_idx": {
-          "name": "dsr_record_parent_idx",
-          "columns": [
-            {
-              "expression": "parent_record_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
         "dsr_record_request_sha_key": {
           "name": "dsr_record_request_sha_key",
           "columns": [
@@ -22672,19 +22861,6 @@
             "id"
           ],
           "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "dsr_record_parent_record_id_dsr_record_id_fk": {
-          "name": "dsr_record_parent_record_id_dsr_record_id_fk",
-          "tableFrom": "dsr_record",
-          "tableTo": "dsr_record",
-          "columnsFrom": [
-            "parent_record_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
           "onUpdate": "no action"
         },
         "dsr_record_document_id_document_id_fk": {
@@ -23124,6 +23300,367 @@
             "id"
           ],
           "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.dsr_suggestion_decision": {
+      "name": "dsr_suggestion_decision",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "organisation_id": {
+          "name": "organisation_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "suggestion_id": {
+          "name": "suggestion_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "outcome": {
+          "name": "outcome",
+          "type": "dsr_suggestion_outcome",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "redaction_id": {
+          "name": "redaction_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "rationale": {
+          "name": "rationale",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "decided_by": {
+          "name": "decided_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "decided_by_label": {
+          "name": "decided_by_label",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "decided_at": {
+          "name": "decided_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "dsr_suggestion_decision_key": {
+          "name": "dsr_suggestion_decision_key",
+          "columns": [
+            {
+              "expression": "suggestion_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "dsr_suggestion_decision_organisation_id_organisation_id_fk": {
+          "name": "dsr_suggestion_decision_organisation_id_organisation_id_fk",
+          "tableFrom": "dsr_suggestion_decision",
+          "tableTo": "organisation",
+          "columnsFrom": [
+            "organisation_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "dsr_suggestion_decision_suggestion_id_dsr_suggestion_id_fk": {
+          "name": "dsr_suggestion_decision_suggestion_id_dsr_suggestion_id_fk",
+          "tableFrom": "dsr_suggestion_decision",
+          "tableTo": "dsr_suggestion",
+          "columnsFrom": [
+            "suggestion_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "dsr_suggestion_decision_redaction_id_dsr_redaction_id_fk": {
+          "name": "dsr_suggestion_decision_redaction_id_dsr_redaction_id_fk",
+          "tableFrom": "dsr_suggestion_decision",
+          "tableTo": "dsr_redaction",
+          "columnsFrom": [
+            "redaction_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "dsr_suggestion_decision_decided_by_app_user_id_fk": {
+          "name": "dsr_suggestion_decision_decided_by_app_user_id_fk",
+          "tableFrom": "dsr_suggestion_decision",
+          "tableTo": "app_user",
+          "columnsFrom": [
+            "decided_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.dsr_suggestion": {
+      "name": "dsr_suggestion",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "organisation_id": {
+          "name": "organisation_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "request_id": {
+          "name": "request_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "record_id": {
+          "name": "record_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "run_id": {
+          "name": "run_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "origin": {
+          "name": "origin",
+          "type": "dsr_suggestion_origin",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "category": {
+          "name": "category",
+          "type": "dsr_redaction_category",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "start": {
+          "name": "start",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "end": {
+          "name": "end",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "quoted_text": {
+          "name": "quoted_text",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "quoted_sha256": {
+          "name": "quoted_sha256",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "person_label": {
+          "name": "person_label",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "capacity": {
+          "name": "capacity",
+          "type": "dsr_capacity",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "para17": {
+          "name": "para17",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "proposed_reason": {
+          "name": "proposed_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "model_reason": {
+          "name": "model_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "prompt_version": {
+          "name": "prompt_version",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "dsr_suggestion_record_idx": {
+          "name": "dsr_suggestion_record_idx",
+          "columns": [
+            {
+              "expression": "record_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "start",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "dsr_suggestion_run_idx": {
+          "name": "dsr_suggestion_run_idx",
+          "columns": [
+            {
+              "expression": "run_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "dsr_suggestion_organisation_id_organisation_id_fk": {
+          "name": "dsr_suggestion_organisation_id_organisation_id_fk",
+          "tableFrom": "dsr_suggestion",
+          "tableTo": "organisation",
+          "columnsFrom": [
+            "organisation_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "dsr_suggestion_request_id_data_subject_request_id_fk": {
+          "name": "dsr_suggestion_request_id_data_subject_request_id_fk",
+          "tableFrom": "dsr_suggestion",
+          "tableTo": "data_subject_request",
+          "columnsFrom": [
+            "request_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "dsr_suggestion_record_id_dsr_record_id_fk": {
+          "name": "dsr_suggestion_record_id_dsr_record_id_fk",
+          "tableFrom": "dsr_suggestion",
+          "tableTo": "dsr_record",
+          "columnsFrom": [
+            "record_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "dsr_suggestion_run_id_dsr_read_run_id_fk": {
+          "name": "dsr_suggestion_run_id_dsr_read_run_id_fk",
+          "tableFrom": "dsr_suggestion",
+          "tableTo": "dsr_read_run",
+          "columnsFrom": [
+            "run_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
           "onUpdate": "no action"
         }
       },
@@ -24419,6 +24956,22 @@
         "redact",
         "disclose",
         "changed"
+      ]
+    },
+    "public.dsr_suggestion_origin": {
+      "name": "dsr_suggestion_origin",
+      "schema": "public",
+      "values": [
+        "pattern",
+        "model"
+      ]
+    },
+    "public.dsr_suggestion_outcome": {
+      "name": "dsr_suggestion_outcome",
+      "schema": "public",
+      "values": [
+        "taken",
+        "rejected"
       ]
     },
     "public.dsr_third_party_decision": {

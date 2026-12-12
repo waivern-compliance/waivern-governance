@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { and, asc, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, count, eq, inArray, isNull, sql } from 'drizzle-orm';
 
 import { db, withOrganisation, type Db } from '@/db/client';
 import {
@@ -10,6 +10,8 @@ import {
   dsrRecords,
   dsrRedactionDecisions,
   dsrRedactions,
+  dsrSuggestionDecisions,
+  dsrSuggestions,
   dsrThirdParties,
   entities
 } from '@/db/schema';
@@ -875,6 +877,23 @@ export async function attestRecord(input: {
         throw new RecordRefused(
           `${pending} ${pending === 1 ? 'redaction is' : 'redactions are'} still undecided. Nothing is redacted until a person decides it.`
         );
+      const [{ undecided }] = await tx
+        .select({ undecided: count() })
+        .from(dsrSuggestions)
+        .leftJoin(
+          dsrSuggestionDecisions,
+          eq(dsrSuggestionDecisions.suggestionId, dsrSuggestions.id)
+        )
+        .where(
+          and(
+            eq(dsrSuggestions.recordId, record.id),
+            isNull(dsrSuggestionDecisions.id)
+          )
+        );
+      if (record.disposition === 'release' && undecided > 0)
+        throw new RecordRefused(
+          `${undecided} ${undecided === 1 ? 'suggestion is' : 'suggestions are'} still undecided. Take each up or reject it with a reason.`
+        );
       const at = new Date();
       await tx
         .update(dsrRecords)
@@ -935,6 +954,7 @@ export async function dsarEntityOf(
     | { requestId: string }
     | { recordId: string }
     | { redactionId: string }
+    | { suggestionId: string }
     | { thirdPartyId: string }
 ): Promise<{ requestId: string; entityId: string } | null> {
   return withOrganisation(organisationId, async () => {
@@ -965,17 +985,29 @@ export async function dsarEntityOf(
                     )
                   )
               )[0]?.id
-            : (
-                await db
-                  .select({ id: dsrThirdParties.requestId })
-                  .from(dsrThirdParties)
-                  .where(
-                    and(
-                      eq(dsrThirdParties.id, of.thirdPartyId),
-                      eq(dsrThirdParties.organisationId, organisationId)
+            : 'suggestionId' in of
+              ? (
+                  await db
+                    .select({ id: dsrSuggestions.requestId })
+                    .from(dsrSuggestions)
+                    .where(
+                      and(
+                        eq(dsrSuggestions.id, of.suggestionId),
+                        eq(dsrSuggestions.organisationId, organisationId)
+                      )
                     )
-                  )
-              )[0]?.id;
+                )[0]?.id
+              : (
+                  await db
+                    .select({ id: dsrThirdParties.requestId })
+                    .from(dsrThirdParties)
+                    .where(
+                      and(
+                        eq(dsrThirdParties.id, of.thirdPartyId),
+                        eq(dsrThirdParties.organisationId, organisationId)
+                      )
+                    )
+                )[0]?.id;
     if (!requestId) return null;
     const [request] = await db
       .select({ entityId: dataSubjectRequests.entityId })

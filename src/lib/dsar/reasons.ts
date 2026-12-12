@@ -194,3 +194,38 @@ export function exemptionOf(key: string | null): ExemptionKey | null {
   const k = key.slice('exemption:'.length);
   return isExemption(k) ? k : null;
 }
+
+const UK_CANDIDATE: Record<string, string> = {
+  legal_privilege: 'exemption:sch2_p19',
+  negotiations: 'exemption:sch2_p23',
+  management_forecast: 'exemption:sch2_p22',
+  confidential_reference: 'exemption:sch2_p24',
+  health_serious_harm: 'exemption:sch3_p5',
+  social_work_serious_harm: 'exemption:sch3_p11',
+  education_serious_harm: 'exemption:sch3_p19',
+  crime: 'exemption:sch2_p2'
+};
+
+const PART3_CANDIDATE: Record<string, string> = {
+  legal_privilege: 'p3:s45a',
+  crime: 'p3:s45_4_b'
+};
+
+/**
+ * The reason a model's candidate exemption points to on this request, if one
+ * does. Only a pointer for the reviewer, who picks the provision and meets
+ * its test; EU requests have no list to point into, so none is proposed.
+ */
+export function candidateReason(
+  request: { regime: Regime; jurisdiction: Jurisdiction },
+  candidate: string | null | undefined
+): string | null {
+  if (!candidate) return null;
+  const key =
+    request.regime === 'dpa_part3'
+      ? PART3_CANDIDATE[candidate]
+      : request.jurisdiction === 'eu' || request.jurisdiction === 'uk_eu'
+        ? undefined
+        : UK_CANDIDATE[candidate];
+  return key && reasonFor(request, key) ? key : null;
+}
