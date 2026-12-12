@@ -285,6 +285,20 @@ describe('reading every record in the background', () => {
     assert.ok(!JSON.stringify(event.after).includes('Patel'));
   });
 
+  it('queues each record once when asked twice at the same moment', async () => {
+    const { org, request, handler } = await world();
+    const ask = () =>
+      queueReading({
+        organisationId: org.id,
+        requestId: request.id,
+        withModel: false,
+        actor: handler.actor
+      });
+    const [a, b] = await Promise.all([ask(), ask()]);
+    assert.equal(a.queued + b.queued, 2);
+    assert.equal((await jobsOf(request.id)).length, 2);
+  });
+
   it('refuses the model where it is not set up, and still searches by pattern', async () => {
     const { org, request, handler } = await world({ reading: false });
     await assert.rejects(
