@@ -628,6 +628,16 @@ export type ManifestRecord = {
     sha256: string;
     source: 'generated' | 'manual';
   } | null;
+  /**
+   * Who decided what happens to the record, and why, as approved: the
+   * exemption log reads it from here. Absent from packs built before it was
+   * added.
+   */
+  decision?: {
+    by: string | null;
+    rationale: string | null;
+    reasonWithheld: string | null;
+  };
   /** Each decided redaction: its position and reason, never its text. */
   redactions: Array<{
     id: string;
@@ -635,6 +645,16 @@ export type ManifestRecord = {
     start: number;
     end: number;
     reason: string | null;
+    /**
+     * For a mention, the person's decision as approved: where their consent
+     * stood, who decided and why. Absent from packs built before it was added.
+     */
+    thirdParty?: {
+      id: string;
+      consent: string;
+      decidedByLabel: string | null;
+      rationale: string | null;
+    };
   }>;
 };
 

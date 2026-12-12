@@ -1,4 +1,14 @@
-import { and, asc, eq, inArray, isNotNull, lt, or, sql } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  eq,
+  inArray,
+  isNotNull,
+  lt,
+  notInArray,
+  or,
+  sql
+} from 'drizzle-orm';
 
 import { db, withOrganisation } from '@/db/client';
 import {
@@ -31,7 +41,11 @@ import { refuseDuringTrial, TrialRestricted } from './trial-guard';
  * the job is worked.
  */
 
-/** A job claimed this long ago and not finished was abandoned: a restart or a crash. */
+/**
+ * A job claimed this long ago and not finished was abandoned: a restart or a
+ * crash. Well beyond the longest `readRecord` takes (its model budget), so a
+ * job still being read is never taken by a second worker.
+ */
 const STALE_AFTER_MS = 15 * 60_000;
 /** Tries before a job that keeps failing unexpectedly is given up. */
 const MAX_ATTEMPTS = 3;
@@ -130,17 +144,25 @@ export async function queueReading(input: {
         request.id,
         configured ? configured.config.model : null
       );
-      if (due.length > 0)
-        await tx.insert(dsrReadJobs).values(
-          due.map((r) => ({
-            organisationId: input.organisationId,
-            requestId: request.id,
-            recordId: r.id,
-            withModel: input.withModel,
-            requestedBy: input.actor.actorUserId ?? null,
-            requestedByLabel: input.actor.actorLabel
-          }))
-        );
+      // Two asks at once both find the same records unread; the open-job
+      // index keeps one job for each, and the other ask queues nothing.
+      const queued =
+        due.length > 0
+          ? await tx
+              .insert(dsrReadJobs)
+              .values(
+                due.map((r) => ({
+                  organisationId: input.organisationId,
+                  requestId: request.id,
+                  recordId: r.id,
+                  withModel: input.withModel,
+                  requestedBy: input.actor.actorUserId ?? null,
+                  requestedByLabel: input.actor.actorLabel
+                }))
+              )
+              .onConflictDoNothing()
+              .returning({ recordId: dsrReadJobs.recordId })
+          : [];
       await appendAuditEvent(tx, {
         ...input.actor,
         organisationId: input.organisationId,
@@ -149,13 +171,13 @@ export async function queueReading(input: {
         subjectType: 'data_subject_request',
         subjectId: request.id,
         after: {
-          records: due.map((r) => r.id),
+          records: queued.map((r) => r.recordId),
           withModel: input.withModel,
           model: configured?.config.model ?? null,
           promptVersion: input.withModel ? DSAR_PROMPT_VERSION : null
         }
       });
-      return { queued: due.length };
+      return { queued: queued.length };
     })
   );
 }
@@ -231,8 +253,11 @@ async function stillHandles(
   return can(grants, 'dsr.handle', entityId);
 }
 
-/** Take the oldest job waiting, or one abandoned, so no other worker takes it. */
-async function claim(organisationId: string) {
+/**
+ * Take the oldest job waiting, or one abandoned, so no other worker takes it.
+ * Jobs in `passed` failed unexpectedly in this pass and are left for the next.
+ */
+async function claim(organisationId: string, passed: readonly string[]) {
   return withOrganisation(organisationId, () =>
     db.transaction(async (tx) => {
       const [job] = await tx
@@ -241,6 +266,7 @@ async function claim(organisationId: string) {
         .where(
           and(
             eq(dsrReadJobs.organisationId, organisationId),
+            passed.length ? notInArray(dsrReadJobs.id, [...passed]) : undefined,
             or(
               eq(dsrReadJobs.status, 'queued'),
               and(
@@ -315,8 +341,11 @@ export async function workReadingQueue(
 ): Promise<{ read: number; failed: number }> {
   const done = { read: 0, failed: 0 };
   const until = Date.now() + opts.budgetMs;
+  // A job that failed unexpectedly is not tried again in the same pass: a
+  // model that is briefly down would use up every attempt in seconds.
+  const passed: string[] = [];
   while (Date.now() < until) {
-    const job = await claim(organisationId);
+    const job = await claim(organisationId, passed);
     if (!job) break;
     if (job.status === 'failed') {
       done.failed += 1;
@@ -383,6 +412,7 @@ export async function workReadingQueue(
         done.failed += 1;
       } else {
         // Unexpected: tried again by the next worker, up to the limit.
+        passed.push(job.id);
         log('warn', 'dsar.read_job_failed', {
           job: job.id,
           attempts: job.attempts,
