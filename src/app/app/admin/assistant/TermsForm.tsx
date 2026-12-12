@@ -28,6 +28,7 @@ export type ConfirmedTerms = {
   confirmedAt: string;
   reviewDue: string;
   covers: boolean;
+  lapsed: string | null;
 };
 
 const field =
@@ -106,6 +107,12 @@ export function TermsForm({
           The endpoint or model has changed since these terms were confirmed, so
           reading subject access records is off. Confirm them again for the
           provider as it is now.
+        </p>
+      ) : null}
+      {confirmed?.covers && confirmed.lapsed ? (
+        <p className="rounded border border-amber-700 bg-amber-50 px-4 py-2.5 text-sm text-amber-900">
+          {confirmed.lapsed} Reading subject access records is off until the
+          terms are confirmed again under an agreement in force.
         </p>
       ) : null}
 
