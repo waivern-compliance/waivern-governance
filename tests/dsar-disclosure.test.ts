@@ -11,7 +11,9 @@ import {
   documents,
   dsrDisclosures,
   dsrReadRuns,
+  dsrRecords,
   dsrSuggestions,
+  dsrThirdParties,
   entities,
   organisations,
   processingActivities,
@@ -805,6 +807,23 @@ describe('submitting, approving and releasing a disclosure', () => {
     const csv = await exportExemptionLog(w.org.id, null);
     assert.equal(csv.rows.length, 2);
     assert.equal(csv.rows[0][11], '1 refused');
+
+    // What changes after release does not rewrite what was relied on.
+    await db
+      .update(dsrThirdParties)
+      .set({ consent: 'given', rationale: 'Consent given later.' })
+      .where(eq(dsrThirdParties.requestId, w.request.id));
+    await db
+      .update(dsrRecords)
+      .set({ dispositionRationale: 'Changed afterwards.' })
+      .where(eq(dsrRecords.requestId, w.request.id));
+    const later = await exemptionLog(w.org.id, null);
+    assert.deepEqual(later[0].consent, { refused: 1 });
+    assert.deepEqual(later[0].rationales, ['Refused consent.']);
+    assert.deepEqual(
+      later.map((r) => r.rationales),
+      log.map((r) => r.rationales)
+    );
 
     // Nothing redacted, nor the record's filename, reached the audit trail.
     const events = await db

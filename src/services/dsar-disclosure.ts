@@ -376,6 +376,11 @@ async function build(tx: Tx, g: Gathered, letterText: string) {
       attestedAt: record.attestedAt?.toISOString() ?? null,
       checkedByEye: Boolean(record.checkedByEyeAt),
       output,
+      decision: {
+        by: record.disposedBy,
+        rationale: record.dispositionRationale,
+        reasonWithheld: record.dispositionReasonWithheld
+      },
       redactions: mine
         .filter((s) => s.state !== 'pending')
         .map((s) => ({
@@ -383,7 +388,15 @@ async function build(tx: Tx, g: Gathered, letterText: string) {
           state: s.state,
           start: s.span.start,
           end: s.span.end,
-          reason: s.reason
+          reason: s.reason,
+          ...(s.thirdParty && {
+            thirdParty: {
+              id: s.thirdParty.id,
+              consent: s.thirdParty.consent,
+              decidedByLabel: s.thirdParty.decidedByLabel,
+              rationale: s.thirdParty.rationale
+            }
+          })
         }))
     });
   }
@@ -820,7 +833,6 @@ function counts(leak: LeakCheckResult) {
   };
 }
 
-/** The items this approver must look at, from what is decided now. */
 /** Where a rejected suggestion came from, in words for the approver. */
 function rejectedSource(g: Gathered, r: Gathered['rejected'][number]): string {
   if (r.origin === 'pattern') return `Pattern match: ${r.kind ?? 'identifier'}`;
@@ -833,6 +845,7 @@ function rejectedSource(g: Gathered, r: Gathered['rejected'][number]): string {
   return r.thirdPartyId ? `Marked as a mention ${where}` : `Redacted ${where}`;
 }
 
+/** The items this approver must look at, from what is decided now. */
 function itemsFor(g: Gathered, seed: string, approverUserId: string) {
   return reviewItems({
     seed,
