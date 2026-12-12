@@ -6,6 +6,7 @@ import { after } from 'next/server';
 import type { RedactionDecisionDetail } from '@/db/schema';
 import { refusable, type EditResult } from '@/lib/edit-result';
 import { NotPermitted, refusedUnless, requireCapability } from '@/lib/session';
+import { proposeAcrossRecords } from '@/services/dsar-propagate';
 import { readRecord, rejectSuggestion } from '@/services/dsar-read';
 import {
   cancelReading,
@@ -556,5 +557,32 @@ export async function cancelReadingAction(
       cancelled === 0
         ? 'Nothing was waiting to be read.'
         : `${cancelled} ${cancelled === 1 ? 'record' : 'records'} taken off the queue. Any being read now are finished.`
+  };
+}
+
+/** Propose decided text wherever it appears again with nothing decided about it. */
+export async function proposeAcrossRecordsAction(
+  requestId: string,
+  _prev: EditResult,
+  _formData: FormData
+): Promise<EditResult> {
+  const { active } = await handler({ requestId });
+  let proposed = 0;
+  let records = 0;
+  const result = await refusable(async () => {
+    ({ proposed, records } = await proposeAcrossRecords({
+      organisationId: active.membership.organisationId,
+      requestId,
+      actor: actorOf(active)
+    }));
+  });
+  revalidate(requestId);
+  if (!result?.ok) return result;
+  return {
+    ok: true,
+    message:
+      proposed === 0
+        ? 'Nothing to propose: everywhere decided text appears, something is decided about it.'
+        : `${proposed} ${proposed === 1 ? 'suggestion' : 'suggestions'} proposed in ${records} ${records === 1 ? 'record' : 'records'}. Decide each in its record.`
   };
 }

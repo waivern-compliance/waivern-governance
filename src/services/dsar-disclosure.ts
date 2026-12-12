@@ -33,6 +33,7 @@ import { zip } from '@/lib/zip';
 
 import { recordResponse, RequestRefused } from './data-subject-requests';
 import { insertDocument } from './documents';
+import { inconsistenciesIn } from './dsar-propagate';
 import { suggestionsFor } from './dsar-read';
 import { needsCheckingByEye, redactionStates } from './dsar-records';
 import { regulatorOfEntity } from './regulator';
@@ -105,7 +106,8 @@ async function gather(
   const rejected = (await suggestionsFor(tx, recordIds)).filter(
     (s) => s.decision?.outcome === 'rejected'
   );
-  return { ...row, records, states, rejected };
+  const inconsistent = await inconsistenciesIn(tx, requestId);
+  return { ...row, records, states, rejected, inconsistent };
 }
 
 type Gathered = Awaited<ReturnType<typeof gather>>;
@@ -134,7 +136,9 @@ function scheduleProvision(g: Gathered, s: State): string | null {
 }
 
 /** A blocker for each record not ready to go into a pack, in words. */
-export function readiness(g: Pick<Gathered, 'records' | 'states'>): string[] {
+export function readiness(
+  g: Pick<Gathered, 'records' | 'states' | 'inconsistent'>
+): string[] {
   if (g.records.length === 0)
     return ['Add the records found for this request first.'];
   const out: string[] = [];
@@ -162,6 +166,13 @@ export function readiness(g: Pick<Gathered, 'records' | 'states'>): string[] {
     if (record.disposition !== 'undecided' && !record.attestedAt)
       out.push(`${name}: not yet read in full and attested.`);
   });
+  // A person redacted in one record and left in another is the failure that
+  // cannot be taken back once released.
+  const places = g.inconsistent.reduce((n, i) => n + i.places, 0);
+  if (places > 0)
+    out.push(
+      `Text redacted in one record appears in ${places} ${places === 1 ? 'place' : 'places'} elsewhere with nothing decided about ${places === 1 ? 'it' : 'them'}. Propose them from the records page, then decide each.`
+    );
   return out;
 }
 
@@ -733,6 +744,18 @@ function counts(leak: LeakCheckResult) {
 }
 
 /** The items this approver must look at, from what is decided now. */
+/** Where a rejected suggestion came from, in words for the approver. */
+function rejectedSource(g: Gathered, r: Gathered['rejected'][number]): string {
+  if (r.origin === 'pattern') return `Pattern match: ${r.kind ?? 'identifier'}`;
+  if (r.origin === 'model') return 'Suggested by the model';
+  const from = g.states.find((s) => s.redaction.id === r.sourceRedactionId);
+  const record = g.records.find(
+    (x) => x.record.id === from?.redaction.recordId
+  );
+  const where = record ? `in ${record.record.filename}` : 'in another record';
+  return r.thirdPartyId ? `Marked as a mention ${where}` : `Redacted ${where}`;
+}
+
 function itemsFor(g: Gathered, seed: string, approverUserId: string) {
   return reviewItems({
     seed,
@@ -857,10 +880,7 @@ export async function disclosureReview(input: {
               before: text.slice(Math.max(0, r.start - CONTEXT), r.start),
               passage: text.slice(r.start, r.end),
               after: text.slice(r.end, r.end + CONTEXT),
-              source:
-                r.origin === 'pattern'
-                  ? `Pattern match: ${r.kind ?? 'identifier'}`
-                  : 'Suggested by the model',
+              source: rejectedSource(g, r),
               person: r.personLabel,
               modelReason: r.modelReason,
               rationale: r.decision?.rationale ?? null,
