@@ -45,6 +45,8 @@ async function main() {
       r.assetRenewalsRaised +
       r.appetiteReviewsRaised +
       r.documentsScanned +
+      r.recordsRead +
+      r.recordsNotRead +
       r.webhooksDelivered +
       r.webhooksFailed +
       r.notificationsEmailed +
@@ -107,6 +109,9 @@ async function main() {
             `${r.documentsScanned} stored file(s) virus-scanned`,
           r.documentsQuarantined &&
             `${r.documentsQuarantined} file(s) quarantined as infected`,
+          r.recordsRead && `${r.recordsRead} subject access record(s) read`,
+          r.recordsNotRead &&
+            `${r.recordsNotRead} subject access record(s) could not be read`,
           r.conversationsForgotten &&
             `${r.conversationsForgotten} assistant conversation(s) forgotten`,
           r.emailsForgotten &&

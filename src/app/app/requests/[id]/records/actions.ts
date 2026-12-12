@@ -1,11 +1,17 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
+import { after } from 'next/server';
 
 import type { RedactionDecisionDetail } from '@/db/schema';
 import { refusable, type EditResult } from '@/lib/edit-result';
 import { NotPermitted, refusedUnless, requireCapability } from '@/lib/session';
 import { readRecord, rejectSuggestion } from '@/services/dsar-read';
+import {
+  cancelReading,
+  queueReading,
+  startReadingQueue
+} from '@/services/dsar-read-queue';
 import {
   addRecord,
   addRecordOutput,
@@ -485,4 +491,70 @@ export async function rejectSuggestionAction(
   );
   revalidate(requestId, recordId);
   return result;
+}
+
+/** Read every record of the request not yet read this way, in the background. */
+export async function queueReadingAction(
+  requestId: string,
+  _prev: EditResult,
+  formData: FormData
+): Promise<EditResult> {
+  const { active, entityId } = await handler({ requestId });
+  const withModel = text(formData.get('mode')) === 'model';
+  if (withModel) {
+    // The records leave the platform, for the organisation's own model.
+    const refusal = await refusedUnless('contact.outside', { entityId });
+    if (refusal) return refusal;
+  }
+  const organisationId = active.membership.organisationId;
+  let queued = 0;
+  const result = await refusable(async () => {
+    ({ queued } = await queueReading({
+      organisationId,
+      requestId,
+      withModel,
+      actor: actorOf(active)
+    }));
+  });
+  // After the response, so nobody waits on the page for a model.
+  if (queued > 0) after(() => startReadingQueue(organisationId));
+  revalidate(requestId);
+  if (!result?.ok) return result;
+  return queued === 0
+    ? {
+        ok: true,
+        message: withModel
+          ? 'Every record with text has already been read by this model with this version of the instructions.'
+          : 'Every record with text has already been searched for identifiers.'
+      }
+    : {
+        ok: true,
+        message: `${queued} ${queued === 1 ? 'record' : 'records'} queued. They are read in the background; this page shows how far it has got.`
+      };
+}
+
+/** Stop reading the records that have not started. */
+export async function cancelReadingAction(
+  requestId: string,
+  _prev: EditResult,
+  _formData: FormData
+): Promise<EditResult> {
+  const { active } = await handler({ requestId });
+  let cancelled = 0;
+  const result = await refusable(async () => {
+    ({ cancelled } = await cancelReading({
+      organisationId: active.membership.organisationId,
+      requestId,
+      actor: actorOf(active)
+    }));
+  });
+  revalidate(requestId);
+  if (!result?.ok) return result;
+  return {
+    ok: true,
+    message:
+      cancelled === 0
+        ? 'Nothing was waiting to be read.'
+        : `${cancelled} ${cancelled === 1 ? 'record' : 'records'} taken off the queue. Any being read now are finished.`
+  };
 }

@@ -15,6 +15,7 @@ import {
   recordSuggestions,
   runsFor
 } from '@/services/dsar-read';
+import { recordQueued } from '@/services/dsar-read-queue';
 import { loadRecord, needsCheckingByEye } from '@/services/dsar-records';
 
 import { ActionForm } from '../../../ActionForm';
@@ -81,10 +82,11 @@ export default async function WorkbenchPage({
   }
   const editable = !request.closedAt;
   const organisationId = active.membership.organisationId;
-  const [allSuggestions, runs, canRead] = await Promise.all([
+  const [allSuggestions, runs, canRead, queued] = await Promise.all([
     recordSuggestions(organisationId, record.id),
     runsFor(organisationId, record.id),
-    readingAvailable(organisationId)
+    readingAvailable(organisationId),
+    recordQueued(organisationId, record.id)
   ]);
   const reasons = reasonsFor(request);
   const words = (key: string | null) => {
@@ -232,6 +234,13 @@ export default async function WorkbenchPage({
                 : ''}
               .{latestRun.failure ? ` ${latestRun.failure}` : ''}
               {rejected.length ? ` ${rejected.length} rejected so far.` : ''}
+            </p>
+          ) : null}
+          {queued ? (
+            <p className="text-xs text-ink-soft">
+              {queued === 'running'
+                ? 'Being read now, with the rest of the request. Its suggestions appear here when it finishes.'
+                : 'Waiting to be read with the rest of the request. Its suggestions appear here when it has been.'}
             </p>
           ) : null}
           {!canRead ? (
