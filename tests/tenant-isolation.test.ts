@@ -69,6 +69,7 @@ import * as dsr from '@/services/data-subject-requests';
 import * as documentsSvc from '@/services/documents';
 import * as domains from '@/services/domains';
 import * as disclosureSvc from '@/services/dsar-disclosure';
+import * as dsarExemptionLog from '@/services/dsar-exemption-log';
 import * as dsarPropagate from '@/services/dsar-propagate';
 import * as dsarRead from '@/services/dsar-read';
 import * as dsarQueue from '@/services/dsar-read-queue';
@@ -4692,6 +4693,14 @@ describe('lists', () => {
         [
           'exportsSvc.exportRequests',
           exportsSvc.exportRequests(o, null)
+        ] as const,
+        [
+          'exportsSvc.exportExemptionLog',
+          exportsSvc.exportExemptionLog(o, null)
+        ] as const,
+        [
+          'dsarExemptionLog.exemptionLog',
+          dsarExemptionLog.exemptionLog(o, null)
         ] as const,
         [
           'exportsSvc.exportInformationRequests',
