@@ -42,7 +42,8 @@ import {
   returnDisclosure,
   submitDisclosure
 } from '@/services/dsar-disclosure';
-import { rejectSuggestion } from '@/services/dsar-read';
+import { proposeAcrossRecords } from '@/services/dsar-propagate';
+import { rejectSuggestion, suggestionsFor } from '@/services/dsar-read';
 import {
   addRecord,
   addRecordOutput,
@@ -689,13 +690,38 @@ describe('submitting, approving and releasing a disclosure', () => {
       recordId: second.id,
       actor: w.handler.actor
     });
-    await assert.rejects(
+    const submit = () =>
       submitDisclosure({
         organisationId: w.org.id,
         requestId: w.request.id,
         letterText: w.letter,
         actor: w.handler.actor
-      }),
+      });
+    // Found before anything is built: it appears with nothing decided about it.
+    await assert.rejects(submit(), /appears in 1 place elsewhere/);
+
+    // Proposed there and rejected, the words are still in the pack, and the
+    // leak check still refuses it.
+    await proposeAcrossRecords({
+      organisationId: w.org.id,
+      requestId: w.request.id,
+      actor: w.handler.actor
+    });
+    const [carried] = await suggestionsFor(db, [second.id]);
+    assert.equal(carried.origin, 'propagated');
+    await rejectSuggestion({
+      organisationId: w.org.id,
+      suggestionId: carried.id,
+      rationale: 'Thought to be fine here.',
+      actor: w.handler.actor
+    });
+    await attestRecord({
+      organisationId: w.org.id,
+      recordId: second.id,
+      actor: w.handler.actor
+    });
+    await assert.rejects(
+      submit(),
       /Record 2 \(note\.txt\) still holds 1 redacted passage/
     );
   });

@@ -466,9 +466,14 @@ export const dsrReadJobs = pgTable(
   ]
 );
 
+/**
+ * A reading's own finding by shape or by the model, or text decided in
+ * another record found again here.
+ */
 export const dsrSuggestionOrigin = pgEnum('dsr_suggestion_origin', [
   'pattern',
-  'model'
+  'model',
+  'propagated'
 ]);
 
 /** Taken up as a redaction or a mention, or rejected with a reason. */
@@ -496,9 +501,22 @@ export const dsrSuggestions = pgTable(
     recordId: uuid('record_id')
       .notNull()
       .references(() => dsrRecords.id, { onDelete: 'cascade' }),
-    runId: uuid('run_id')
-      .notNull()
-      .references(() => dsrReadRuns.id, { onDelete: 'cascade' }),
+    /** The reading that found it; none for one carried from another record. */
+    runId: uuid('run_id').references(() => dsrReadRuns.id, {
+      onDelete: 'cascade'
+    }),
+    /**
+     * For one carried from another record: the redaction or mention decided
+     * there, whose words these are.
+     */
+    sourceRedactionId: uuid('source_redaction_id').references(
+      (): AnyPgColumn => dsrRedactions.id,
+      { onDelete: 'cascade' }
+    ),
+    /** The person a carried mention is of, proposed for taking it up. */
+    thirdPartyId: uuid('third_party_id').references(() => dsrThirdParties.id, {
+      onDelete: 'set null'
+    }),
     origin: dsrSuggestionOrigin('origin').notNull(),
     category: dsrRedactionCategory('category').notNull(),
     start: integer('start').notNull(),
