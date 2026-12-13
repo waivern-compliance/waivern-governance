@@ -1742,7 +1742,7 @@ export const HELP_TOPICS: HelpTopic[] = [
     id: 'subject-access-disclosure',
     title: 'The disclosure pack and its approval',
     summary:
-      'Build the pack for an access request from what was decided, check that nothing redacted is left in it, have a second person approve it, then release it and record the response.',
+      'Build the pack for an access request, check nothing redacted is left in it, have it approved, by a second person where there is one, then release it.',
     keywords: [
       'disclosure',
       'pack',
@@ -1750,6 +1750,9 @@ export const HELP_TOPICS: HelpTopic[] = [
       'approval',
       'approver',
       'second person',
+      'sign-off',
+      'handler alone',
+      'sole trader',
       'sample',
       'leak check',
       'covering letter',
@@ -1792,6 +1795,13 @@ export const HELP_TOPICS: HelpTopic[] = [
         ]
       },
       {
+        heading: 'Where there is nobody else to approve',
+        body: [
+          "A second person is the default, and the check worth keeping wherever there is somebody to do it. An organisation of one, or one where nobody else may see the requester's data, has nobody. For such a request, choose that the handler approves their own disclosure, when the request is recorded or from its page, with the reason. It takes the approver's capability to choose it, and it can be changed only until a disclosure is submitted.",
+          'The handler then approves their own pack, but the approval is the same: every item shown in full and the sample must be opened, and the sample is drawn from all the decisions, theirs included. Take it as a second look rather than a formality: come back to it after a break, and read it as the requester will. The audit trail records the choice and its reason, and the exemption log says the disclosure was approved by the handler alone.'
+        ]
+      },
+      {
         heading: 'Release',
         body: [
           "Once approved, a handler records when and how it was sent. The request's response is recorded from it, with the right to complain marked as given, and one decision is written to the request for each provision relied on, so the register and the refusal rules read the same record. A paragraph already recorded as a decision on the request is not recorded twice.",
@@ -1826,7 +1836,7 @@ export const HELP_TOPICS: HelpTopic[] = [
       {
         heading: 'What it shows',
         body: [
-          'One row for each provision relied on in each released disclosure: the request, when it was released and which version, the provision and its reason, how many passages were redacted in how many records, and how many records were withheld entirely. For third-party information, how many people it was about and where their consent stood. Then who decided, who approved the disclosure, the reasons they gave, and whether the requester was told the reason, or why not.',
+          'One row for each provision relied on in each released disclosure: the request, when it was released and which version, the provision and its reason, how many passages were redacted in how many records, and how many records were withheld entirely. For third-party information, how many people it was about and where their consent stood. Then who decided, who approved the disclosure and whether that was a second person or the handler alone, the reasons they gave, and whether the requester was told the reason, or why not.',
           "It is built from the decisions the approver approved, as they stood when the disclosure was released, so it cannot disagree with them, and it never holds the redacted text. Leaving out information that is not the requester's personal data cites no exemption, so it is not listed. Only disclosures that have been released appear."
         ]
       },

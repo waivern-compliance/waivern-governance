@@ -38,6 +38,7 @@ import {
   restrictionProvision,
   type Part3Restriction
 } from '@/lib/dpa2018/part3-rights';
+import { isSignOff, type SignOff } from '@/lib/dsar/sign-off';
 import { requestTimeliness, type Timeliness } from '@/lib/dsr/metrics';
 import {
   clarificationStopsClock,
@@ -444,6 +445,25 @@ export async function summaryDefaultJurisdiction(
   return entity?.law === 'eu' ? 'eu' : 'uk';
 }
 
+/**
+ * The reason for the handler signing off alone, which is required; none for
+ * a second person.
+ */
+export function signOffReasonFor(
+  signOff: SignOff,
+  reason: string | null | undefined
+): string | null {
+  if (!isSignOff(signOff))
+    throw new RequestRefused('Choose who approves the disclosure.');
+  if (signOff === 'second_person') return null;
+  const why = reason?.trim();
+  if (!why)
+    throw new RequestRefused(
+      'Say why the handler approves their own disclosure, for example that nobody else in the organisation can.'
+    );
+  return why;
+}
+
 export async function recordRequest(input: {
   organisationId: string;
   entityId: string;
@@ -464,9 +484,14 @@ export async function recordRequest(input: {
   intakeLinkId?: string | null;
   /** Defaults from the entity: Part 3 where it is a competent authority whose new records start there. */
   regime?: Regime;
+  /** Who approves a disclosure; a second person unless chosen otherwise. */
+  signOff?: SignOff;
+  signOffReason?: string | null;
   actor: Actor;
 }) {
   const rights = validRights(input.rights);
+  const signOff = input.signOff ?? 'second_person';
+  const signOffReason = signOffReasonFor(signOff, input.signOffReason);
   if (!input.requesterName.trim())
     throw new RequestRefused(
       'Record who is asking. A request with no requester cannot be answered.'
@@ -530,6 +555,8 @@ export async function recordRequest(input: {
           subjectCategories: input.subjectCategories ?? [],
           ownerId: input.ownerId ?? null,
           intakeLinkId: input.intakeLinkId ?? null,
+          disclosureSignOff: signOff,
+          signOffReason,
           status: 'in_progress'
         })
         .returning();
@@ -550,7 +577,9 @@ export async function recordRequest(input: {
           channel: input.channel,
           receivedAt: input.receivedAt.toISOString(),
           jurisdiction,
-          role: row.controllerRole
+          role: row.controllerRole,
+          signOff,
+          signOffReason
         }
       });
 

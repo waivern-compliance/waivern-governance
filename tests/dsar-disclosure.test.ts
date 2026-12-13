@@ -16,6 +16,7 @@ import {
   dsrSuggestions,
   dsrThirdParties,
   entities,
+  memberships,
   organisations,
   processingActivities,
   tasks,
@@ -47,6 +48,7 @@ import {
   inDisclosureUnderReview,
   releaseDisclosure,
   returnDisclosure,
+  setDisclosureSignOff,
   submitDisclosure
 } from '@/services/dsar-disclosure';
 import { exemptionLog } from '@/services/dsar-exemption-log';
@@ -270,6 +272,19 @@ describe('what the approver sees', () => {
       ['g']
     );
     assert.equal(out.decisions, 3);
+    assert.equal(out.theirs, 2);
+  });
+
+  it("samples the approver's own decisions where the handler signs off alone", () => {
+    const out = reviewItems({
+      seed: 's',
+      approverUserId: 'approver',
+      includeOwn: true,
+      records: [record('r1', 'release', 'approver')],
+      redactions: [redaction('d', { decidedBy: 'approver' }), redaction('g')]
+    });
+    assert.deepEqual(out.sample.map((i) => i.id).sort(), ['d', 'g', 'r1']);
+    assert.equal(out.pool, 3);
     assert.equal(out.theirs, 2);
   });
 
@@ -1025,6 +1040,145 @@ describe('submitting, approving and releasing a disclosure', () => {
     assert.deepEqual(
       review!.full.map((i) => [i.id, i.why]),
       [[w.advice.id, 'changed']]
+    );
+  });
+});
+
+describe('where the handler signs off alone', () => {
+  it('lets the handler approve their own disclosure, sampling their own decisions, and the log says so', async () => {
+    const w = await ready();
+    // The approval task is theirs, and a task goes only to a member.
+    await db.insert(memberships).values({
+      organisationId: w.org.id,
+      userId: w.handler.user.id,
+      isActive: true
+    });
+    await assert.rejects(
+      setDisclosureSignOff({
+        organisationId: w.org.id,
+        requestId: w.request.id,
+        signOff: 'handler',
+        reason: '  ',
+        actor: w.handler.actor
+      }),
+      /Say why/
+    );
+    await setDisclosureSignOff({
+      organisationId: w.org.id,
+      requestId: w.request.id,
+      signOff: 'handler',
+      reason: 'Nobody else works here.',
+      actor: w.handler.actor
+    });
+    const [chosen] = await db
+      .select()
+      .from(auditEvents)
+      .where(
+        and(
+          eq(auditEvents.organisationId, w.org.id),
+          eq(auditEvents.action, 'dsr.sign_off_set')
+        )
+      );
+    assert.deepEqual(chosen.after, {
+      signOff: 'handler',
+      reason: 'Nobody else works here.'
+    });
+
+    const disclosure = await submitDisclosure({
+      organisationId: w.org.id,
+      requestId: w.request.id,
+      letterText: w.letter,
+      actor: w.handler.actor
+    });
+    const [task] = await db
+      .select()
+      .from(tasks)
+      .where(eq(tasks.subjectId, disclosure.id));
+    assert.equal(task.assigneeUserId, w.handler.user.id);
+    assert.equal(task.assigneeRole, null);
+
+    // Every decision is the handler's, and all of them are sampled.
+    const review = await disclosureReview({
+      organisationId: w.org.id,
+      disclosureId: disclosure.id,
+      viewerUserId: w.handler.user.id
+    });
+    assert.equal(review!.sample.length, 3);
+    assert.equal(review!.theirs, 3);
+    await assert.rejects(
+      approveDisclosure({
+        organisationId: w.org.id,
+        disclosureId: disclosure.id,
+        actor: w.handler.actor
+      }),
+      /not been opened yet/
+    );
+    for (const item of [...review!.full, ...review!.sample])
+      await checkDisclosureItem({
+        organisationId: w.org.id,
+        disclosureId: disclosure.id,
+        itemId: item.id,
+        actor: w.handler.actor
+      });
+    await approveDisclosure({
+      organisationId: w.org.id,
+      disclosureId: disclosure.id,
+      actor: w.handler.actor
+    });
+    await releaseDisclosure({
+      organisationId: w.org.id,
+      disclosureId: disclosure.id,
+      channel: 'email',
+      actor: w.handler.actor
+    });
+
+    const log = await exemptionLog(w.org.id, null);
+    assert.ok(log.length > 0);
+    assert.ok(log.every((r) => r.selfApproved));
+    const csv = await exportExemptionLog(w.org.id, null);
+    const column = csv.columns.indexOf('Approved by a second person');
+    assert.ok(csv.rows.every((r) => r[column] === 'no, by the handler alone'));
+  });
+
+  it('is a second person by default, and fixed once a disclosure is submitted', async () => {
+    const w = await ready();
+    assert.equal(w.request.disclosureSignOff, 'second_person');
+    await assert.rejects(
+      recordRequest({
+        organisationId: w.org.id,
+        entityId: w.entity.id,
+        rights: ['access'],
+        channel: 'email',
+        receivedAt: new Date(),
+        description: 'Everything',
+        requesterName: 'Mr Brown',
+        signOff: 'handler',
+        actor: w.handler.actor
+      }),
+      /Say why/
+    );
+    await submitDisclosure({
+      organisationId: w.org.id,
+      requestId: w.request.id,
+      letterText: w.letter,
+      actor: w.handler.actor
+    });
+    await assert.rejects(
+      setDisclosureSignOff({
+        organisationId: w.org.id,
+        requestId: w.request.id,
+        signOff: 'handler',
+        reason: 'Nobody else works here.',
+        actor: w.handler.actor
+      }),
+      /can no longer change/
+    );
+    // Nor directly: the database refuses it too.
+    await assert.rejects(
+      db
+        .update(dataSubjectRequests)
+        .set({ disclosureSignOff: 'handler', signOffReason: 'Bypassing.' })
+        .where(eq(dataSubjectRequests.id, w.request.id))
     );
   });
 });

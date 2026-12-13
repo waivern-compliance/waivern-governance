@@ -1851,6 +1851,17 @@ describe("changing another organisation's records", () => {
         })
     ],
     [
+      'dsar setDisclosureSignOff',
+      () =>
+        disclosureSvc.setDisclosureSignOff({
+          organisationId: A.org.id,
+          requestId: B.subjectRequest.id,
+          signOff: 'handler',
+          reason: 'x',
+          actor: as()
+        })
+    ],
+    [
       'dsar checkDisclosureItem',
       () =>
         disclosureSvc.checkDisclosureItem({

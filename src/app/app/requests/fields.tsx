@@ -1,4 +1,5 @@
 import { inputClass } from '@/components/form-classes';
+import { SIGN_OFF_LABEL, SIGN_OFFS, type SignOff } from '@/lib/dsar/sign-off';
 import { RIGHT_KEYS, RIGHTS } from '@/lib/dsr/statutory';
 
 /** Shared by the register's server pages and its client forms, so not a client module. */
@@ -94,3 +95,54 @@ export function ChannelSelect({
 
 export const stamp = (d: Date | null) =>
   d ? d.toISOString().slice(0, 16).replace('T', ' ') + ' UTC' : null;
+
+/**
+ * Who approves the disclosure, chosen at the start. A second person unless
+ * there is nobody else, in which case the handler says why.
+ */
+export function SignOffField({
+  signOff = 'second_person',
+  reason = null
+}: {
+  signOff?: SignOff;
+  reason?: string | null;
+}) {
+  return (
+    <fieldset className="space-y-1.5">
+      <legend className="text-xs font-medium uppercase tracking-wider text-ink-soft">
+        Who approves the disclosure
+        <span className="block font-normal normal-case tracking-normal">
+          A second person checks a subject access disclosure before it is
+          released. Where nobody else can, the handler approves their own, and
+          the exemption log says so.
+        </span>
+      </legend>
+      {SIGN_OFFS.map((s) => (
+        <label
+          key={s}
+          className="flex items-start gap-2.5 text-sm"
+        >
+          <input
+            type="radio"
+            name="signOff"
+            value={s}
+            defaultChecked={s === signOff}
+            className="mt-1 accent-brand"
+          />
+          <span>{SIGN_OFF_LABEL[s]}</span>
+        </label>
+      ))}
+      <label className="block space-y-1">
+        <Label
+          text="Why the handler approves alone"
+          hint="Only where they do. For example: nobody else in the organisation can."
+        />
+        <input
+          name="signOffReason"
+          defaultValue={reason ?? ''}
+          className={inputClass}
+        />
+      </label>
+    </fieldset>
+  );
+}

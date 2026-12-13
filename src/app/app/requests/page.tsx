@@ -42,7 +42,8 @@ import {
   ChannelSelect,
   inputClass,
   Label,
-  RightsField
+  RightsField,
+  SignOffField
 } from './fields';
 
 export default async function RequestsPage() {
@@ -85,6 +86,10 @@ export default async function RequestsPage() {
     mayConfigure && can(active.membership.grants, 'contact.outside');
   const mayRecordIn = orgEntities.filter((e) =>
     can(active.membership.grants, 'dsr.handle', e.id)
+  );
+  // Choosing to sign off alone is the approver's decision.
+  const maySignOffAlone = mayRecordIn.some((e) =>
+    can(active.membership.grants, 'dsr.approve_disclosure', e.id)
   );
 
   return (
@@ -314,6 +319,7 @@ export default async function RequestsPage() {
               />
               <span>I am handling this</span>
             </label>
+            {maySignOffAlone ? <SignOffField /> : null}
           </ActionForm>
         </details>
       ) : null}

@@ -30,6 +30,7 @@ import {
 import { encodable, writePdf } from '@/lib/dsar/pdf-writer';
 import { exemptionOf, NOT_REQUESTER, reasonFor } from '@/lib/dsar/reasons';
 import { reviewItems, type ReviewItem } from '@/lib/dsar/review';
+import { type SignOff } from '@/lib/dsar/sign-off';
 import {
   automatedIn,
   supplementaryText,
@@ -38,7 +39,11 @@ import {
 } from '@/lib/dsar/supplementary';
 import { zip } from '@/lib/zip';
 
-import { recordResponse, RequestRefused } from './data-subject-requests';
+import {
+  recordResponse,
+  RequestRefused,
+  signOffReasonFor
+} from './data-subject-requests';
 import { insertDocument } from './documents';
 import { inconsistenciesIn } from './dsar-propagate';
 import { suggestionsFor } from './dsar-read';
@@ -562,6 +567,67 @@ async function openRequestOf(
   return request;
 }
 
+/**
+ * Choose who approves the request's disclosure: a second person, or the
+ * handler alone with the reason why. Only until a disclosure is submitted:
+ * after that it is part of what was submitted and approved.
+ */
+export async function setDisclosureSignOff(input: {
+  organisationId: string;
+  requestId: string;
+  signOff: SignOff;
+  reason?: string | null;
+  actor: Actor;
+}) {
+  const reason = signOffReasonFor(input.signOff, input.reason);
+  return withOrganisation(input.organisationId, () =>
+    db.transaction(async (tx) => {
+      const request = await openRequestOf(
+        tx,
+        input.organisationId,
+        input.requestId
+      );
+      const [submitted] = await tx
+        .select({ id: dsrDisclosures.id })
+        .from(dsrDisclosures)
+        .where(eq(dsrDisclosures.requestId, request.id))
+        .limit(1);
+      if (submitted)
+        throw new DisclosureRefused(
+          'A disclosure has been submitted for this request, so who approves it can no longer change.'
+        );
+      if (
+        request.disclosureSignOff === input.signOff &&
+        request.signOffReason === reason
+      )
+        return request;
+      const [updated] = await tx
+        .update(dataSubjectRequests)
+        .set({
+          disclosureSignOff: input.signOff,
+          signOffReason: reason,
+          updatedAt: new Date()
+        })
+        .where(eq(dataSubjectRequests.id, request.id))
+        .returning();
+      await appendAuditEvent(tx, {
+        ...input.actor,
+        organisationId: input.organisationId,
+        entityId: request.entityId,
+        action: 'dsr.sign_off_set',
+        subjectType: 'data_subject_request',
+        subjectId: request.id,
+        before: {
+          signOff: request.disclosureSignOff,
+          reason: request.signOffReason
+        },
+        after: { signOff: input.signOff, reason }
+      });
+      return updated;
+    })
+  );
+}
+
 /** The letter to start from: the one last submitted, or one generated from the request. */
 async function defaultLetter(tx: Tx | Pick<Db, 'select'>, g: Gathered) {
   const [last] = await tx
@@ -670,6 +736,7 @@ export async function submitDisclosure(input: {
         throw new DisclosureRefused(
           'A response has already been recorded for this request.'
         );
+      const alone = request.disclosureSignOff === 'handler';
       const g = await gather(tx, input.organisationId, input.requestId);
       const blockers = readiness(g);
       if (blockers.length)
@@ -776,7 +843,8 @@ export async function submitDisclosure(input: {
           records: built.manifest.records.length,
           given: built.given,
           withheld: built.withheld,
-          passages: built.passages
+          passages: built.passages,
+          signOff: request.disclosureSignOff
         }
       });
       await raiseTask(tx, {
@@ -784,11 +852,15 @@ export async function submitDisclosure(input: {
         entityId: request.entityId,
         type: 'dsr_disclosure_approval',
         title: `Approve the disclosure for ${request.reference}`,
-        description:
-          'A subject access disclosure is waiting for a second person to look at it before it is released.',
+        description: alone
+          ? 'A subject access disclosure is waiting for you to look at it again, as its approver, before it is released.'
+          : 'A subject access disclosure is waiting for a second person to look at it before it is released.',
         subjectType: 'dsr_disclosure',
         subjectId: id,
-        assigneeRole: 'approver',
+        // Signed off by the handler alone: the task is theirs.
+        ...(alone
+          ? { assigneeUserId: input.actor.actorUserId }
+          : { assigneeRole: 'approver' as const }),
         idempotencyKey: `dsr-disclosure:${id}`,
         actor: input.actor
       });
@@ -850,6 +922,9 @@ function itemsFor(g: Gathered, seed: string, approverUserId: string) {
   return reviewItems({
     seed,
     approverUserId,
+    // Signed off alone, the approver made every decision: their own are
+    // sampled, or there would be nothing to sample.
+    includeOwn: g.request.disclosureSignOff === 'handler',
     records: g.records.map(({ record }) => ({
       id: record.id,
       disposition: record.disposition,
@@ -1193,11 +1268,16 @@ export async function approveDisclosure(input: {
         throw new DisclosureRefused(
           'This disclosure is not awaiting approval.'
         );
-      if (disclosure.submittedBy === userId)
+      const request = await openRequestOf(
+        tx,
+        input.organisationId,
+        disclosure.requestId
+      );
+      const alone = request.disclosureSignOff === 'handler';
+      if (disclosure.submittedBy === userId && !alone)
         throw new DisclosureRefused(
           'You submitted this disclosure, so somebody else must approve it.'
         );
-      await openRequestOf(tx, input.organisationId, disclosure.requestId);
       const g = await gather(tx, input.organisationId, disclosure.requestId);
       const built = await build(tx, g, disclosure.letterText);
       if (built.manifestSha256 !== disclosure.manifestSha256)
@@ -1258,6 +1338,8 @@ export async function approveDisclosure(input: {
           pool: review.pool,
           theirs: review.theirs,
           decisions: review.decisions,
+          signOff: request.disclosureSignOff,
+          selfApproved: disclosure.submittedBy === userId,
           note: input.note?.trim() || null
         }
       });

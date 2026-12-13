@@ -41,6 +41,8 @@ export type LogDisclosure = {
   version: number;
   releasedAt: Date;
   approvedByLabel: string | null;
+  /** Approved by the person who submitted it, the handler signing off alone. */
+  selfApproved: boolean;
   manifest: DisclosureManifest;
   redactions: ReadonlyMap<string, LogRedaction>;
   records: ReadonlyMap<string, LogRecord>;
@@ -65,6 +67,8 @@ export type LogRow = {
   consent: Record<string, number>;
   decidedBy: string[];
   approvedBy: string | null;
+  /** No second person approved it: the handler signed off alone. */
+  selfApproved: boolean;
   rationales: string[];
   /** How many uses the requester was not told of, and why. */
   notTold: number;
@@ -156,6 +160,7 @@ export function logRows(d: LogDisclosure): LogRow[] {
         consent,
         decidedBy: uniq(u.decidedBy),
         approvedBy: d.approvedByLabel,
+        selfApproved: d.selfApproved,
         rationales: uniq(u.rationales),
         notTold: u.notTold.length,
         notToldBecause: uniq(u.notTold)

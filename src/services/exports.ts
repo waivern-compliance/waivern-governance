@@ -1288,6 +1288,7 @@ export async function exportExemptionLog(
       'Consent',
       'Decided by',
       'Approved by',
+      'Approved by a second person',
       'Rationale',
       'Requester told the reason'
     ],
@@ -1306,6 +1307,7 @@ export async function exportExemptionLog(
       consentWords(r.consent),
       r.decidedBy.join('; '),
       r.approvedBy,
+      r.selfApproved ? 'no, by the handler alone' : 'yes',
       r.rationales.join(' | '),
       r.notTold === 0
         ? 'yes'
