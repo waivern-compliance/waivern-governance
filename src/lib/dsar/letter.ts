@@ -17,6 +17,8 @@
 import type { Regime } from '@/lib/dpa2018/part3';
 import type { Jurisdiction } from '@/lib/dsr/statutory';
 
+import { TO_COMPLETE } from './supplementary';
+
 const day = (d: Date) =>
   d.toLocaleDateString('en-GB', {
     day: 'numeric',
@@ -112,6 +114,8 @@ export type LetterInput = {
   given: number;
   withheld: number;
   passages: number;
+  /** Activities in scope that make decisions about the person by automated means. */
+  automated: string[];
 };
 
 export function coveringLetter(input: LetterInput): string {
@@ -146,6 +150,14 @@ export function coveringLetter(input: LetterInput): string {
     '',
     enclosed,
     '',
+    'We also enclose a statement of how we use your personal data: why, what it is, who we give it to, how long we keep it, where it came from and your rights.',
+    '',
+    ...(input.automated.length
+      ? [
+          `${input.automated.join(', ')} ${input.automated.length === 1 ? 'involves' : 'involve'} decisions made about you by automated means. ${TO_COMPLETE} explain the logic involved, and the significance and likely consequences for you.]`,
+          ''
+        ]
+      : []),
     omissions,
     '',
     'The enclosed records have been reformatted so that what is left out is removed completely. The schedule explains this.',
