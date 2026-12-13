@@ -447,7 +447,7 @@ export async function summaryDefaultJurisdiction(
 
 /**
  * The reason for the handler signing off alone, which is required; none for
- * a second person.
+ * a second person, so a reason typed against that choice is not lost unseen.
  */
 export function signOffReasonFor(
   signOff: SignOff,
@@ -455,8 +455,14 @@ export function signOffReasonFor(
 ): string | null {
   if (!isSignOff(signOff))
     throw new RequestRefused('Choose who approves the disclosure.');
-  if (signOff === 'second_person') return null;
   const why = reason?.trim();
+  if (signOff === 'second_person') {
+    if (why)
+      throw new RequestRefused(
+        'A reason is given only where the handler approves their own disclosure. Choose that, or leave the reason out.'
+      );
+    return null;
+  }
   if (!why)
     throw new RequestRefused(
       'Say why the handler approves their own disclosure, for example that nobody else in the organisation can.'

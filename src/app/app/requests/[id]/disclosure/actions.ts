@@ -103,6 +103,11 @@ export async function submitDisclosureAction(
       organisationId: active.membership.organisationId,
       requestId,
       letterText: String(formData.get('letter') ?? ''),
+      submitterMayApprove: can(
+        active.membership.grants,
+        'dsr.approve_disclosure',
+        found.entityId
+      ),
       actor: actorOf(active)
     })
   );

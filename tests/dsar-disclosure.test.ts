@@ -1070,6 +1070,16 @@ describe('where the handler signs off alone', () => {
       reason: 'Nobody else works here.',
       actor: w.handler.actor
     });
+    // They approve next, so one who may not approve cannot submit.
+    await assert.rejects(
+      submitDisclosure({
+        organisationId: w.org.id,
+        requestId: w.request.id,
+        letterText: w.letter,
+        actor: w.handler.actor
+      }),
+      /submitted by someone who may approve/
+    );
     const [chosen] = await db
       .select()
       .from(auditEvents)
@@ -1088,6 +1098,7 @@ describe('where the handler signs off alone', () => {
       organisationId: w.org.id,
       requestId: w.request.id,
       letterText: w.letter,
+      submitterMayApprove: true,
       actor: w.handler.actor
     });
     const [task] = await db
@@ -1156,6 +1167,16 @@ describe('where the handler signs off alone', () => {
         actor: w.handler.actor
       }),
       /Say why/
+    );
+    await assert.rejects(
+      setDisclosureSignOff({
+        organisationId: w.org.id,
+        requestId: w.request.id,
+        signOff: 'second_person',
+        reason: 'Nobody else works here.',
+        actor: w.handler.actor
+      }),
+      /reason is given only where/
     );
     await submitDisclosure({
       organisationId: w.org.id,

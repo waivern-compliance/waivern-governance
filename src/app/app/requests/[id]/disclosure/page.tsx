@@ -88,8 +88,10 @@ export default async function DisclosurePage({
     approves &&
     current?.status === 'awaiting_approval' &&
     (alone || current.submittedBy !== active.userId);
+  // Signed off alone, the submitter approves next, so must be able to.
   const maySubmit =
     handles &&
+    (!alone || approves) &&
     !request.respondedAt &&
     !request.closedAt &&
     current?.status !== 'released';
@@ -441,6 +443,16 @@ export default async function DisclosurePage({
             </label>
           </ActionForm>
         </section>
+      ) : handles &&
+        alone &&
+        !approves &&
+        !request.respondedAt &&
+        !request.closedAt &&
+        current?.status !== 'released' ? (
+        <p className="max-w-prose text-sm text-ink-soft">
+          This request is approved by the handler alone, so it is submitted by
+          someone who may approve disclosures, who then approves it.
+        </p>
       ) : null}
 
       {data.versions.length > 1 ? (

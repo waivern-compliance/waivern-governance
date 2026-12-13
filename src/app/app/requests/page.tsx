@@ -42,9 +42,9 @@ import {
   ChannelSelect,
   inputClass,
   Label,
-  RightsField,
-  SignOffField
+  RightsField
 } from './fields';
+import { SignOffField } from './SignOffField';
 
 export default async function RequestsPage() {
   const active = await getActiveSession();

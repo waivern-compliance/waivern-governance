@@ -587,6 +587,10 @@ export async function setDisclosureSignOff(input: {
         input.organisationId,
         input.requestId
       );
+      if (request.respondedAt)
+        throw new DisclosureRefused(
+          'A response has already been recorded for this request, so who approves its disclosure no longer matters.'
+        );
       const [submitted] = await tx
         .select({ id: dsrDisclosures.id })
         .from(dsrDisclosures)
@@ -709,6 +713,12 @@ export async function submitDisclosure(input: {
   organisationId: string;
   requestId: string;
   letterText: string;
+  /**
+   * Whether the submitter may approve disclosures for the request's entity.
+   * Where the handler signs off alone the approval is theirs, so only one who
+   * may approve can submit; otherwise nobody could.
+   */
+  submitterMayApprove?: boolean;
   actor: Actor;
 }) {
   const letterText = input.letterText.replace(/\r\n?/g, '\n').trim();
@@ -737,6 +747,10 @@ export async function submitDisclosure(input: {
           'A response has already been recorded for this request.'
         );
       const alone = request.disclosureSignOff === 'handler';
+      if (alone && !input.submitterMayApprove)
+        throw new DisclosureRefused(
+          'This request is approved by the handler alone, so it must be submitted by someone who may approve disclosures: they approve it next.'
+        );
       const g = await gather(tx, input.organisationId, input.requestId);
       const blockers = readiness(g);
       if (blockers.length)

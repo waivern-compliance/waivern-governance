@@ -1287,7 +1287,7 @@ The approval is of the pack as it was built, identified by the hash of its manif
 
 ### Where there is nobody else to approve
 
-A second person is the default, and the check worth keeping wherever there is somebody to do it. An organisation of one, or one where nobody else may see the requester's data, has nobody. For such a request, choose that the handler approves their own disclosure, when the request is recorded or from its page, with the reason. It takes the approver's capability to choose it, and it can be changed only until a disclosure is submitted.
+A second person is the default, and the check worth keeping wherever there is somebody to do it. An organisation of one, or one where nobody else may see the requester's data, has nobody. For such a request, choose that the handler approves their own disclosure, when the request is recorded or from its page, with the reason. Choosing the handler alone takes the approver's capability, and the handler who submits must hold it too, since they approve next. The choice can be changed only until a disclosure is submitted.
 
 The handler then approves their own pack, but the approval is the same: every item shown in full and the sample must be opened, and the sample is drawn from all the decisions, theirs included. Take it as a second look rather than a formality: come back to it after a break, and read it as the requester will. The audit trail records the choice and its reason, and the exemption log says the disclosure was approved by the handler alone.
 

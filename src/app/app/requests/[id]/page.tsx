@@ -74,10 +74,10 @@ import {
   inputClass,
   Label,
   RightsField,
-  SignOffField,
   stamp
 } from '../fields';
 import { RequestDecisionForm } from '../RequestDecisionForm';
+import { SignOffField } from '../SignOffField';
 import { setSignOffAction } from './disclosure/actions';
 import { Scope } from './Scope';
 
@@ -463,7 +463,9 @@ export default async function RequestPage({
             {request.signOffReason ? `: ${request.signOffReason}` : '.'}
           </p>
           {!disclosure &&
+          !request.respondedAt &&
           !request.closedAt &&
+          can(active.membership.grants, 'dsr.handle', request.entityId) &&
           can(
             active.membership.grants,
             'dsr.approve_disclosure',
