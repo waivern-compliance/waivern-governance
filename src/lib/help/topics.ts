@@ -1799,6 +1799,44 @@ export const HELP_TOPICS: HelpTopic[] = [
     ]
   },
   {
+    id: 'subject-access-exemption-log',
+    title: 'The exemption log',
+    path: '/app/requests/exemptions',
+    summary:
+      'Every provision relied on to leave something out of a released subject access disclosure, with who decided, who approved and why.',
+    keywords: [
+      'exemption log',
+      'exemptions',
+      'provisions relied on',
+      'withheld',
+      'redacted',
+      'regulator',
+      'ICO',
+      'spreadsheet'
+    ],
+    sections: [
+      {
+        heading: 'What it shows',
+        body: [
+          'One row for each provision relied on in each released disclosure: the request, when it was released and which version, the provision and its reason, how many passages were redacted in how many records, and how many records were withheld entirely. For third-party information, how many people it was about and where their consent stood. Then who decided, who approved the disclosure, the reasons they gave, and whether the requester was told the reason, or why not.',
+          "It is built from the decisions the approver approved, as they stood when the disclosure was released, so it cannot disagree with them, and it never holds the redacted text. Leaving out information that is not the requester's personal data cites no exemption, so it is not listed. Only disclosures that have been released appear."
+        ]
+      },
+      {
+        heading: 'Showing it to the regulator',
+        body: [
+          'Download it as a spreadsheet from Exports. Together with the audit trail for a request, it shows what was left out, on what basis, by whom and why. Like the register, it is open to the people who handle requests, for the entities they handle.'
+        ]
+      }
+    ],
+    related: [
+      'subject-access-disclosure',
+      'subject-access-records',
+      'data-subject-requests',
+      'exports'
+    ]
+  },
+  {
     id: 'complaints',
     title: 'Data protection complaints',
     summary:
@@ -3788,6 +3826,7 @@ export const HELP_GROUPS: Array<{ heading: string; ids: string[] }> = [
       'data-subject-requests',
       'subject-access-records',
       'subject-access-disclosure',
+      'subject-access-exemption-log',
       'complaints',
       'information-requests',
       'cookies',

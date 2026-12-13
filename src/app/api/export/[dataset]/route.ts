@@ -41,7 +41,7 @@ export async function GET(
   const needed =
     key === 'audit'
       ? 'audit.export'
-      : key === 'requests'
+      : key === 'requests' || key === 'exemptions'
         ? 'dsr.handle'
         : key === 'information-requests'
           ? 'foi.handle'

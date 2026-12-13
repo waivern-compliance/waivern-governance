@@ -323,6 +323,11 @@ async function build(tx: Tx, g: Gathered, letterText: string) {
       attestedAt: record.attestedAt?.toISOString() ?? null,
       checkedByEye: Boolean(record.checkedByEyeAt),
       output,
+      decision: {
+        by: record.disposedBy,
+        rationale: record.dispositionRationale,
+        reasonWithheld: record.dispositionReasonWithheld
+      },
       redactions: mine
         .filter((s) => s.state !== 'pending')
         .map((s) => ({
@@ -330,7 +335,15 @@ async function build(tx: Tx, g: Gathered, letterText: string) {
           state: s.state,
           start: s.span.start,
           end: s.span.end,
-          reason: s.reason
+          reason: s.reason,
+          ...(s.thirdParty && {
+            thirdParty: {
+              id: s.thirdParty.id,
+              consent: s.thirdParty.consent,
+              decidedByLabel: s.thirdParty.decidedByLabel,
+              rationale: s.thirdParty.rationale
+            }
+          })
         }))
     });
   }

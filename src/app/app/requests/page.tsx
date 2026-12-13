@@ -108,6 +108,12 @@ export default async function RequestsPage() {
       </header>
 
       <HelpLink topic="data-subject-requests" />
+      <Link
+        href="/app/requests/exemptions"
+        className="inline-block text-sm text-brand hover:underline"
+      >
+        Exemption log: every provision relied on in a released disclosure
+      </Link>
 
       <OutsideProgrammeNote
         organisationId={org}

@@ -41,6 +41,7 @@ Every help topic the application carries, in the order it presents them.
 - [Data subject requests](#data-subject-requests) - Record every request from a person exercising their rights, run the month to answer it, and keep the reasoning for each decision.
 - [Records and redaction](#records-and-redaction) - Upload the records found for an access request, read each in full, redact what may be withheld with the reason, and decide once about each other person they name.
 - [The disclosure pack and its approval](#the-disclosure-pack-and-its-approval) - Build the pack for an access request from what was decided, check that nothing redacted is left in it, have a second person approve it, then release it and record the response.
+- [The exemption log](#the-exemption-log) - Every provision relied on to leave something out of a released subject access disclosure, with who decided, who approved and why.
 - [Data protection complaints](#data-protection-complaints) - Record each complaint a person makes to you about how their data was handled, acknowledge it within 30 days, and keep what you looked into and what you told them.
 - [Freedom of information requests](#freedom-of-information-requests) - Record every request for information a public authority holds, under FOIA, the EIR or the Scottish Acts, and run the twenty working days to answer it.
 - [Cookies and similar technologies](#cookies-and-similar-technologies) - Inventory every cookie, pixel and stored item on your websites and apps, from Consent Analyser reports or by hand, and record the basis each relies on under UK PECR.
@@ -1285,6 +1286,26 @@ When each person first opened the pack, each item the approver opened, and every
 **See also:** Records and redaction · Data subject requests · Tasks, and being mentioned · The audit trail
 
 <sub>Also searchable as: disclosure, pack, approve, approval, approver, second person, sample, leak check, covering letter, schedule, release, checked by eye, marker, zip</sub>
+
+## The exemption log
+
+*Every provision relied on to leave something out of a released subject access disclosure, with who decided, who approved and why.*
+
+**Screen:** `/app/requests/exemptions`
+
+### What it shows
+
+One row for each provision relied on in each released disclosure: the request, when it was released and which version, the provision and its reason, how many passages were redacted in how many records, and how many records were withheld entirely. For third-party information, how many people it was about and where their consent stood. Then who decided, who approved the disclosure, the reasons they gave, and whether the requester was told the reason, or why not.
+
+It is built from the decisions the approver approved, as they stood when the disclosure was released, so it cannot disagree with them, and it never holds the redacted text. Leaving out information that is not the requester's personal data cites no exemption, so it is not listed. Only disclosures that have been released appear.
+
+### Showing it to the regulator
+
+Download it as a spreadsheet from Exports. Together with the audit trail for a request, it shows what was left out, on what basis, by whom and why. Like the register, it is open to the people who handle requests, for the entities they handle.
+
+**See also:** The disclosure pack and its approval · Records and redaction · Data subject requests · Exports
+
+<sub>Also searchable as: exemption log, exemptions, provisions relied on, withheld, redacted, regulator, ICO, spreadsheet</sub>
 
 ## Data protection complaints
 
