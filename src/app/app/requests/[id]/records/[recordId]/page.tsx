@@ -9,6 +9,7 @@ import { reasonFor, reasonsFor } from '@/lib/dsar/reasons';
 import { segments } from '@/lib/dsar/spans';
 import { can } from '@/lib/rbac';
 import { getActiveSession } from '@/lib/session';
+import { carriedFrom } from '@/services/dsar-propagate';
 import {
   READING_UNAVAILABLE,
   readingAvailable,
@@ -120,35 +121,52 @@ export default async function WorkbenchPage({
       at: stamp(d.decidedAt) ?? ''
     }))
   }));
-  const suggestions: WorkbenchSuggestion[] = allSuggestions
-    .filter((g) => !g.decision)
-    .map((g) => ({
-      id: g.id,
-      start: g.start,
-      end: g.end,
-      origin: g.origin,
-      mode:
-        g.category === 'third_party' || g.category === 'third_party_special'
+  const undecided = allSuggestions.filter((g) => !g.decision);
+  const carried = await carriedFrom(
+    organisationId,
+    undecided.flatMap((g) => (g.sourceRedactionId ? [g.sourceRedactionId] : []))
+  );
+  const sourceOf = (g: (typeof undecided)[number]) => {
+    if (g.origin === 'pattern')
+      return `Pattern match: ${g.kind ?? 'identifier'}`;
+    if (g.origin === 'model') return 'Suggested by the model';
+    const from = g.sourceRedactionId ? carried.get(g.sourceRedactionId) : null;
+    const where = from ? `in ${from.filename}` : 'in another record';
+    return g.thirdPartyId
+      ? `Marked as a mention ${where}`
+      : `Redacted ${where}`;
+  };
+  const suggestions: WorkbenchSuggestion[] = undecided.map((g) => ({
+    id: g.id,
+    start: g.start,
+    end: g.end,
+    origin: g.origin,
+    // A carried mention is proposed as the same person's; carried redacted
+    // text, with the reason it was redacted for there.
+    mode:
+      g.origin === 'propagated'
+        ? g.thirdPartyId
+          ? 'mention'
+          : 'redact'
+        : g.category === 'third_party' || g.category === 'third_party_special'
           ? 'mention'
           : 'redact',
-      special: g.category === 'third_party_special',
-      source:
-        g.origin === 'pattern'
-          ? `Pattern match: ${g.kind ?? 'identifier'}`
-          : 'Suggested by the model',
-      person: g.personLabel
-        ? [
-            g.personLabel,
-            g.capacity ? CAPACITY[g.capacity] : null,
-            g.para17 ? PARA17[g.para17] : null
-          ]
-            .filter(Boolean)
-            .join(', ')
-        : null,
-      reason: words(g.proposedReason),
-      reasonKey: g.proposedReason,
-      modelReason: g.modelReason
-    }));
+    special: g.category === 'third_party_special',
+    thirdPartyId: g.thirdPartyId,
+    source: sourceOf(g),
+    person: g.personLabel
+      ? [
+          g.personLabel,
+          g.capacity ? CAPACITY[g.capacity] : null,
+          g.para17 ? PARA17[g.para17] : null
+        ]
+          .filter(Boolean)
+          .join(', ')
+      : null,
+    reason: words(g.proposedReason),
+    reasonKey: g.proposedReason,
+    modelReason: g.modelReason
+  }));
   const rejected = allSuggestions.filter(
     (g) => g.decision?.outcome === 'rejected'
   );

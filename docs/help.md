@@ -1224,6 +1224,14 @@ Every reading is recorded with the model, the version of its instructions, count
 
 To read every record of a request at once, use Read every record on the records page, by the model or by pattern. The records are read in the background, so you can carry on working or leave; the page shows how many are waiting, being read and read, and lists any that could not be read with the reason. A record already read this way is not read again, so asking twice is safe, and a record whose reading failed can be asked for again. Stop reading the rest takes off the queue whatever has not started. Each record is read on behalf of the person who asked, and only while they can still handle the request; the reading is recorded under their name, as if they had read it on its own.
 
+### Across records
+
+Email threads quote earlier messages, and the same person is named in record after record. Text you redact, or mark as naming a person on the third parties panel, is looked for in every other record that may be released. Quoting marks at the start of lines, line breaks and capitals are ignored when comparing, and only whole words match, so a short name is not found inside a longer word. Records withheld or left out are not searched: nothing of them is disclosed.
+
+Where it appears with nothing decided about it, the records page says how many places in which records, and offers to propose them. Each becomes a suggestion in the record it was found in, saying which record it was redacted or marked in, and a person's name is proposed as theirs. Take it up or reject it with a reason like any other; a place already decided, either way, is not proposed again. Proposing clears the attestation of each record it adds to, since that record now has something undecided.
+
+The disclosure cannot be submitted while text redacted in one record appears undecided in another: a person redacted in one place and disclosed in the next is identified all the same, and once released that cannot be taken back. Rejecting a proposal of redacted text leaves those words in the record, and the leak check refuses any pack in which words redacted anywhere still appear: where they should be disclosed after all, decide that in the record they were redacted in too.
+
 ### Third parties
 
 Schedule 2 paragraph 16 is decided about a person, not a phrase. Add each person to the third parties panel with a label the team will recognise, then record once in what capacity they appear, whether paragraph 17 applies (a health, social work or education worker acting as such, where disclosure is treated as reasonable), where consent stands, and whether to disclose or redact, with the reasons weighed under paragraph 16(3).

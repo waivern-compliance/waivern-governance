@@ -42,11 +42,13 @@ export type WorkbenchSuggestion = {
   id: string;
   start: number;
   end: number;
-  origin: 'pattern' | 'model';
+  origin: 'pattern' | 'model' | 'propagated';
   /** Whether taking it up marks a mention of a third party, or redacts with a reason. */
   mode: 'mention' | 'redact';
   special: boolean;
-  /** "Pattern match: email address", "Suggested by the model". */
+  /** For a mention carried from another record: the person it was marked as. */
+  thirdPartyId: string | null;
+  /** "Pattern match: email address", "Suggested by the model", "Redacted in letter.pdf". */
   source: string;
   /** The model's label for the person, and what it said about them. */
   person: string | null;
@@ -364,6 +366,7 @@ function AddForm({
             <select
               name="thirdPartyId"
               required
+              defaultValue={suggestion?.thirdPartyId ?? ''}
               className={inputClass}
             >
               <option value="">Choose the person</option>

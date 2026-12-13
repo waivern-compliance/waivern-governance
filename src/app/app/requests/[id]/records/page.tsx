@@ -8,6 +8,7 @@ import { reasonFor } from '@/lib/dsar/reasons';
 import { can } from '@/lib/rbac';
 import { getActiveSession } from '@/lib/session';
 import { loadRequest } from '@/services/data-subject-requests';
+import { propagationFor } from '@/services/dsar-propagate';
 import { READING_UNAVAILABLE, readingAvailable } from '@/services/dsar-read';
 import { readingQueueFor } from '@/services/dsar-read-queue';
 import { recordsFor } from '@/services/dsar-records';
@@ -17,6 +18,7 @@ import { ActionForm } from '../../ActionForm';
 import { stamp } from '../../fields';
 import {
   cancelReadingAction,
+  proposeAcrossRecordsAction,
   queueReadingAction,
   uploadRecordAction
 } from './actions';
@@ -53,6 +55,11 @@ export default async function RecordsPage({
   const canRead = await readingAvailable(organisationId);
   const withText = records.filter((r) => r.textStatus === 'read').length;
   const reading = queue.queued + queue.running > 0;
+  const carry = await propagationFor(organisationId, request.id);
+  const inconsistentPlaces = carry.inconsistent.reduce(
+    (n, i) => n + i.places,
+    0
+  );
   const open = !request.closedAt;
   const mayUpload = can(
     active.membership.grants,
@@ -280,6 +287,59 @@ export default async function RecordsPage({
                 </ActionForm>
               ) : null}
             </div>
+          ) : null}
+        </section>
+      ) : null}
+
+      {withText > 1 ? (
+        <section className="space-y-2">
+          <h2 className="text-sm font-semibold">Across records</h2>
+          <p className="max-w-prose text-xs text-ink-soft">
+            Email threads quote earlier messages, and the same person is named
+            in record after record. Text you redact, or mark as a mention of a
+            person, is looked for in every record that may be released; where it
+            appears with nothing decided about it, it can be proposed there, to
+            take up or reject like any other suggestion. Quoting marks, line
+            breaks and capitals are ignored when comparing.
+          </p>
+          {inconsistentPlaces > 0 ? (
+            <div className="space-y-1 rounded border border-amber-700 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+              <p>
+                Text redacted in one record appears in {inconsistentPlaces}{' '}
+                {inconsistentPlaces === 1 ? 'place' : 'places'} elsewhere with
+                nothing decided about {inconsistentPlaces === 1 ? 'it' : 'them'}
+                . The disclosure cannot be submitted until each is decided.
+              </p>
+              <ul className="text-xs">
+                {carry.inconsistent.map((i) => (
+                  <li key={i.recordId}>
+                    <Link
+                      href={`/app/requests/${request.id}/records/${i.recordId}`}
+                      className="underline"
+                    >
+                      {i.filename}
+                    </Link>
+                    : {i.places} {i.places === 1 ? 'place' : 'places'}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : (
+            <p className="text-xs text-ink-soft">
+              Everywhere redacted text appears, something is decided about it.
+            </p>
+          )}
+          {open ? (
+            <ActionForm
+              action={proposeAcrossRecordsAction.bind(null, request.id)}
+              submit={
+                carry.toPropose > 0
+                  ? `Propose ${carry.toPropose} ${carry.toPropose === 1 ? 'place' : 'places'} as suggestions`
+                  : 'Look again for places to propose'
+              }
+            >
+              {null}
+            </ActionForm>
           ) : null}
         </section>
       ) : null}

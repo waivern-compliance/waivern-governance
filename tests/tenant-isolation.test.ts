@@ -69,6 +69,7 @@ import * as dsr from '@/services/data-subject-requests';
 import * as documentsSvc from '@/services/documents';
 import * as domains from '@/services/domains';
 import * as disclosureSvc from '@/services/dsar-disclosure';
+import * as dsarPropagate from '@/services/dsar-propagate';
 import * as dsarRead from '@/services/dsar-read';
 import * as dsarQueue from '@/services/dsar-read-queue';
 import * as dsarRecords from '@/services/dsar-records';
@@ -1225,6 +1226,19 @@ describe("reading another organisation's records", () => {
     ],
     ['dsar runsFor', () => dsarRead.runsFor(A.org.id, B.dsarRecord.id)],
     [
+      'dsar propagationFor',
+      () =>
+        dsarPropagate
+          .propagationFor(A.org.id, B.subjectRequest.id)
+          .then((p) =>
+            p.toPropose === 0 && p.inconsistent.length === 0 ? null : p
+          )
+    ],
+    [
+      'dsar carriedFrom',
+      () => dsarPropagate.carriedFrom(A.org.id, [B.dsarRedaction.id])
+    ],
+    [
       'dsar readingQueueFor',
       () =>
         dsarQueue
@@ -2012,6 +2026,15 @@ describe("changing another organisation's records", () => {
           organisationId: A.org.id,
           recordId: B.dsarRecord.id,
           withModel: false,
+          actor: as()
+        })
+    ],
+    [
+      'dsar proposeAcrossRecords',
+      () =>
+        dsarPropagate.proposeAcrossRecords({
+          organisationId: A.org.id,
+          requestId: B.subjectRequest.id,
           actor: as()
         })
     ],
@@ -5083,6 +5106,8 @@ const NOT_TENANT_SCOPED: Record<string, string> = {
     "takes the caller's transaction and a suggestion the caller read by its organisation; exercised through rejectSuggestion and addRedaction above",
   'dsar-read-queue.startReadingQueue':
     'starts workReadingQueue for the organisation given, which is checked here; a process-wide guard, no reads of its own',
+  'dsar-propagate.inconsistenciesIn':
+    "reads by a request id the caller already scoped, with the caller's executor inside withOrganisation; exercised through propagationFor and submitDisclosure",
   'dsar-read.suggestionsFor':
     "reads by record ids the caller already scoped, with the caller's executor inside withOrganisation; exercised through recordSuggestions",
   'dsar-records.redactionStates':
