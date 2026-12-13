@@ -114,6 +114,12 @@ export default async function RequestsPage() {
       >
         Exemption log: every provision relied on in a released disclosure
       </Link>
+      <Link
+        href="/app/requests/suggestions"
+        className="ml-4 inline-block text-sm text-brand hover:underline"
+      >
+        How suggestions are taken up
+      </Link>
 
       <OutsideProgrammeNote
         organisationId={org}
