@@ -183,6 +183,9 @@ export async function exemptionLog(
         version: disclosure.version,
         releasedAt,
         approvedByLabel: disclosure.decidedByLabel,
+        selfApproved:
+          disclosure.submittedBy !== null &&
+          disclosure.submittedBy === disclosure.decidedBy,
         manifest: disclosure.manifest,
         redactions,
         records: recordMap

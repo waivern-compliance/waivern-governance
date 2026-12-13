@@ -106,8 +106,8 @@ export default async function RecordsPage({
         <p className="max-w-prose text-sm text-ink-soft">
           The records your search found for this request. Open each to read it
           in full, redact what may be withheld with the reason, and say what
-          happens to it. Nothing is redacted until a person decides it, and a
-          second person approves the disclosure before it is released.
+          happens to it. Nothing is redacted until a person decides it, and the
+          disclosure is approved before it is released.
         </p>
         <p className="text-xs text-ink-soft">
           {records.length} {records.length === 1 ? 'record' : 'records'} ·{' '}

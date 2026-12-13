@@ -82,12 +82,16 @@ export default async function DisclosurePage({
       })
     : null;
   const { request } = data;
+  // Where the handler signs off alone, the submitter may approve.
+  const alone = request.disclosureSignOff === 'handler';
   const mayApprove =
     approves &&
     current?.status === 'awaiting_approval' &&
-    current.submittedBy !== active.userId;
+    (alone || current.submittedBy !== active.userId);
+  // Signed off alone, the submitter approves next, so must be able to.
   const maySubmit =
     handles &&
+    (!alone || approves) &&
     !request.respondedAt &&
     !request.closedAt &&
     current?.status !== 'released';
@@ -253,17 +257,31 @@ export default async function DisclosurePage({
             </p>
           ) : (
             <>
-              <p className="max-w-prose text-sm">
-                Open each item below and look at it. Shown in full are the
-                decisions that most need a second look; the rest is a sample of{' '}
-                {review.sample.length} drawn at random from {review.pool} other
-                decisions.{' '}
-                {review.theirs
-                  ? `You made ${review.theirs} of the ${review.decisions} decisions in this disclosure yourself, so they are left out of your sample.`
-                  : `You made none of the ${review.decisions} decisions in it.`}{' '}
-                If you disagree with any of them, return the disclosure with the
-                reason; submitting it again draws a new sample.
-              </p>
+              {alone ? (
+                <p className="max-w-prose text-sm">
+                  This request is signed off by the handler alone
+                  {request.signOffReason ? ` (${request.signOffReason})` : ''}.
+                  Open each item below and look at it again, as its approver
+                  rather than its author. Shown in full are the decisions that
+                  most need a second look; the rest is a sample of{' '}
+                  {review.sample.length} drawn at random from all {review.pool}{' '}
+                  other decisions, your own included. If you disagree with any
+                  of them, return the disclosure and put it right; submitting it
+                  again draws a new sample.
+                </p>
+              ) : (
+                <p className="max-w-prose text-sm">
+                  Open each item below and look at it. Shown in full are the
+                  decisions that most need a second look; the rest is a sample
+                  of {review.sample.length} drawn at random from {review.pool}{' '}
+                  other decisions.{' '}
+                  {review.theirs
+                    ? `You made ${review.theirs} of the ${review.decisions} decisions in this disclosure yourself, so they are left out of your sample.`
+                    : `You made none of the ${review.decisions} decisions in it.`}{' '}
+                  If you disagree with any of them, return the disclosure with
+                  the reason; submitting it again draws a new sample.
+                </p>
+              )}
               <p className="text-xs text-ink-soft">
                 {review.remaining === 0
                   ? 'Every item has been opened.'
@@ -425,6 +443,16 @@ export default async function DisclosurePage({
             </label>
           </ActionForm>
         </section>
+      ) : handles &&
+        alone &&
+        !approves &&
+        !request.respondedAt &&
+        !request.closedAt &&
+        current?.status !== 'released' ? (
+        <p className="max-w-prose text-sm text-ink-soft">
+          This request is approved by the handler alone, so it is submitted by
+          someone who may approve disclosures, who then approves it.
+        </p>
       ) : null}
 
       {data.versions.length > 1 ? (

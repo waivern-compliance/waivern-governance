@@ -30,6 +30,7 @@ import {
   RESTRICTION_PROVISIONS,
   type Part3Restriction
 } from '@/lib/dpa2018/part3-rights';
+import { SIGN_OFF_LABEL } from '@/lib/dsar/sign-off';
 import {
   basisSuggestedBy,
   DUAL_CLOCK_NOTE,
@@ -76,6 +77,8 @@ import {
   stamp
 } from '../fields';
 import { RequestDecisionForm } from '../RequestDecisionForm';
+import { SignOffField } from '../SignOffField';
+import { setSignOffAction } from './disclosure/actions';
 import { Scope } from './Scope';
 
 const OUTCOME_LABEL: Record<string, string> = {
@@ -452,9 +455,38 @@ export default async function RequestPage({
           </p>
           <p className="text-xs text-ink-soft">
             {disclosure
-              ? `Disclosure version ${disclosure.version}: ${DISCLOSURE_STATUS[disclosure.status]}.`
+              ? `Disclosure version ${disclosure.version}: ${request.disclosureSignOff === 'handler' && disclosure.status === 'awaiting_approval' ? 'waiting for the handler to approve it' : DISCLOSURE_STATUS[disclosure.status]}.`
               : 'No disclosure submitted yet.'}
           </p>
+          <p className="text-xs text-ink-soft">
+            {SIGN_OFF_LABEL[request.disclosureSignOff]}
+            {request.signOffReason ? `: ${request.signOffReason}` : '.'}
+          </p>
+          {!disclosure &&
+          !request.respondedAt &&
+          !request.closedAt &&
+          can(active.membership.grants, 'dsr.handle', request.entityId) &&
+          can(
+            active.membership.grants,
+            'dsr.approve_disclosure',
+            request.entityId
+          ) ? (
+            <details className="pt-1">
+              <summary className="cursor-pointer text-xs text-brand">
+                Change who approves the disclosure
+              </summary>
+              <ActionForm
+                action={setSignOffAction.bind(null, request.id)}
+                submit="Save"
+                className="space-y-3 pt-3"
+              >
+                <SignOffField
+                  signOff={request.disclosureSignOff}
+                  reason={request.signOffReason}
+                />
+              </ActionForm>
+            </details>
+          ) : null}
           <div className="flex flex-wrap gap-4">
             <Link
               href={`/app/requests/${request.id}/records`}

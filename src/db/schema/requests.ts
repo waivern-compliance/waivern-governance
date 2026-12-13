@@ -18,6 +18,7 @@ import type {
 import type { ManualUnstructured } from '@/lib/dpa2018/manual-unstructured';
 import type { Regime } from '@/lib/dpa2018/part3';
 import type { Part3Restriction } from '@/lib/dpa2018/part3-rights';
+import type { SignOff } from '@/lib/dsar/sign-off';
 
 import { bytea } from '../columns';
 import { jsonb } from '../jsonb';
@@ -271,6 +272,18 @@ export const dataSubjectRequests = pgTable(
 
     closedAt: timestamp('closed_at', { withTimezone: true }),
     closureRationale: text('closure_rationale'),
+
+    /**
+     * Who approves a subject access disclosure before release: a second
+     * person, or, where there is nobody else, the handler. Chosen at the
+     * start and fixed once a disclosure is submitted.
+     */
+    disclosureSignOff: text('disclosure_sign_off')
+      .$type<SignOff>()
+      .notNull()
+      .default('second_person'),
+    /** Why the handler signs off alone. */
+    signOffReason: text('sign_off_reason'),
 
     /**
      * Moved in from another platform, with its real dates, so its month reads

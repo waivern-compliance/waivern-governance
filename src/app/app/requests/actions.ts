@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 
 import type { Regime } from '@/lib/dpa2018/part3';
+import { isSignOff } from '@/lib/dsar/sign-off';
 import type { Jurisdiction, ProcessingBasis } from '@/lib/dsr/statutory';
 import { refusable, type EditResult } from '@/lib/edit-result';
 import { mayConfigureRequests } from '@/lib/rbac';
@@ -91,6 +92,16 @@ export async function recordRequestAction(
     };
   }
   const active = await requireCapability('dsr.handle', { entityId });
+  const signOff = text(formData.get('signOff')) || 'second_person';
+  if (!isSignOff(signOff))
+    return { ok: false, message: 'Choose who approves the disclosure.' };
+  // Signing off alone is the approver's decision, so it takes their capability.
+  if (signOff === 'handler') {
+    const refusal = await refusedUnless('dsr.approve_disclosure', {
+      entityId
+    });
+    if (refusal) return refusal;
+  }
 
   let id: string | null = null;
   const result = await refused(async () => {
@@ -111,6 +122,8 @@ export async function recordRequestAction(
       regime: (text(formData.get('regime')) || undefined) as Regime | undefined,
       subjectCategories: lines(formData.get('subjectCategories')),
       ownerId: formData.get('ownMe') === 'on' ? active.userId : null,
+      signOff,
+      signOffReason: text(formData.get('signOffReason')) || null,
       actor: actorOf(active)
     });
     id = request.id;

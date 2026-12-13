@@ -104,6 +104,7 @@ export default async function ExemptionLogPage() {
               <p className="text-xs text-ink-soft">
                 Decided by {r.decidedBy.join(', ') || 'unknown'} · approved by{' '}
                 {r.approvedBy ?? 'unknown'}
+                {r.selfApproved ? ' (the handler alone, no second person)' : ''}
                 {r.notTold
                   ? ` · requester not told the reason for ${r.notTold}: ${r.notToldBecause.join('; ')}`
                   : ' · requester told the reason'}

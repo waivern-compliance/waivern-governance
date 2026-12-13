@@ -1205,6 +1205,20 @@
       "when": 1797041361099,
       "tag": "0171_dsar_propagated_suggestions_guards",
       "breakpoints": true
+    },
+    {
+      "idx": 172,
+      "version": "7",
+      "when": 1797159746743,
+      "tag": "0172_dsar_sign_off",
+      "breakpoints": true
+    },
+    {
+      "idx": 173,
+      "version": "7",
+      "when": 1797159748916,
+      "tag": "0173_dsar_sign_off_guards",
+      "breakpoints": true
     }
   ]
 }

@@ -80,6 +80,11 @@ export function reviewItems(input: {
   rejected?: readonly ReviewSuggestion[];
   seed: string;
   approverUserId: string;
+  /**
+   * Sample the approver's own decisions too: where the handler signs off
+   * alone, every decision is theirs.
+   */
+  includeOwn?: boolean;
 }): {
   full: ReviewItem[];
   sample: ReviewItem[];
@@ -146,7 +151,9 @@ export function reviewItems(input: {
       .map((d) => d.decidedBy),
     ...rejected.map((r) => r.rejectedBy)
   ];
-  const pool = rest.filter((i) => i.decidedBy !== input.approverUserId);
+  const pool = input.includeOwn
+    ? rest
+    : rest.filter((i) => i.decidedBy !== input.approverUserId);
   return {
     full,
     sample: drawSample(input.seed, pool).map(({ kind, id, recordId, why }) => ({

@@ -2,15 +2,22 @@
 
 import { revalidatePath } from 'next/cache';
 
+import { isSignOff } from '@/lib/dsar/sign-off';
 import { refusable, type EditResult } from '@/lib/edit-result';
 import { can, mayConfigureRequests } from '@/lib/rbac';
-import { NotPermitted, requireCapability, requireSession } from '@/lib/session';
+import {
+  NotPermitted,
+  refusedUnless,
+  requireCapability,
+  requireSession
+} from '@/lib/session';
 import {
   approveDisclosure,
   checkDisclosureItem,
   disclosureEntityOf,
   releaseDisclosure,
   returnDisclosure,
+  setDisclosureSignOff,
   setMarkerShowsReason,
   submitDisclosure
 } from '@/services/dsar-disclosure';
@@ -96,6 +103,11 @@ export async function submitDisclosureAction(
       organisationId: active.membership.organisationId,
       requestId,
       letterText: String(formData.get('letter') ?? ''),
+      submitterMayApprove: can(
+        active.membership.grants,
+        'dsr.approve_disclosure',
+        found.entityId
+      ),
       actor: actorOf(active)
     })
   );
@@ -103,9 +115,46 @@ export async function submitDisclosureAction(
   return result?.ok
     ? {
         ok: true,
-        message: 'Submitted. It now waits for a second person to approve it.'
+        message: 'Submitted. It now waits to be approved before it is released.'
       }
     : result;
+}
+
+/**
+ * Choose who approves the request's disclosure, until one is submitted.
+ * Signing off alone is the approver's decision, so it takes their capability.
+ */
+export async function setSignOffAction(
+  requestId: string,
+  _prev: EditResult,
+  formData: FormData
+): Promise<EditResult> {
+  const active = await requireCapability('dsr.handle');
+  const found = await dsarEntityOf(active.membership.organisationId, {
+    requestId
+  });
+  if (!found) throw new NotPermitted('dsr.handle');
+  await requireCapability('dsr.handle', { entityId: found.entityId });
+  const signOff = text(formData.get('signOff'));
+  if (!isSignOff(signOff))
+    return { ok: false, message: 'Choose who approves the disclosure.' };
+  if (signOff === 'handler') {
+    const refusal = await refusedUnless('dsr.approve_disclosure', {
+      entityId: found.entityId
+    });
+    if (refusal) return refusal;
+  }
+  const result = await refusable(() =>
+    setDisclosureSignOff({
+      organisationId: active.membership.organisationId,
+      requestId,
+      signOff,
+      reason: text(formData.get('signOffReason')) || null,
+      actor: actorOf(active)
+    })
+  );
+  revalidate(requestId);
+  return result?.ok ? { ok: true, message: 'Saved.' } : result;
 }
 
 /** The approver opened an item and looked at it. */
