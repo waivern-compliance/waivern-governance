@@ -7,3 +7,6 @@ overrides:
   # drizzle-kit's legacy loader pins esbuild 0.18 (GHSA-67mh-4wv8-2f99). It only
   # calls the transform API, which 0.25 keeps.
   '@esbuild-kit/core-utils>esbuild': ^0.25.0
+  # eslint's ^7.0.6 still resolves 7.0.6, which lets cmd.exe on Windows run
+  # injected commands (GHSA-w3gc-668g-rf8f, GHSA-m6qr-m48x-3xhh).
+  cross-spawn: ^7.1.1
