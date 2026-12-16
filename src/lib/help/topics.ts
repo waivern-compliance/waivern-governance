@@ -2259,7 +2259,8 @@ export const HELP_TOPICS: HelpTopic[] = [
       'skill',
       'agent',
       'assistant',
-      'claude'
+      'harness',
+      'connector'
     ],
     sections: [
       {
@@ -2317,10 +2318,10 @@ export const HELP_TOPICS: HelpTopic[] = [
       {
         heading: 'Skills, agents and helpers people build themselves',
         body: [
-          "Many people now build their own tools inside an AI assistant such as Claude, ChatGPT or Copilot: skills, custom instructions, agents, connectors to other systems, and scripts that call a model. Where one is used for the organisation's work and reads its information or anybody's personal data, informs a decision, or is shared with colleagues, it belongs on the register like any other system. Record the assistant itself as a system too, for the everyday use nobody has built anything for.",
-          "Record a use, not each file. Skills and helpers that serve one purpose, read the same data, have the same owner, and are changed and retired together are one system: list them in its description, with the connectors they can use and what those reach. Record one on its own where the AI assessment would answer differently for it: it takes or informs decisions about people; it uses special category data, children's data or data processed for law enforcement; it serves a different processing activity; it is used by or affects people outside the organisation; or it goes into pilot or production apart from the rest. If two would get the same answers on the assessment, they are one record.",
-          "Its type is generative, or agentic where it acts as well as answers - running tools, changing files or writing to other systems through connectors. It comes from a third-party service. It is deployed as a public AI app used as-is when it runs inside the assistant, or through a provider's public API when your own code calls the model. It is not a model running on people's own devices, even where the skill's files are kept on one: the model runs at the provider. Add the provider to the third-party register once and choose it as the supplier on each system, so one AI supplier assessment covers them all.",
-          'A new skill, or one rewritten to do something different or reach something new, is a change to the system: record it, and the system comes back for review. Edits that change neither what it does nor what it touches need not be recorded.'
+          "Many people now build their own tools on top of a model: skills, custom instructions, custom assistants, agents, connectors to other systems, and scripts. They may live in a chat assistant, a coding tool, an agent framework or their own code, and run on any model. Where one is used for the organisation's work and reads its information or anybody's personal data, informs a decision, or is shared with colleagues, it belongs on the register like any other system. Record the assistant or tool itself as a system too, for the everyday use nobody has built anything for.",
+          "Record a use, not each file. Tools that serve one purpose, read the same data, have the same owner, and are changed and retired together are one system: list them in its description, with the connectors they can use and what those reach. Record one on its own where the AI assessment would answer differently for it: it takes or informs decisions about people; it uses special category data, children's data or data processed for law enforcement; it serves a different processing activity; it is used by or affects people outside the organisation; or it goes into pilot or production apart from the rest. If two would get the same answers on the assessment, they are one record.",
+          "Its type is generative, or agentic where it acts as well as answers - running tools, changing files or writing to other systems. How it is deployed follows where the model runs, not where the tool's own files are kept: a public AI app used as-is when it runs inside a provider's app; a provider's public API when your code or a tool calls a model the provider runs; a model on infrastructure you control when it runs on your own servers or cloud; and a model on people's own devices only when the model itself runs there. Where a provider runs the model, the system comes from a third-party service: add the provider to the third-party register once and choose it as the supplier on each system, so one AI supplier assessment covers them all.",
+          'A new skill, agent or helper, or one rewritten to do something different or reach something new, is a change to the system: record it, and the system comes back for review. Edits that change neither what it does nor what it touches need not be recorded.'
         ]
       }
     ],
