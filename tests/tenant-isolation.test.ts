@@ -43,6 +43,7 @@ import { currentDocument } from '@/lib/legal/documents';
 import * as access from '@/services/access';
 import * as agreements from '@/services/agreements';
 import * as aiAssurance from '@/services/ai-assurance';
+import * as aiCompetence from '@/services/ai-competence';
 import * as aiIncidents from '@/services/ai-incidents';
 import * as aiIntake from '@/services/ai-intake';
 import * as aiLifecycle from '@/services/ai-lifecycle';
@@ -1663,6 +1664,16 @@ describe("changing another organisation's records", () => {
           organisationId: A.org.id,
           kind: 'data',
           summary: 'x',
+          actor: as()
+        })
+    ],
+    [
+      'setSystemLevel',
+      () =>
+        aiCompetence.setSystemLevel({
+          organisationId: A.org.id,
+          useCaseId: B.useCase.id,
+          to: 'professional',
           actor: as()
         })
     ],
@@ -5243,6 +5254,14 @@ const NOT_TENANT_SCOPED: Record<string, string> = {
     "writes the caller's own organisation's profile; the subcategory is NIST's, not a record",
   'ai-profile.exportNistProfile': "reads the caller's own organisation",
   'ai-framework.aiFrameworkOf': "reads the caller's own organisation",
+  'ai-framework.competenceLevelOf': "reads the caller's own organisation",
+  'ai-competence.escalationStatus': "reads the caller's own organisation",
+  'ai-competence.previewCompetenceLevel': "reads the caller's own organisation",
+  'ai-competence.setCompetenceLevel': "acts on the caller's own organisation",
+  'ai-competence.setEscalationDeclarations':
+    "acts on the caller's own organisation",
+  'ai-profile.setTargetsForLevel':
+    "writes the caller's own organisation's profile; the subcategories are NIST's, not records",
   'programme-scope.programmeScope':
     "composes reads of the caller's own organisation, each tested on its own",
   'template-relevance.hiddenTemplates':
@@ -5364,6 +5383,8 @@ const NOT_TENANT_SCOPED: Record<string, string> = {
     "creates a template in the caller's own organisation",
   'templates.updateShippedTemplates':
     "updates the caller's own system templates",
+  'templates.competenceLevelsInUse':
+    "reads inside the caller's own organisation scope, with the connection it is given",
   'domains.claimDomain': "claims a domain for the caller's own organisation",
   'entities.addEntity': "adds an entity to the caller's own organisation",
   // Agreements: a person's own acceptance is the platform's; an entity's runs

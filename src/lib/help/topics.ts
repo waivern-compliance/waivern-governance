@@ -2274,7 +2274,8 @@ export const HELP_TOPICS: HelpTopic[] = [
         heading: 'What the flags mean',
         body: [
           'Red flags mean a system is running unexamined: never assessed, live with nothing monitoring it, or deciding without human oversight. Amber flags are gaps worth closing but not alarming on their own.',
-          'Retired systems are history and are counted separately, so they cannot pad the number of systems you are covering.'
+          'Retired systems are history and are counted separately, so they cannot pad the number of systems you are covering.',
+          "Which flags are raised follows the system's competence level. At Starter and Basic the register shows each system's tier, asks who reviews the output of Tier 2 and Tier 3 systems and how each is switched off, and flags a system that meets an escalation trigger. A Tier 3 system at Starter is flagged red until it is raised or reviewed."
         ]
       },
       {
@@ -3624,6 +3625,12 @@ export const HELP_TOPICS: HelpTopic[] = [
         ]
       },
       {
+        heading: 'Competence level',
+        body: [
+          'Below the framework, the same page sets how much of it the organisation runs: Starter, Basic GRC competence or GRC Professional. See the competence level help for what each asks and claims.'
+        ]
+      },
+      {
         heading: 'Asset classification',
         body: [
           'The information asset register classifies on one scheme: a neutral set by default, or the Government Security Classifications. Like the risk scale, it can only be changed while no asset is classified.'
@@ -3658,12 +3665,87 @@ export const HELP_TOPICS: HelpTopic[] = [
       }
     ],
     related: [
+      'ai-competence-level',
       'risk-appetite',
       'risks',
       'templates',
       'approval-workflows',
       'ai-profile'
     ]
+  },
+  {
+    id: 'ai-competence-level',
+    title: 'AI competence level',
+    summary:
+      'Starter, Basic GRC competence or GRC Professional: how much of the AI governance framework the organisation runs, what Govern asks of it at each, and what brings it up a level.',
+    path: '/app/admin/ai-framework#level',
+    keywords: [
+      'competence',
+      'level',
+      'starter',
+      'basic',
+      'grc',
+      'professional',
+      'tier',
+      'triage',
+      'escalation',
+      'trigger',
+      'deferred',
+      'sme',
+      'small business'
+    ],
+    sections: [
+      {
+        heading: 'The three levels',
+        body: [
+          'Starter is ten controls for an organisation using AI with no risk or compliance function: a named AI owner and deputy, a check of the laws that already apply, an AI use policy, the register, a five-question triage, supplier checks, a recorded decision, human review of output, incidents and switch-off, and a quarterly review. About two to four hours a month.',
+          'Basic GRC competence keeps those and adds ten for someone with risk, compliance, security or privacy skills: risk appetite, a review group, a scored risk and impact assessment, supplier due diligence and contingency, training by role, transparency, monitoring, complaints and appeal, incident handling, and change and retirement.',
+          'GRC Professional is the whole framework, for an organisation that builds or fine-tunes AI, sells it, or lets it make consequential decisions at scale. It is the level every organisation was at before levels existed, and stays the default.'
+        ]
+      },
+      {
+        heading: 'What a level changes',
+        body: [
+          "The assessment offered for a system: the triage at Starter, the risk and impact assessment at Basic, the full risk identification at GRC Professional, each written for the framework followed. The supplier questions follow the level too. Other levels' templates stay installed and are one click away in the library.",
+          "The register's flags. At Starter and Basic a Tier 2 or Tier 3 system needs somebody named to review its output and a way to switch it off; supplier checks are asked of Tier 2 and Tier 3 only; monitoring, training and bias flags start at Basic; testing flags only at GRC Professional. Flags that come from UK law - automated decisions, transparency records, reported harm - are raised at every level.",
+          "The setup guide's steps, and, under NIST AI RMF, which subcategories the profile counts."
+        ]
+      },
+      {
+        heading: 'Tiers',
+        body: [
+          "Starter's triage puts each system in a tier. Tier 3 if its output could affect a decision about someone's job, money, housing, health, education, insurance or legal position, or reaches people without a person reviewing it. Tier 2 if it receives personal, confidential or customer data, or an error would cost money, legal exposure or reputation. Otherwise Tier 1.",
+          'At Starter a Tier 3 system is flagged not to be deployed until it is raised to Basic or a practitioner has reviewed it.'
+        ]
+      },
+      {
+        heading: 'Raising one system',
+        body: [
+          "On an AI system's page, under Competence level, a system can be governed above the organisation: an AI hiring tool at a Starter organisation can take Basic's controls alone. Never below the organisation. Whoever configures the AI risk workflow for its entity decides, and the change is in the audit log."
+        ]
+      },
+      {
+        heading: 'Escalation triggers',
+        body: [
+          'The settings page and each system list the triggers met now. Most are read from the register, its assessments and AI incidents: a Tier 3 system, three Tier 2 systems, AI used in hiring or HR, harm from an AI incident, a system the EU AI Act may treat as high-risk, a model built or fine-tuned here, consequential decisions about people, an agent acting without review, a required bias audit.',
+          'Four are about the organisation and only it can say: a customer, investor or insurer asked for evidence; it has more than about 100 people or a risk function; it sells AI; it is in a regulated sector. Tick those on the settings page.',
+          'Triggers prompt. They never change a level by themselves.'
+        ]
+      },
+      {
+        heading: 'Moving down',
+        body: [
+          'Nothing is deleted. Answers and fields the lower level does not ask stay on each record and are still shown; the flags, the guide and the profile scope follow the new level. Profile statuses on subcategories the new level defers are kept and shown with them.'
+        ]
+      },
+      {
+        heading: 'Who can change it',
+        body: [
+          "The organisation's level: whoever can change the framework. One system's level: whoever configures the AI risk workflow for its entity."
+        ]
+      }
+    ],
+    related: ['ai-framework', 'ai-register', 'ai-profile', 'templates']
   },
   {
     id: 'ai-profile',
@@ -3701,6 +3783,14 @@ export const HELP_TOPICS: HelpTopic[] = [
         ]
       },
       {
+        heading: 'At Starter and Basic',
+        body: [
+          'A lighter competence level works towards fewer subcategories: 27 at Starter, 14 of them only partly, and 42 at Basic GRC competence. The profile shows those first and counts only those. Every other subcategory is marked as coming in at Basic or deferred to GRC Professional, with why and the trigger that brings it into scope.',
+          'Partly means the intent is met in a simplified form a reviewer should not take for achievement.',
+          'Set targets for this level gives each subcategory in scope a target - achieved, or partly where the level covers it only partly - where none is set. It never changes a target somebody set, and gives nothing deferred a target.'
+        ]
+      },
+      {
         heading: 'The Playbook',
         body: [
           "Each subcategory carries the NIST AI RMF Playbook's suggested actions and the questions it suggests documenting, as a starting point for deciding what achieved means here. The Playbook is voluntary; borrow what fits."
@@ -3714,7 +3804,7 @@ export const HELP_TOPICS: HelpTopic[] = [
         ]
       }
     ],
-    related: ['ai-framework', 'ai-register', 'exports']
+    related: ['ai-framework', 'ai-competence-level', 'ai-register', 'exports']
   },
   {
     id: 'cyber-essentials',
@@ -3895,6 +3985,7 @@ export const HELP_GROUPS: Array<{ heading: string; ids: string[] }> = [
       'templates',
       'approval-workflows',
       'ai-framework',
+      'ai-competence-level',
       'integrations',
       'imports',
       'organisation',

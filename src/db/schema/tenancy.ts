@@ -10,6 +10,7 @@ import {
   uuid
 } from 'drizzle-orm/pg-core';
 
+import type { EscalationDeclarations } from '@/lib/ai-frameworks/levels/triggers';
 import type { ClassificationScheme } from '@/lib/assets/register';
 import type { DataProtectionLaw } from '@/lib/dpa2018/applies';
 import type { Regime } from '@/lib/dpa2018/part3';
@@ -24,6 +25,7 @@ import type { SupplierTier } from '@/lib/thirdparty/tier';
 
 import { jsonb } from '../jsonb';
 import {
+  aiCompetenceLevel,
   aiFramework,
   appRole,
   guidanceMode,
@@ -56,6 +58,22 @@ export const organisations = pgTable('organisation', {
    * across the whole register. See `lib/ai-frameworks`.
    */
   aiFramework: aiFramework('ai_framework').notNull().default('uk_dsit'),
+  /**
+   * How much AI governance it is set up to run (`lib/ai-frameworks/levels`).
+   * Professional by default, so an organisation that never chose is asked for
+   * everything, as it was before levels existed.
+   */
+  aiCompetenceLevel: aiCompetenceLevel('ai_competence_level')
+    .notNull()
+    .default('professional'),
+  /**
+   * Escalation triggers Govern cannot see in its own records, as somebody
+   * declared them: a customer asked for evidence, AI is sold to customers.
+   */
+  aiEscalationDeclarations: jsonb('ai_escalation_declarations')
+    .$type<EscalationDeclarations>()
+    .notNull()
+    .default({}),
   /**
    * How many objections to one processing activity in twelve months — upheld
    * or overridden — before its legitimate interests assessment is put back in

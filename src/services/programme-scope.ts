@@ -3,11 +3,12 @@ import { eq } from 'drizzle-orm';
 import { db, withOrganisation } from '@/db/client';
 import { entities } from '@/db/schema';
 import type { AiFrameworkId } from '@/lib/ai-frameworks';
+import type { CompetenceLevel } from '@/lib/ai-frameworks/levels/levels';
 import { ukLawApplies } from '@/lib/dpa2018/applies';
 import { appliesEu } from '@/lib/gdpr/regimes';
 import { entityEprivacy } from '@/lib/ie-eprivacy/scope';
 
-import { aiFrameworkOf } from './ai-framework';
+import { aiFrameworkOf, competenceLevelOf } from './ai-framework';
 import { cyberEssentialsEnabled } from './cyber-essentials';
 
 /**
@@ -35,6 +36,8 @@ export type ProgrammeScope = {
   cyberEssentials: boolean;
   /** The AI governance framework it follows. */
   aiFramework: AiFrameworkId;
+  /** How much of that framework it is set up to run. */
+  competenceLevel: CompetenceLevel;
 };
 
 /**
@@ -45,22 +48,24 @@ export type ProgrammeScope = {
 export async function programmeScope(
   organisationId: string
 ): Promise<ProgrammeScope> {
-  const [rows, cyberEssentials, aiFramework] = await Promise.all([
-    withOrganisation(organisationId, () =>
-      db
-        .select({
-          name: entities.name,
-          dataProtectionLaw: entities.dataProtectionLaw,
-          applies: entities.dataProtectionLawApplies,
-          ieEprivacy: entities.ieEprivacy,
-          foiAct: entities.foiAct
-        })
-        .from(entities)
-        .where(eq(entities.organisationId, organisationId))
-    ),
-    cyberEssentialsEnabled(organisationId),
-    aiFrameworkOf(organisationId)
-  ]);
+  const [rows, cyberEssentials, aiFramework, competenceLevel] =
+    await Promise.all([
+      withOrganisation(organisationId, () =>
+        db
+          .select({
+            name: entities.name,
+            dataProtectionLaw: entities.dataProtectionLaw,
+            applies: entities.dataProtectionLawApplies,
+            ieEprivacy: entities.ieEprivacy,
+            foiAct: entities.foiAct
+          })
+          .from(entities)
+          .where(eq(entities.organisationId, organisationId))
+      ),
+      cyberEssentialsEnabled(organisationId),
+      aiFrameworkOf(organisationId),
+      competenceLevelOf(organisationId)
+    ]);
   // With no entity yet, as when an organisation is first set up, its default
   // will be under UK law, so the privacy programme is offered.
   const fresh = rows.length === 0;
@@ -72,6 +77,7 @@ export async function programmeScope(
     eprivacy: fresh || under.some((r) => entityEprivacy(r) !== null),
     foi: rows.some((r) => r.foiAct !== null),
     cyberEssentials,
-    aiFramework
+    aiFramework,
+    competenceLevel
   };
 }

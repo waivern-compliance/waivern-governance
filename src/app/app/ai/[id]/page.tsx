@@ -19,6 +19,13 @@ import {
   suppliers
 } from '@/db/schema';
 import {
+  AFFECTED_GROUP_LABEL,
+  AFFECTED_GROUPS,
+  COMPETENCE_LEVELS,
+  LEVEL_LABEL,
+  levelRank
+} from '@/lib/ai-frameworks/levels/levels';
+import {
   ASSURANCE_KIND_LABEL,
   DOCUMENTATION,
   meetsThreshold,
@@ -35,8 +42,9 @@ import {
 import { can } from '@/lib/rbac';
 import { savedKey } from '@/lib/saved-key';
 import { getActiveSession } from '@/lib/session';
+import { AI_ASSESSMENT_NAMES } from '@/lib/templates/library';
 import { assuranceFor } from '@/services/ai-assurance';
-import { aiFrameworkPackOf } from '@/services/ai-framework';
+import { aiFrameworkOf } from '@/services/ai-framework';
 import {
   STATUS_LABEL as INCIDENT_STATUS,
   listIncidents,
@@ -67,6 +75,7 @@ import { importSourceName } from '@/services/imports';
 import { updateUseCaseAction } from '../actions';
 import { AssuranceForm } from './assurance';
 import { startRecordAction } from './atrs/actions';
+import { setSystemLevelAction } from './level-actions';
 import { ChangeForm, StageForm } from './lifecycle';
 
 const CONSEQUENCE_WORDS: Record<string, string> = {
@@ -102,7 +111,10 @@ export default async function UseCasePage({
     assessed,
     assessments,
     gaps,
-    supplier
+    supplier,
+    level,
+    organisationLevel,
+    triggers
   } = loaded;
   if (!can(active.membership.grants, 'record.read', useCase.entityId)) {
     return (
@@ -126,6 +138,11 @@ export default async function UseCasePage({
   const mayEdit = can(
     active.membership.grants,
     'record.write',
+    useCase.entityId
+  );
+  const mayRaise = can(
+    active.membership.grants,
+    'workflow.configure',
     useCase.entityId
   );
   const [
@@ -374,6 +391,22 @@ export default async function UseCasePage({
               term="Next review"
               value={useCase.nextReviewAt ? day(useCase.nextReviewAt) : null}
             />
+            <Fact
+              term="Who is affected"
+              value={
+                useCase.affectedGroups
+                  .map((g) => AFFECTED_GROUP_LABEL[g])
+                  .join(', ') || null
+              }
+            />
+            <Fact
+              term="Output reviewed by"
+              value={useCase.outputReviewer}
+            />
+            <Fact
+              term="Switched off by"
+              value={useCase.switchOffMethod}
+            />
             {useCase.retiredAt ? (
               <Fact
                 term="Retired"
@@ -449,8 +482,9 @@ export default async function UseCasePage({
             subjectType="ai_use_case"
             subjectId={id}
             prefer={
-              (await aiFrameworkPackOf(active.membership.organisationId))
-                .identificationTemplate
+              AI_ASSESSMENT_NAMES[
+                await aiFrameworkOf(active.membership.organisationId)
+              ][level]
             }
           />
         ) : null}
@@ -809,6 +843,63 @@ export default async function UseCasePage({
         </div>
       </section>
 
+      <section
+        id="level"
+        className="space-y-3"
+      >
+        <h2 className="text-sm font-semibold uppercase tracking-wider text-ink-soft">
+          Competence level
+        </h2>
+        <div className="space-y-3 rounded border border-line bg-surface px-4 py-3 text-sm">
+          <p>
+            Governed at <strong>{LEVEL_LABEL[level]}</strong>
+            {level === organisationLevel
+              ? ', as the organisation is.'
+              : `, raised above the organisation's ${LEVEL_LABEL[organisationLevel]}.`}
+          </p>
+          {triggers.length ? (
+            <ul className="space-y-2">
+              {triggers.map((t) => (
+                <li
+                  key={t.id}
+                  className="rounded border-l-2 border-amber-600 bg-amber-50 px-3 py-2 text-amber-950"
+                >
+                  <span className="font-medium">{t.title}</span>: calls for{' '}
+                  {LEVEL_LABEL[t.to]}. {t.detail}
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          {mayRaise && organisationLevel !== 'professional' ? (
+            <EditForm
+              saved={savedKey(useCase)}
+              action={setSystemLevelAction.bind(null, id)}
+              className="flex flex-wrap items-end gap-3"
+            >
+              <Choice
+                name="level"
+                label="Govern this system at"
+                value={useCase.competenceLevel ?? ''}
+                options={{
+                  '': `The organisation's level (${LEVEL_LABEL[organisationLevel]})`,
+                  ...Object.fromEntries(
+                    COMPETENCE_LEVELS.filter(
+                      (l) => levelRank(l) > levelRank(organisationLevel)
+                    ).map((l) => [l, LEVEL_LABEL[l]])
+                  )
+                }}
+              />
+              <button
+                type="submit"
+                className="rounded border border-line bg-surface px-4 py-2 text-sm hover:border-brand"
+              >
+                Save
+              </button>
+            </EditForm>
+          ) : null}
+        </div>
+      </section>
+
       {mayEdit ? (
         <section className="space-y-3">
           <h2 className="text-sm font-semibold uppercase tracking-wider text-ink-soft">
@@ -879,9 +970,60 @@ export default async function UseCasePage({
                 className="w-full rounded border border-line bg-ground px-3 py-2 text-sm"
               />
             </label>
+            <fieldset className="space-y-1 sm:col-span-2">
+              <legend className="block text-xs font-medium uppercase tracking-wider text-ink-soft">
+                Who is affected
+              </legend>
+              <input
+                type="hidden"
+                name="affectedGroupsShown"
+                value="1"
+              />
+              <div className="flex flex-wrap gap-x-5 gap-y-1">
+                {AFFECTED_GROUPS.map((g) => (
+                  <label
+                    key={g}
+                    className="flex items-center gap-2 text-sm"
+                  >
+                    <input
+                      type="checkbox"
+                      name="affectedGroups"
+                      value={g}
+                      defaultChecked={useCase.affectedGroups.includes(g)}
+                    />
+                    {AFFECTED_GROUP_LABEL[g]}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+            <label className="block space-y-1">
+              <span className="block text-xs font-medium uppercase tracking-wider text-ink-soft">
+                Who reviews its output
+              </span>
+              <input
+                name="outputReviewer"
+                defaultValue={useCase.outputReviewer ?? ''}
+                placeholder="Who checks it, and what they check"
+                className="w-full rounded border border-line bg-ground px-3 py-2 text-sm"
+              />
+            </label>
+            <label className="block space-y-1">
+              <span className="block text-xs font-medium uppercase tracking-wider text-ink-soft">
+                How it is switched off
+              </span>
+              <input
+                name="switchOffMethod"
+                defaultValue={useCase.switchOffMethod ?? ''}
+                placeholder="Who can stop it, and how"
+                className="w-full rounded border border-line bg-ground px-3 py-2 text-sm"
+              />
+            </label>
             <p className="text-xs text-ink-soft sm:col-span-2">
               Approving an assessment of this system sets the next review for
               you, from the assessment&apos;s own cycle.
+              {level !== 'professional'
+                ? ' At this level a Tier 2 or Tier 3 system needs somebody named to review its output and a way to switch it off.'
+                : ''}
             </p>
             <div className="sm:col-span-2">
               <button

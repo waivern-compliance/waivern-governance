@@ -1,7 +1,14 @@
 import type { AiFrameworkId } from '@/lib/ai-frameworks';
+import type { CompetenceLevel } from '@/lib/ai-frameworks/levels/levels';
 import type { TemplateKind } from '@/services/templates';
 
 import type { TemplateDefinition } from '../schema';
+import {
+  AI_VENDOR_CHECK_BASIC,
+  AI_VENDOR_CHECK_STARTER,
+  aiRiskImpact,
+  aiTriage
+} from './ai-levels';
 import { AI_RISK } from './ai-risk';
 import { AI_SUPPLIER } from './ai-supplier';
 import { BREACH_SEVERITY } from './breach';
@@ -64,6 +71,26 @@ export const KIND_PROGRAMME: Partial<Record<TemplateKind, TemplateProgramme>> =
   };
 
 /**
+ * The AI assessment an organisation is offered first for a system, by its
+ * framework and the system's competence level.
+ */
+export const AI_ASSESSMENT_NAMES: Record<
+  AiFrameworkId,
+  Record<CompetenceLevel, string>
+> = {
+  uk_dsit: {
+    starter: 'AI triage (DSIT toolkit, Starter)',
+    basic: 'AI risk and impact assessment (DSIT toolkit, Basic GRC)',
+    professional: 'AI risk identification (DSIT toolkit)'
+  },
+  nist_ai_rmf: {
+    starter: 'AI triage (NIST AI RMF, Starter)',
+    basic: 'AI risk and impact assessment (NIST AI RMF, Basic GRC)',
+    professional: 'AI risk identification (NIST AI RMF)'
+  }
+};
+
+/**
  * Templates Waivern ships and keeps current. A client may copy one and diverge,
  * but editing ours in place would put their changes at risk the next time we
  * update it — so the copy is the supported route.
@@ -87,6 +114,12 @@ export const SYSTEM_TEMPLATES: Array<{
    * framework. Templates without one go to everyone.
    */
   aiFramework?: AiFrameworkId;
+  /**
+   * The AI competence level it is written for. Installed where the
+   * organisation, or a system raised above it, is at that level; shown by
+   * default only at the organisation's own.
+   */
+  competenceLevel?: CompetenceLevel;
   /** Installed only for an organisation with an entity that is a competent authority (Part 3). */
   competentAuthority?: boolean;
   /** Installed only where some entity is a provider of electronic communications services in Ireland. */
@@ -209,36 +242,100 @@ export const SYSTEM_TEMPLATES: Array<{
     description:
       'Covers predictive, generative and agentic systems, with structured bias and fairness assessment.',
     programme: 'ai',
+    competenceLevel: 'professional',
     definition: AI_RISK
   },
   {
     kind: 'ai_risk',
-    name: 'AI risk identification (DSIT toolkit)',
+    name: AI_ASSESSMENT_NAMES.uk_dsit.professional,
     description:
       "The nine risk categories of DSIT's AI Risk Management Toolkit, with the UK government AI Playbook's expectations on transparency, oversight and security.",
     jurisdiction: 'UK',
     aiFramework: 'uk_dsit',
+    competenceLevel: 'professional',
     programme: 'ai',
     definition: DSIT_AI_RISK
   },
   {
     kind: 'ai_risk',
-    name: 'AI risk identification (NIST AI RMF)',
+    name: AI_ASSESSMENT_NAMES.nist_ai_rmf.professional,
     description:
       'NIST AI RMF 1.0: context, categorisation, benefits, third parties and impacts from Map, each characteristic of trustworthy AI from Measure, and the go or no-go determination from Manage.',
     jurisdiction: 'US',
     aiFramework: 'nist_ai_rmf',
+    competenceLevel: 'professional',
     programme: 'ai',
     definition: NIST_AI_RISK
   },
   {
+    kind: 'ai_risk',
+    name: AI_ASSESSMENT_NAMES.uk_dsit.starter,
+    description:
+      "Starter's five-question triage into Tier 1, 2 or 3, and the approval decision with its conditions and accepted risk, citing DSIT's AI Risk Management Toolkit and the AI Playbook.",
+    jurisdiction: 'UK',
+    aiFramework: 'uk_dsit',
+    competenceLevel: 'starter',
+    programme: 'ai',
+    definition: aiTriage('uk_dsit')
+  },
+  {
+    kind: 'ai_risk',
+    name: AI_ASSESSMENT_NAMES.nist_ai_rmf.starter,
+    description:
+      "Starter's five-question triage into Tier 1, 2 or 3, and the approval decision with its conditions and accepted risk, citing the NIST AI RMF subcategories each serves.",
+    aiFramework: 'nist_ai_rmf',
+    competenceLevel: 'starter',
+    programme: 'ai',
+    definition: aiTriage('nist_ai_rmf')
+  },
+  {
+    kind: 'ai_risk',
+    name: AI_ASSESSMENT_NAMES.uk_dsit.basic,
+    description:
+      "A scored risk and impact assessment for Tier 2 and Tier 3 systems: purpose and value, who is affected, likelihood and severity against DSIT's nine categories, treatments, oversight, monitoring, disclosure, appeal and contingency.",
+    jurisdiction: 'UK',
+    aiFramework: 'uk_dsit',
+    competenceLevel: 'basic',
+    programme: 'ai',
+    definition: aiRiskImpact('uk_dsit')
+  },
+  {
+    kind: 'ai_risk',
+    name: AI_ASSESSMENT_NAMES.nist_ai_rmf.basic,
+    description:
+      "A scored risk and impact assessment for Tier 2 and Tier 3 systems: purpose and value, who is affected, likelihood and severity against NIST's seven characteristics of trustworthy AI, treatments, oversight, monitoring, disclosure, appeal and contingency.",
+    aiFramework: 'nist_ai_rmf',
+    competenceLevel: 'basic',
+    programme: 'ai',
+    definition: aiRiskImpact('nist_ai_rmf')
+  },
+  {
     kind: 'supplier_record',
     name: 'AI supplier assessment',
+    competenceLevel: 'professional',
     description:
       "What a supplier's AI does with our data, how it was tested, and what the contract holds them to - following PPN 02/24 and the Crown Commercial Service's data ethics requirements.",
     jurisdiction: 'UK',
     programme: 'ai',
     definition: AI_SUPPLIER
+  },
+  {
+    kind: 'supplier_record',
+    name: 'AI vendor check (Starter)',
+    competenceLevel: 'starter',
+    description:
+      "Starter's six core questions for the supplier of a Tier 2 or Tier 3 system: training on our data, retention and location, certifications, subprocessors, known limitations and incident notice.",
+    programme: 'ai',
+    definition: AI_VENDOR_CHECK_STARTER
+  },
+  {
+    kind: 'supplier_record',
+    name: 'AI supplier due diligence (Basic GRC)',
+    competenceLevel: 'basic',
+    description:
+      'The Starter questions with the evidence behind them, plus model change notice, test results, indemnities and what happens to our data at the end of the contract.',
+    programme: 'ai',
+    definition: AI_VENDOR_CHECK_BASIC
   },
   {
     kind: 'supplier_record',
@@ -283,6 +380,8 @@ export const SYSTEM_TEMPLATES: Array<{
 /** What an organisation is, as far as which shipped templates it is offered. */
 export type TemplateAudience = {
   aiFramework: AiFrameworkId;
+  /** The AI competence levels in use: the organisation's, and any a system is raised to. */
+  competenceLevels: readonly CompetenceLevel[];
   /** Some entity is a competent authority (Part 3). */
   competentAuthority: boolean;
   /** Some entity is subject to UK law, or there is no entity yet. */
@@ -304,6 +403,8 @@ export function offeredTo(
 ): boolean {
   return (
     (t.aiFramework === undefined || t.aiFramework === o.aiFramework) &&
+    (t.competenceLevel === undefined ||
+      o.competenceLevels.includes(t.competenceLevel)) &&
     // The Part 3 templates, once an entity is a competent authority.
     (!t.competentAuthority || o.competentAuthority) &&
     // The Irish provider checklist, once an entity is a provider in Ireland.
@@ -320,6 +421,8 @@ export function offeredTo(
  * are shown by default. The install audience, plus the programmes in scope.
  */
 export type TemplateRelevance = TemplateAudience & {
+  /** The organisation's AI competence level. */
+  competenceLevel: CompetenceLevel;
   /** Some entity is subject to UK or EU data protection law. */
   privacy: boolean;
   /** Some entity is subject to EU law. */
@@ -333,6 +436,7 @@ export const HIDDEN_BECAUSE = {
   eu: 'no entity is subject to EU law',
   cyber: 'Cyber Essentials is not turned on',
   framework: 'they are for an AI framework you do not follow',
+  level: 'they are for an AI competence level you do not use',
   part3: 'no entity is a competent authority for law enforcement',
   irish: 'no entity provides electronic communications services in Ireland'
 } as const;
@@ -368,6 +472,11 @@ export function hiddenBecause(
   if (t.law === 'eu' && !o.euLaw) return 'eu';
   if (t.aiFramework !== undefined && t.aiFramework !== o.aiFramework)
     return 'framework';
+  if (
+    t.competenceLevel !== undefined &&
+    t.competenceLevel !== o.competenceLevel
+  )
+    return 'level';
   if (t.competentAuthority && !o.competentAuthority) return 'part3';
   if (t.irishProvider && !o.irishProvider) return 'irish';
   if (t.cyberEssentials && !o.cyberEssentials) return 'cyber';

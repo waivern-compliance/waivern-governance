@@ -163,7 +163,8 @@ describe('approving', () => {
           competentAuthority: false,
           ukLaw: true,
           irishProvider: false,
-          cyberEssentials: false
+          cyberEssentials: false,
+          competenceLevels: ['professional']
         })
       ).length,
       'everything for the UK framework, which it starts on, bar the Part 3 DPIA and the Irish provider checklist'

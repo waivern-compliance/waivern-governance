@@ -70,6 +70,7 @@ export async function hiddenTemplates(
   ]);
   const audience: TemplateRelevance = {
     ...scope,
+    competenceLevels: [scope.competenceLevel],
     competentAuthority: under.some((e) => e.competentAuthority),
     irishProvider: under.some((e) => e.irishProvider)
   };

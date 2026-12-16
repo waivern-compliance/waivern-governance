@@ -389,9 +389,10 @@ It takes **no query parameters**, and refuses any it is given with `400`:
 
 ```json
 {
-  "profileVersion": "1.0",
+  "profileVersion": "1.1",
   "generatedAt": "2026-10-29T09:14:02.881Z",
-  "organisation": { "name": "BBC Group", "slug": "bbc-group", "aiFramework": "nist_ai_rmf" },
+  "organisation": { "name": "BBC Group", "slug": "bbc-group", "aiFramework": "nist_ai_rmf",
+                    "competenceLevel": "basic" },
   "framework": {
     "id": "nist_ai_rmf", "name": "NIST AI Risk Management Framework",
     "edition": "1.0", "publication": "NIST AI 100-1",
@@ -407,7 +408,7 @@ It takes **no query parameters**, and refuses any it is given with `400`:
     {
       "id": "MEASURE 2.11", "function": "MEASURE", "category": "MEASURE 2",
       "outcome": "Fairness and bias – as identified in the MAP function – are evaluated and results are documented.",
-      "current": "partial", "target": "achieved", "gap": true,
+      "current": "partial", "target": "achieved", "gap": true, "scope": "deferred",
       "notes": "Bias tested on two of five models.",
       "evidence": [
         { "feature": "eia", "label": "Equality impact assessment", "count": 3 }
@@ -431,6 +432,12 @@ It takes **no query parameters**, and refuses any it is given with `400`:
   person's judgement, recorded in `current`. A document may cite the counts; it
   must not infer achievement from them.
 - `updatedBy` and `updatedAt` are `null` for a subcategory nobody has set.
+- `scope` is what the organisation's competence level
+  (`organisation.competenceLevel`: `starter`, `basic` or `professional`) claims
+  towards the subcategory: `full`, `partial` (met in a simplified form a
+  reviewer should not take for achievement), `later` (Basic GRC competence
+  covers it; the organisation is at Starter) or `deferred` (left to GRC
+  Professional). It is a claim about scope, never a status. Added in 1.1.
 - `profileVersion` versions this shape, as `contextVersion` versions the
   context document; additive changes bump the minor version.
 

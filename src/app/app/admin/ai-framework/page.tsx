@@ -9,13 +9,31 @@ import {
   isAiFramework,
   type AiFrameworkId
 } from '@/lib/ai-frameworks';
+import {
+  COMPETENCE_LEVELS,
+  isCompetenceLevel,
+  LEVEL_DETAIL,
+  LEVEL_LABEL,
+  type CompetenceLevel
+} from '@/lib/ai-frameworks/levels/levels';
+import {
+  DECLARATION_LABEL,
+  DECLARATIONS
+} from '@/lib/ai-frameworks/levels/triggers';
 import { can, mayChooseAiFramework } from '@/lib/rbac';
 import { APPETITE_LEVEL_LABEL } from '@/lib/risk/appetite';
 import { getActiveSession } from '@/lib/session';
+import {
+  escalationStatus,
+  previewCompetenceLevel
+} from '@/services/ai-competence';
 import { aiFrameworkOf } from '@/services/ai-framework';
 import { previewAiFrameworkSwitch } from '@/services/ai-framework-switch';
+import { GAP_WORDS } from '@/services/ai-register';
 
+import { ConfirmLevel } from './ConfirmLevel';
 import { ConfirmSwitch } from './ConfirmSwitch';
+import { DeclarationsForm } from './DeclarationsForm';
 
 const label =
   'block text-xs font-medium uppercase tracking-wider text-ink-soft';
@@ -33,6 +51,8 @@ type Params = {
   refiled?: string;
   proposed?: string;
   installed?: string;
+  level?: string;
+  levelSet?: string;
 };
 
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
@@ -58,7 +78,18 @@ export default async function AiFrameworkPage({
 
   const organisationId = active.membership.organisationId;
   const current = await aiFrameworkOf(organisationId);
-  const { to, switched, refiled, proposed, installed } = await searchParams;
+  const { to, switched, refiled, proposed, installed, level, levelSet } =
+    await searchParams;
+  const escalation = await escalationStatus(organisationId);
+  const currentLevel = escalation.level;
+  const targetLevel: CompetenceLevel | null =
+    mayChoose && isCompetenceLevel(level) && level !== currentLevel
+      ? level
+      : null;
+  const levelPreview = targetLevel
+    ? await previewCompetenceLevel(organisationId, targetLevel)
+    : null;
+  const justLevelled = levelSet === currentLevel ? currentLevel : null;
   const justSwitched = switched === current ? AI_FRAMEWORKS[current] : null;
   const target: AiFrameworkId | null =
     mayChoose && isAiFramework(to) && to !== current ? to : null;
@@ -255,6 +286,236 @@ export default async function AiFrameworkPage({
           />
         </section>
       ) : null}
+      <section
+        id="level"
+        className="space-y-4 border-t border-line pt-8"
+      >
+        <div className="space-y-2">
+          <h2 className="text-lg font-semibold tracking-tight">
+            Competence level
+          </h2>
+          <p className="max-w-prose text-sm text-ink-soft">
+            How much of the framework the organisation is set up to run. A
+            lighter level asks fewer questions and claims less: what it leaves
+            out is deferred, with what brings it back, never dropped. UK law is
+            asked about at every level. One AI system can be raised above the
+            organisation from its own page.
+          </p>
+          <HelpLink topic="ai-competence-level" />
+        </div>
+
+        {justLevelled ? (
+          <p
+            role="status"
+            className="rounded border border-emerald-700 bg-emerald-50 px-4 py-3 text-sm text-emerald-900"
+          >
+            The organisation is now at {LEVEL_LABEL[justLevelled]}.
+          </p>
+        ) : null}
+
+        {mayChoose ? (
+          <form
+            method="get"
+            action="#level"
+            className="space-y-4 rounded border border-line bg-surface p-5"
+          >
+            <fieldset className="space-y-3">
+              <legend className={label}>Run at</legend>
+              {COMPETENCE_LEVELS.map((l) => (
+                <label
+                  key={l}
+                  className="flex gap-3 rounded border border-line p-3 has-[:checked]:border-brand"
+                >
+                  <input
+                    type="radio"
+                    name="level"
+                    value={l}
+                    defaultChecked={l === (targetLevel ?? currentLevel)}
+                    className="mt-1"
+                  />
+                  <span className="space-y-1">
+                    <span className="block text-sm font-medium">
+                      {LEVEL_LABEL[l]}
+                      {l === currentLevel ? (
+                        <span className="ml-2 rounded border border-emerald-700 bg-emerald-50 px-2 py-0.5 font-mono text-[11px] text-emerald-900">
+                          now
+                        </span>
+                      ) : null}
+                    </span>
+                    <span className="block text-sm text-ink-soft">
+                      {LEVEL_DETAIL[l].summary}
+                    </span>
+                    <span className="block text-xs text-ink-soft">
+                      {LEVEL_DETAIL[l].who}. {LEVEL_DETAIL[l].time}.
+                    </span>
+                  </span>
+                </label>
+              ))}
+            </fieldset>
+            <button
+              type="submit"
+              className="rounded border border-line bg-surface px-4 py-2 text-sm hover:border-brand"
+            >
+              See what would change
+            </button>
+          </form>
+        ) : (
+          <section className="space-y-1 rounded border border-line bg-surface p-5">
+            <p className="text-sm font-medium">{LEVEL_LABEL[currentLevel]}</p>
+            <p className="text-sm text-ink-soft">
+              {LEVEL_DETAIL[currentLevel].summary}
+            </p>
+          </section>
+        )}
+
+        {levelPreview && targetLevel ? (
+          <section className="space-y-5 rounded border border-line bg-surface p-5">
+            <h3 className="text-sm font-semibold">
+              Moving from {LEVEL_LABEL[levelPreview.from]} to{' '}
+              {LEVEL_LABEL[targetLevel]}
+            </h3>
+            <p className="text-sm text-ink-soft">
+              Nothing recorded is deleted. Answers and fields the new level does
+              not ask for stay on each record and are still shown.
+            </p>
+            {levelPreview.scope ? (
+              <p className="text-sm">
+                The profile claims towards{' '}
+                <strong>{levelPreview.scope.to}</strong> of the 72 NIST AI RMF
+                subcategories, from {levelPreview.scope.from}. The rest are
+                shown as coming later or deferred, with what brings them in.
+              </p>
+            ) : null}
+            <div className="space-y-2">
+              <h4 className={label}>Register flags that change</h4>
+              {levelPreview.flags.length ? (
+                <ul className="divide-y divide-line rounded border border-line text-sm">
+                  {levelPreview.flags.map((f) => (
+                    <li
+                      key={f.gap}
+                      className="flex justify-between gap-4 px-3 py-2"
+                    >
+                      <span>{GAP_WORDS[f.gap]}</span>
+                      <span className="font-mono text-xs text-ink-soft">
+                        {f.from} → {f.to} systems
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-sm text-ink-soft">None.</p>
+              )}
+            </div>
+            {levelPreview.absorbed ? (
+              <p className="text-sm">
+                {plural(levelPreview.absorbed, 'system')} raised above the
+                organisation will be at or below the new level, so will follow
+                it.
+              </p>
+            ) : null}
+            <p className="text-sm">
+              Templates installed:{' '}
+              {levelPreview.templatesToInstall.length
+                ? levelPreview.templatesToInstall.join(', ')
+                : 'none, the organisation already holds them'}
+              . Assessments under way keep the template they started on.
+            </p>
+            <ConfirmLevel
+              to={targetLevel}
+              label={LEVEL_LABEL[targetLevel]}
+            />
+          </section>
+        ) : null}
+
+        <div className="space-y-3 rounded border border-line bg-surface p-5">
+          <h3 className="text-sm font-semibold">Escalation triggers</h3>
+          {escalation.met.length ? (
+            <ul className="space-y-3">
+              {escalation.met.map((m) => (
+                <li
+                  key={m.trigger.id}
+                  className="space-y-1 rounded border-l-2 border-amber-600 bg-amber-50 px-3 py-2 text-sm text-amber-950"
+                >
+                  <p className="font-medium">
+                    {m.trigger.title}: calls for {LEVEL_LABEL[m.trigger.to]}
+                    {m.trigger.scope === 'system' ? ' for the system' : ''}
+                  </p>
+                  <p>{m.trigger.detail}</p>
+                  <TriggerSystems
+                    systems={m.systems.filter((sys) =>
+                      can(grants, 'record.read', sys.entityId)
+                    )}
+                    unseen={
+                      m.systems.filter(
+                        (sys) => !can(grants, 'record.read', sys.entityId)
+                      ).length
+                    }
+                  />
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-sm text-ink-soft">
+              None met at {LEVEL_LABEL[currentLevel]}.
+            </p>
+          )}
+          <p className="text-xs text-ink-soft">
+            Triggers prompt; they never change a level by themselves. Most are
+            read from the register, its assessments and AI incidents. These are
+            not, so say whether they apply:
+          </p>
+          {mayChoose ? (
+            <DeclarationsForm
+              options={DECLARATIONS.map((d) => ({
+                value: d,
+                label: DECLARATION_LABEL[d],
+                checked: escalation.declarations[d] === true
+              }))}
+            />
+          ) : (
+            <ul className="list-disc pl-5 text-sm">
+              {DECLARATIONS.filter((d) => escalation.declarations[d]).map(
+                (d) => (
+                  <li key={d}>{DECLARATION_LABEL[d]}</li>
+                )
+              )}
+            </ul>
+          )}
+        </div>
+      </section>
     </main>
+  );
+}
+
+/**
+ * The systems that meet a trigger, named only where the viewer may read them:
+ * the page is open to anyone configuring workflows for one entity, and the
+ * triggers are counted across the organisation.
+ */
+function TriggerSystems({
+  systems,
+  unseen
+}: {
+  systems: ReadonlyArray<{ id: string; reference: string; name: string }>;
+  unseen: number;
+}) {
+  if (!systems.length && !unseen) return null;
+  return (
+    <p className="text-xs">
+      {systems.map((sys, i) => (
+        <span key={sys.id}>
+          {i ? ', ' : ''}
+          <Link
+            href={`/app/ai/${sys.id}#level`}
+            className="underline hover:text-brand"
+          >
+            {sys.reference} {sys.name}
+          </Link>
+        </span>
+      ))}
+      {unseen
+        ? `${systems.length ? ', and ' : ''}${plural(unseen, 'system')} in entities you do not see`
+        : ''}
+    </p>
   );
 }

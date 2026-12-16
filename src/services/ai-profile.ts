@@ -20,6 +20,17 @@ import {
 } from '@/db/schema';
 import { GOVERN_FEATURES_TO_NIST } from '@/lib/ai-frameworks/crosswalk';
 import {
+  COVERAGE_LABEL,
+  coverageOf,
+  inScope,
+  suggestedTarget,
+  type SubcategoryCoverage
+} from '@/lib/ai-frameworks/levels/coverage';
+import {
+  LEVEL_LABEL,
+  type CompetenceLevel
+} from '@/lib/ai-frameworks/levels/levels';
+import {
   NIST_AI_RMF_SOURCE,
   NIST_CATEGORIES,
   NIST_FUNCTIONS,
@@ -38,6 +49,7 @@ import { appendAuditEvent } from '@/lib/audit';
 import { exportFilename, toCsv } from '@/lib/csv';
 import { isAiSupplierDefinition } from '@/lib/thirdparty/ai-procurement';
 
+import { competenceLevelOf } from './ai-framework';
 import type { Actor } from './templates';
 
 /**
@@ -241,6 +253,8 @@ export type ProfileRow = {
   updatedBy: string | null;
   updatedAt: Date | null;
   evidence: Array<{ feature: string; label: string; count: number }>;
+  /** What the organisation's competence level claims towards it. */
+  coverage: SubcategoryCoverage;
 };
 
 /** The whole profile, grouped by function and category, with a tally for each function. */
@@ -250,6 +264,7 @@ export type ProfileRow = {
  * pay for the whole profile page.
  */
 export async function nistProfileTally(organisationId: string) {
+  const level = await competenceLevelOf(organisationId);
   return withOrganisation(organisationId, async () => {
     const items = await db
       .select({
@@ -268,8 +283,14 @@ export async function nistProfileTally(organisationId: string) {
     return NIST_FUNCTIONS.map((f) => ({
       fn: f.fn,
       label: f.label,
+      // Against the level's scope: a Starter organisation is not shown the
+      // outcomes it has deferred as work it has not started.
       tally: tally(
-        NIST_SUBCATEGORIES.filter((s) => s.fn === f.fn).map((s) => {
+        NIST_SUBCATEGORIES.filter(
+          (s) =>
+            s.fn === f.fn &&
+            inScope(coverageOf(subcategoryId(s), level).coverage)
+        ).map((s) => {
           const item = byCode.get(subcategoryId(s));
           return {
             current: item?.current ?? null,
@@ -282,6 +303,7 @@ export async function nistProfileTally(organisationId: string) {
 }
 
 export async function nistProfile(organisationId: string) {
+  const level = await competenceLevelOf(organisationId);
   return withOrganisation(organisationId, async () => {
     const [items, counts] = await Promise.all([
       db
@@ -316,7 +338,8 @@ export async function nistProfile(organisationId: string) {
           feature: f.feature,
           label: f.label,
           count: counts[f.feature] ?? 0
-        }))
+        })),
+        coverage: coverageOf(id, level)
       };
     });
 
@@ -331,7 +354,19 @@ export async function nistProfile(organisationId: string) {
         }))
       };
     });
-    return { functions, tally: tally(rows), rows };
+    const scoped = rows.filter((r) => inScope(r.coverage.coverage));
+    return {
+      functions,
+      tally: tally(rows),
+      rows,
+      level,
+      /** Against the subcategories the level claims towards. */
+      scope: {
+        count: scoped.length,
+        partial: scoped.filter((r) => r.coverage.coverage === 'partial').length,
+        tally: tally(scoped)
+      }
+    };
   });
 }
 
@@ -439,6 +474,7 @@ export async function exportNistProfile(input: {
       'Current',
       'Target',
       'Gap',
+      'Scope at this level',
       'Notes',
       'Evidence in Govern',
       'Updated by',
@@ -451,6 +487,7 @@ export async function exportNistProfile(input: {
       label(r.current),
       r.target ? PROFILE_STATUS_LABEL[r.target] : 'Not set',
       isGap(r.current, r.target) ? 'Yes' : '',
+      COVERAGE_LABEL[r.coverage.coverage],
       r.notes ?? '',
       r.evidence.map((e) => `${e.label}: ${e.count}`).join('; '),
       r.updatedBy ?? '',
@@ -485,7 +522,7 @@ export async function exportNistProfile(input: {
 }
 
 /** The shape of the Integration API's profile export; bump on any change, minor when additive. */
-export const PROFILE_EXPORT_VERSION = '1.0';
+export const PROFILE_EXPORT_VERSION = '1.1';
 
 /**
  * The profile for the Integration API (`GET /api/v1/export/ai-profile`), for
@@ -536,7 +573,8 @@ export async function aiProfileExport(input: {
     organisation: {
       name: org.name,
       slug: org.slug,
-      aiFramework: org.aiFramework
+      aiFramework: org.aiFramework,
+      competenceLevel: profile.level
     },
     framework: {
       id: FRAMEWORK,
@@ -560,10 +598,101 @@ export async function aiProfileExport(input: {
       current: r.current,
       target: r.target,
       gap: isGap(r.current, r.target),
+      scope: r.coverage.coverage,
       notes: r.notes,
       evidence: r.evidence,
       updatedBy: r.updatedBy,
       updatedAt: r.updatedAt ? r.updatedAt.toISOString() : null
     }))
   };
+}
+
+/**
+ * Set a target on every subcategory the organisation's level claims towards
+ * that has none yet: achieved where the level covers it fully, partly where
+ * only partly. A target somebody already set is theirs and is left alone, and
+ * nothing deferred is given one. Each target set is recorded as if set by
+ * hand, with the reason.
+ */
+export async function setTargetsForLevel(input: {
+  organisationId: string;
+  actor: Actor;
+}): Promise<{ set: number; level: CompetenceLevel }> {
+  return withOrganisation(input.organisationId, () =>
+    db.transaction(async (tx) => {
+      // Read with the targets, so a level changed meanwhile is not applied.
+      const level = await competenceLevelOf(input.organisationId, tx);
+      // GRC Professional claims every subcategory: suggesting Achieved for
+      // all 72 would be a target nobody chose.
+      if (level === 'professional')
+        throw new ProfileRefused(
+          'Targets are suggested only at Starter and Basic GRC competence. At GRC Professional, set each one.'
+        );
+      const items = await tx
+        .select()
+        .from(frameworkProfileItems)
+        .where(
+          and(
+            eq(frameworkProfileItems.organisationId, input.organisationId),
+            eq(frameworkProfileItems.framework, FRAMEWORK)
+          )
+        )
+        .for('update');
+      const byCode = new Map(items.map((i) => [i.code, i]));
+      let set = 0;
+      for (const s of NIST_SUBCATEGORIES) {
+        const code = subcategoryId(s);
+        const target = suggestedTarget(coverageOf(code, level).coverage);
+        const before = byCode.get(code);
+        if (!target || before?.targetStatus) continue;
+        const values = {
+          targetStatus: target,
+          updatedByUserId: input.actor.actorUserId ?? null,
+          updatedByLabel: input.actor.actorLabel,
+          updatedAt: new Date()
+        };
+        const [row] = before
+          ? await tx
+              .update(frameworkProfileItems)
+              .set(values)
+              .where(eq(frameworkProfileItems.id, before.id))
+              .returning()
+          : await tx
+              .insert(frameworkProfileItems)
+              .values({
+                organisationId: input.organisationId,
+                framework: FRAMEWORK,
+                code,
+                ...values
+              })
+              .returning();
+        await appendAuditEvent(tx, {
+          ...input.actor,
+          organisationId: input.organisationId,
+          action: 'ai_profile.item_set',
+          subjectType: 'framework_profile_item',
+          subjectId: row.id,
+          before: before
+            ? {
+                current: before.currentStatus,
+                target: before.targetStatus,
+                notes: before.notes
+              }
+            : null,
+          after: {
+            code,
+            current: row.currentStatus,
+            target,
+            notes: row.notes
+          },
+          metadata: {
+            reason: 'targets_for_level',
+            level: LEVEL_LABEL[level]
+          }
+        });
+        set += 1;
+      }
+      return { set, level };
+    })
+  );
 }

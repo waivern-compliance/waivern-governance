@@ -114,6 +114,5 @@ export const UK_DSIT: AiFrameworkPack = {
   },
   categoriesName: "DSIT's nine categories",
   appetiteIntro:
-    "DSIT's AI Risk Management Toolkit asks for appetite to be set per category and signed off at board level, so a fairness risk and a financial risk are not held to the same standard by default.",
-  identificationTemplate: 'AI risk identification (DSIT toolkit)'
+    "DSIT's AI Risk Management Toolkit asks for appetite to be set per category and signed off at board level, so a fairness risk and a financial risk are not held to the same standard by default."
 };

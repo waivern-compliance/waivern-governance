@@ -1,7 +1,8 @@
-import { and, desc, eq, sql } from 'drizzle-orm';
+import { and, desc, eq, isNotNull, sql } from 'drizzle-orm';
 
-import { db, withOrganisation } from '@/db/client';
+import { db, withOrganisation, type Db } from '@/db/client';
 import {
+  aiUseCases,
   entities,
   legalReferences,
   organisations,
@@ -10,6 +11,10 @@ import {
 } from '@/db/schema';
 import type { templateKind } from '@/db/schema';
 import type { AiFrameworkId } from '@/lib/ai-frameworks';
+import {
+  DEFAULT_COMPETENCE_LEVEL,
+  type CompetenceLevel
+} from '@/lib/ai-frameworks/levels/levels';
 import { appendAuditEvent, type AuditInput } from '@/lib/audit';
 import { canonicalise } from '@/lib/canonical';
 import { ukLawApplies } from '@/lib/dpa2018/applies';
@@ -418,6 +423,35 @@ export async function publishVersion(input: {
 }
 
 /**
+ * The organisation's competence level and any a system has been raised to:
+ * the levels whose templates it needs, and no others.
+ */
+export async function competenceLevelsInUse(
+  tx: Db | Parameters<Parameters<Db['transaction']>[0]>[0],
+  organisationId: string
+): Promise<CompetenceLevel[]> {
+  const [[org], raised] = await Promise.all([
+    tx
+      .select({ level: organisations.aiCompetenceLevel })
+      .from(organisations)
+      .where(eq(organisations.id, organisationId)),
+    tx
+      .selectDistinct({ level: aiUseCases.competenceLevel })
+      .from(aiUseCases)
+      .where(
+        and(
+          eq(aiUseCases.organisationId, organisationId),
+          isNotNull(aiUseCases.competenceLevel)
+        )
+      )
+  ]);
+  return [
+    org?.level ?? DEFAULT_COMPETENCE_LEVEL,
+    ...raised.flatMap((r) => (r.level ? [r.level] : []))
+  ];
+}
+
+/**
  * Shipped templates this organisation does not have yet.
  *
  * Matched by name among its system templates. A client who copied one of ours
@@ -429,7 +463,7 @@ export async function publishVersion(input: {
 export async function shippedTemplatesMissing(organisationId: string) {
   const framework = await aiFrameworkOf(organisationId);
   return withOrganisation(organisationId, async () => {
-    const [held, owned, [org]] = await Promise.all([
+    const [held, owned, [org], competenceLevels] = await Promise.all([
       db
         .select({ name: templates.name })
         .from(templates)
@@ -451,7 +485,8 @@ export async function shippedTemplatesMissing(organisationId: string) {
       db
         .select({ cyberEssentials: organisations.cyberEssentials })
         .from(organisations)
-        .where(eq(organisations.id, organisationId))
+        .where(eq(organisations.id, organisationId)),
+      competenceLevelsInUse(db, organisationId)
     ]);
     const names = new Set(held.map((h) => h.name));
     const competent = owned.some((e) => e.competentAuthority);
@@ -466,6 +501,7 @@ export async function shippedTemplatesMissing(organisationId: string) {
         !names.has(t.name) &&
         offeredTo(t, {
           aiFramework: framework,
+          competenceLevels,
           competentAuthority: competent,
           ukLaw,
           irishProvider,
@@ -507,6 +543,8 @@ export async function installShippedTemplates(input: {
   kinds?: KindLimit;
   /** Install only the templates tied to this AI governance framework. */
   aiFramework?: AiFrameworkId;
+  /** Install only the templates written for this AI competence level. */
+  competenceLevel?: CompetenceLevel;
   /** Install only the Cyber Essentials templates. */
   cyberEssentials?: true;
   actor: Actor;
@@ -519,6 +557,8 @@ export async function installShippedTemplates(input: {
       if (input.kinds && !input.kinds.includes(t.kind)) continue;
       if (input.aiFramework && t.aiFramework !== input.aiFramework) continue;
       if (input.cyberEssentials && !t.cyberEssentials) continue;
+      if (input.competenceLevel && t.competenceLevel !== input.competenceLevel)
+        continue;
       const { version } = await createTemplate({
         organisationId: input.organisationId,
         kind: t.kind,

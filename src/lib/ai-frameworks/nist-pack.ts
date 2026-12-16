@@ -391,6 +391,5 @@ export const NIST_AI_RMF: AiFrameworkPack = {
   categoriesName:
     "NIST's characteristics of trustworthy AI, with financial and legal risk",
   appetiteIntro:
-    'NIST AI RMF asks for risk tolerance to be determined and documented (MAP 1.5) and for risk management to be scaled to it (GOVERN 1.3), so a fairness risk and a financial risk are not held to the same standard by default.',
-  identificationTemplate: 'AI risk identification (NIST AI RMF)'
+    'NIST AI RMF asks for risk tolerance to be determined and documented (MAP 1.5) and for risk management to be scaled to it (GOVERN 1.3), so a fairness risk and a financial risk are not held to the same standard by default.'
 };

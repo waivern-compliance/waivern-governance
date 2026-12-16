@@ -1219,6 +1219,13 @@
       "when": 1797159748916,
       "tag": "0173_dsar_sign_off_guards",
       "breakpoints": true
+    },
+    {
+      "idx": 174,
+      "version": "7",
+      "when": 1797433743060,
+      "tag": "0174_ai_competence_level",
+      "breakpoints": true
     }
   ]
 }

@@ -4,7 +4,11 @@ import { revalidatePath } from 'next/cache';
 
 import { mayEditAiProfile } from '@/lib/rbac';
 import { NotPermitted, requireCapability } from '@/lib/session';
-import { ProfileRefused, setProfileItem } from '@/services/ai-profile';
+import {
+  ProfileRefused,
+  setProfileItem,
+  setTargetsForLevel
+} from '@/services/ai-profile';
 
 export type ProfileResult = { ok: boolean; message: string } | null;
 
@@ -38,4 +42,34 @@ export async function setProfileItemAction(
       return { ok: false, message: error.message };
     throw error;
   }
+}
+
+export async function setTargetsForLevelAction(
+  _prev: ProfileResult
+): Promise<ProfileResult> {
+  const active = await requireCapability('record.read');
+  if (!mayEditAiProfile(active.membership.grants))
+    throw new NotPermitted('risk.manage');
+  let set: number;
+  try {
+    ({ set } = await setTargetsForLevel({
+      organisationId: active.membership.organisationId,
+      actor: {
+        actorKind: 'user',
+        actorUserId: active.userId,
+        actorLabel: active.email
+      }
+    }));
+  } catch (error) {
+    if (error instanceof ProfileRefused)
+      return { ok: false, message: error.message };
+    throw error;
+  }
+  revalidatePath('/app/ai/profile');
+  return {
+    ok: true,
+    message: set
+      ? `${set} target${set === 1 ? '' : 's'} set.`
+      : 'Every subcategory in scope already has a target.'
+  };
 }

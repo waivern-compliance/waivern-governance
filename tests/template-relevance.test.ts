@@ -42,6 +42,8 @@ after(() => pg.end());
 
 const UK_ONLY: TemplateRelevance = {
   aiFramework: 'uk_dsit',
+  competenceLevel: 'professional',
+  competenceLevels: ['professional'],
   competentAuthority: false,
   irishProvider: false,
   cyberEssentials: false,

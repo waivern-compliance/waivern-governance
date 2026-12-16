@@ -15,6 +15,18 @@ import {
   templateVersions,
   users
 } from '@/db/schema';
+import {
+  atLeast,
+  effectiveLevel,
+  triageTierOf,
+  type AffectedGroup,
+  type CompetenceLevel,
+  type TriageTier
+} from '@/lib/ai-frameworks/levels/levels';
+import {
+  systemTriggers,
+  type SystemFacts
+} from '@/lib/ai-frameworks/levels/triggers';
 import type { AssuranceSummary } from '@/lib/ai/assurance';
 import { appendAuditEvent } from '@/lib/audit';
 import type { DataProtectionLaw } from '@/lib/dpa2018/applies';
@@ -23,10 +35,11 @@ import {
   admGaps,
   type AdmGap
 } from '@/lib/gdpr/automated-decisions';
-import { unionOfLaws } from '@/lib/gdpr/regimes';
+import { appliesEu, unionOfLaws } from '@/lib/gdpr/regimes';
 import { nextReference } from '@/lib/references';
 
 import { assuranceByUseCase } from './ai-assurance';
+import { competenceLevelOf } from './ai-framework';
 import { systemsWithUnresolvedHarm } from './ai-incidents';
 import { lastMaterialChanges } from './ai-lifecycle';
 import { systemsWithCurrentRecord } from './atrs';
@@ -125,7 +138,11 @@ const ASSESSMENT_KEYS = {
   humanOversight: 'human_oversight',
   monitoring: 'monitoring',
   biasConsidered: 'bias_considered',
-  contestability: 'contestability'
+  contestability: 'contestability',
+  // The competence levels' assessments (`templates/library/ai-levels.ts`).
+  consequential: 'consequential_area',
+  unreviewedOutput: 'unreviewed_output',
+  biasAuditRequired: 'bias_audit_required'
 } as const;
 
 export type AssessedFacts = {
@@ -138,6 +155,16 @@ export type AssessedFacts = {
   monitoring: string[] | null;
   biasConsidered: string | null;
   contestability: string | null;
+  /**
+   * The tier the latest assessment scores, approved or not: a triage still
+   * under way already says whether a Tier 3 system is planned.
+   */
+  provisionalTier?: string | null;
+  /** Its output could affect a decision about someone's job, money, housing, health, education, insurance or legal position. */
+  consequential?: boolean | null;
+  /** Starter's triage: output reaches people without a person reviewing it. */
+  unreviewedOutput?: string | null;
+  biasAuditRequired?: boolean | null;
 };
 
 /** Every reason a use case might need somebody's attention. */
@@ -160,6 +187,10 @@ export type Gap =
   | 'supplier_advised_against'
   | 'owner_not_trained'
   | 'import_unconfirmed'
+  | 'no_output_reviewer'
+  | 'no_switch_off'
+  | 'tier3_at_starter'
+  | 'escalation_due'
   | AdmGap;
 
 export const GAP_WORDS: Record<Gap, string> = {
@@ -183,6 +214,11 @@ export const GAP_WORDS: Record<Gap, string> = {
   owner_not_trained: "Owner's AI learning not current",
   import_unconfirmed:
     'Imported from another platform and not yet confirmed by a person',
+  no_output_reviewer: 'Nobody named to review its output',
+  no_switch_off: 'No way to switch it off recorded',
+  tier3_at_starter:
+    'Tier 3 at Starter: not to be deployed until raised or reviewed',
+  escalation_due: 'Needs a higher competence level',
   ...ADM_GAP_WORDS
 };
 
@@ -217,11 +253,18 @@ export const SERIOUS_GAPS: Gap[] = [
   'decides_without_oversight',
   'last_test_failed',
   'unresolved_harm',
-  'adm_special_no_condition'
+  'adm_special_no_condition',
+  'tier3_at_starter'
 ];
 
 export type RegisterEntry = {
   useCase: typeof aiUseCases.$inferSelect;
+  /** The competence level it is governed at. */
+  level: CompetenceLevel;
+  /** Governed above the organisation's level, because somebody raised it. */
+  raised: boolean;
+  /** The data protection laws it is under (`lawsOfUseCase`). */
+  laws: DataProtectionLaw | null;
   ownerEmail: string | null;
   assessed: AssessedFacts | null;
   gaps: Gap[];
@@ -248,6 +291,9 @@ export async function createUseCase(
     nextReviewAt?: Date;
     dataCategories?: string[];
     supplierId?: string | null;
+    affectedGroups?: AffectedGroup[];
+    outputReviewer?: string | null;
+    switchOffMethod?: string | null;
     /** Where it came from, when an integration recorded it. */
     source?: { connectionId: string; externalRef: string };
     actor: Actor;
@@ -304,6 +350,9 @@ export async function createUseCase(
           processesPersonalData: input.processesPersonalData,
           dataCategories: input.dataCategories ?? [],
           supplierId: input.supplierId ?? null,
+          affectedGroups: input.affectedGroups ?? [],
+          outputReviewer: input.outputReviewer ?? null,
+          switchOffMethod: input.switchOffMethod ?? null,
           sourceConnectionId: input.source?.connectionId ?? null,
           externalRef: input.source?.externalRef ?? null,
           nextReviewAt: input.nextReviewAt,
@@ -374,7 +423,10 @@ const TRACKED_FIELDS = [
   'modelName',
   'processesPersonalData',
   'nextReviewAt',
-  'transparencyScope'
+  'transparencyScope',
+  'affectedGroups',
+  'outputReviewer',
+  'switchOffMethod'
 ] as const;
 
 export async function updateUseCase(input: {
@@ -393,6 +445,9 @@ export async function updateUseCase(input: {
     deployedIn: string[];
     processesPersonalData: boolean;
     nextReviewAt: Date | null;
+    affectedGroups: AffectedGroup[];
+    outputReviewer: string | null;
+    switchOffMethod: string | null;
   }>;
   actor: Actor;
 }) {
@@ -462,6 +517,9 @@ export async function updateUseCase(input: {
   });
 }
 
+const yes = (v: string | null) =>
+  v === 'yes' ? true : v === 'no' ? false : null;
+
 /** The most recent assessment bound to this use case, and what it concluded. */
 async function latestAssessment(
   useCaseId: string
@@ -505,7 +563,14 @@ async function latestAssessment(
       ? (answers[ASSESSMENT_KEYS.monitoring] as string[])
       : null,
     biasConsidered: read(ASSESSMENT_KEYS.biasConsidered),
-    contestability: read(ASSESSMENT_KEYS.contestability)
+    contestability: read(ASSESSMENT_KEYS.contestability),
+    provisionalTier: row.assessment.scoreTier,
+    consequential: yes(read(ASSESSMENT_KEYS.consequential)),
+    unreviewedOutput: read(ASSESSMENT_KEYS.unreviewedOutput),
+    biasAuditRequired:
+      typeof answers[ASSESSMENT_KEYS.biasAuditRequired] === 'boolean'
+        ? (answers[ASSESSMENT_KEYS.biasAuditRequired] as boolean)
+        : null
   };
 }
 
@@ -551,6 +616,42 @@ async function linkedLawsOf(
   return out;
 }
 
+/** What the escalation triggers ask of one system. */
+export function systemFactsFor(
+  useCase: typeof aiUseCases.$inferSelect,
+  assessed: AssessedFacts | null,
+  level: CompetenceLevel,
+  laws: DataProtectionLaw | null
+): SystemFacts {
+  return {
+    id: useCase.id,
+    entityId: useCase.entityId,
+    reference: useCase.reference,
+    name: useCase.name,
+    level,
+    tier: triageTierOf(
+      assessed?.tier ?? assessed?.provisionalTier
+    ) as TriageTier | null,
+    consequential: assessed?.consequential ?? null,
+    affectedGroups: useCase.affectedGroups,
+    euLaw: appliesEu(laws),
+    provenance:
+      useCase.deploymentPattern === 'trained_here'
+        ? 'fine_tuned'
+        : useCase.provenance,
+    systemType: useCase.systemType,
+    humanOversight: assessed?.humanOversight ?? null,
+    // Starter's triage asks whether output reaches people unreviewed rather
+    // than how strong the consequence is; reaching people unreviewed is the
+    // same as deciding without review.
+    consequence:
+      assessed?.consequence ??
+      (assessed?.unreviewedOutput === 'yes_affects_people' ? 'decides' : null),
+    biasAuditRequired: assessed?.biasAuditRequired ?? null,
+    retired: useCase.lifecycleStage === 'retired'
+  };
+}
+
 /**
  * What is wrong with this entry, if anything.
  *
@@ -583,8 +684,20 @@ export function gapsFor(
      * Null: under neither, so Articles 22 and 22A-22D ask nothing of it.
      */
     laws?: DataProtectionLaw | null;
+    /**
+     * The competence level the system is governed at (`effectiveLevel`).
+     * Absent: GRC Professional, which asks for everything.
+     */
+    level?: CompetenceLevel;
   } = {}
 ): Gap[] {
+  const level = context.level ?? 'professional';
+  const tier = triageTierOf(assessed?.tier ?? assessed?.provisionalTier);
+  // At the lighter levels some practice is asked only of systems that could
+  // do harm (Tier 2 and 3). Not knowing the tier yet is already reported as
+  // never assessed, so it asks nothing more here.
+  const lighter = level !== 'professional';
+  const tiered = !lighter || (tier !== null && tier >= 2);
   const {
     transparency,
     lastMaterialChangeAt,
@@ -612,10 +725,34 @@ export function gapsFor(
   if (!useCase.ownerId) gaps.push('no_owner');
   // The Playbook asks the senior responsible owners of AI systems to understand
   // its risks. Untidy rather than serious: the system may be well run anyway.
-  else if (trainedOwners && !trainedOwners.has(useCase.ownerId))
+  else if (
+    atLeast(level, 'basic') &&
+    trainedOwners &&
+    !trainedOwners.has(useCase.ownerId)
+  )
     gaps.push('owner_not_trained');
 
-  if (live && assessed) {
+  // Starter's S8 and S9, kept by Basic: somebody checks what a Tier 2 or
+  // Tier 3 system produces, and somebody can stop it. At Professional the
+  // assessment's oversight and fallback questions ask the same.
+  if (lighter && tiered && tier !== null) {
+    if (!useCase.outputReviewer?.trim()) gaps.push('no_output_reviewer');
+    if (!useCase.switchOffMethod?.trim()) gaps.push('no_switch_off');
+  }
+
+  // Starter's rule for Tier 3: not deployed until it has the Basic controls
+  // or a practitioner has reviewed it. Raising the system clears this.
+  if (level === 'starter' && tier === 3) gaps.push('tier3_at_starter');
+
+  if (lighter) {
+    const due = systemTriggers(
+      systemFactsFor(useCase, assessed, level, context.laws ?? null)
+    ).filter((t) => t.id !== 'tier3_system');
+    if (due.length) gaps.push('escalation_due');
+  }
+
+  // Monitoring is Basic's B7, for Tier 2 and Tier 3; Starter spot-checks.
+  if (live && assessed && atLeast(level, 'basic') && tiered) {
     const monitored = assessed.monitoring?.filter((m) => m !== 'none') ?? [];
     if (monitored.length === 0) gaps.push('live_without_monitoring');
   }
@@ -629,6 +766,7 @@ export function gapsFor(
 
   if (
     assessed &&
+    atLeast(level, 'basic') &&
     ['not_done', 'planned'].includes(assessed.biasConsidered ?? '')
   ) {
     gaps.push('bias_not_assessed');
@@ -651,7 +789,9 @@ export function gapsFor(
   // Testing gaps, once testing records are known. The toolkit asks for
   // independent testing; asked of every system it would be noise, so it is
   // asked of the ones rated high or critical.
-  if (assurance !== undefined && live) {
+  // Technical testing is deferred below GRC Professional: a buyer relies on
+  // the supplier's evidence (B4) and its own spot-checks instead.
+  if (assurance !== undefined && live && level === 'professional') {
     if (!assurance?.tested) gaps.push('never_tested');
     else {
       const serious =
@@ -675,7 +815,7 @@ export function gapsFor(
   // Playbook and the toolkit both put the supplier's data use, testing and
   // contract inside the buyer's risk, so a system whose supplier nobody has
   // looked at is not fully examined however good its own assessment.
-  if (assessedSuppliers && suppliedByThirdParty(useCase)) {
+  if (assessedSuppliers && suppliedByThirdParty(useCase) && tiered) {
     if (!useCase.supplierId) gaps.push('supplier_unrecorded');
     else if (!assessedSuppliers.has(useCase.supplierId))
       gaps.push('supplier_not_assessed');
@@ -700,7 +840,9 @@ export function gapsFor(
 
 export async function listRegister(
   organisationId: string,
-  entityIds: string[] | null
+  entityIds: string[] | null,
+  /** Judge it as if the organisation were at this level: a level change's preview. */
+  asLevel?: CompetenceLevel
 ): Promise<RegisterEntry[]> {
   return withOrganisation(organisationId, async () => {
     const rows = await db
@@ -722,29 +864,43 @@ export async function listRegister(
             )
       )
       .orderBy(aiUseCases.reference);
-    const [recorded, changed, tested, harmed, verdicts, trainedOwners] =
-      await Promise.all([
-        systemsWithCurrentRecord(organisationId),
-        lastMaterialChanges(organisationId),
-        assuranceByUseCase(organisationId),
-        systemsWithUnresolvedHarm(organisationId),
-        approvedAiSuppliers(organisationId),
-        ownersWithTraining(organisationId)
-      ]);
+    const [
+      recorded,
+      changed,
+      tested,
+      harmed,
+      verdicts,
+      trainedOwners,
+      orgLevel
+    ] = await Promise.all([
+      systemsWithCurrentRecord(organisationId),
+      lastMaterialChanges(organisationId),
+      assuranceByUseCase(organisationId),
+      systemsWithUnresolvedHarm(organisationId),
+      approvedAiSuppliers(organisationId),
+      ownersWithTraining(organisationId),
+      asLevel ?? competenceLevelOf(organisationId)
+    ]);
 
     const linkedLaws = await linkedLawsOf(rows.map((r) => r.useCase.id));
     return Promise.all(
       rows.map(async ({ useCase, ownerEmail, laws: entityLaw, lawApplies }) => {
         const assessed = await latestAssessment(useCase.id);
+        const level = effectiveLevel(orgLevel, useCase.competenceLevel);
+        const laws = lawsOfUseCase(linkedLaws.get(useCase.id) ?? [], {
+          law: entityLaw,
+          applies: lawApplies
+        });
         return {
           useCase,
           ownerEmail,
           assessed,
+          level,
+          raised: level !== orgLevel,
+          laws,
           gaps: gapsFor(useCase, assessed, {
-            laws: lawsOfUseCase(linkedLaws.get(useCase.id) ?? [], {
-              law: entityLaw,
-              applies: lawApplies
-            }),
+            level,
+            laws,
             transparency: { hasCurrentRecord: recorded.has(useCase.id) },
             lastMaterialChangeAt: changed.get(useCase.id) ?? null,
             assurance: tested.get(useCase.id) ?? null,
@@ -791,7 +947,8 @@ export async function loadUseCase(useCaseId: string, organisationId: string) {
       harmed,
       verdicts,
       supplier,
-      trainedOwners
+      trainedOwners,
+      orgLevel
     ] = await Promise.all([
       latestAssessment(useCaseId),
       db
@@ -821,8 +978,14 @@ export async function loadUseCase(useCaseId: string, organisationId: string) {
             .where(eq(suppliers.id, row.useCase.supplierId))
             .then((r) => r[0] ?? null)
         : null,
-      ownersWithTraining(organisationId)
+      ownersWithTraining(organisationId),
+      competenceLevelOf(organisationId)
     ]);
+    const level = effectiveLevel(orgLevel, row.useCase.competenceLevel);
+    const laws = lawsOfUseCase(
+      (await linkedLawsOf([row.useCase.id])).get(row.useCase.id) ?? [],
+      { law: row.laws, applies: row.lawApplies }
+    );
 
     return {
       useCase: row.useCase,
@@ -831,11 +994,14 @@ export async function loadUseCase(useCaseId: string, organisationId: string) {
       officerEmail: row.officerEmail,
       assessed,
       assessments: related,
+      organisationLevel: orgLevel,
+      level,
+      triggers: systemTriggers(
+        systemFactsFor(row.useCase, assessed, level, laws)
+      ),
       gaps: gapsFor(row.useCase, assessed, {
-        laws: lawsOfUseCase(
-          (await linkedLawsOf([row.useCase.id])).get(row.useCase.id) ?? [],
-          { law: row.laws, applies: row.lawApplies }
-        ),
+        level,
+        laws,
         transparency: { hasCurrentRecord: recorded.has(useCaseId) },
         lastMaterialChangeAt: changed.get(useCaseId) ?? null,
         assurance: tested.get(useCaseId) ?? null,

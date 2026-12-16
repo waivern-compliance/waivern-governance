@@ -8,6 +8,10 @@ import {
   type AiFrameworkId,
   type AiFrameworkPack
 } from '@/lib/ai-frameworks';
+import {
+  DEFAULT_COMPETENCE_LEVEL,
+  type CompetenceLevel
+} from '@/lib/ai-frameworks/levels/levels';
 
 type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
 
@@ -22,6 +26,20 @@ export async function aiFrameworkOf(
       .from(organisations)
       .where(eq(organisations.id, organisationId));
     return org?.aiFramework ?? DEFAULT_AI_FRAMEWORK;
+  });
+}
+
+/** How much AI governance the organisation is set up to run. See `lib/ai-frameworks/levels`. */
+export async function competenceLevelOf(
+  organisationId: string,
+  tx: Tx | Db = db
+): Promise<CompetenceLevel> {
+  return withOrganisation(organisationId, async () => {
+    const [org] = await tx
+      .select({ level: organisations.aiCompetenceLevel })
+      .from(organisations)
+      .where(eq(organisations.id, organisationId));
+    return org?.level ?? DEFAULT_COMPETENCE_LEVEL;
   });
 }
 

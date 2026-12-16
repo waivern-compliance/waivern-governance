@@ -20,12 +20,16 @@ import {
   aiUseCaseRequests,
   aiUseCases,
   assessments,
+  auditEvents,
   dpas,
   entities,
   frameworkProfileItems,
   memberships,
+  organisations,
+  policies,
   processingActivities,
   riskAppetites,
+  roleAssignments,
   suppliers,
   tasks,
   templates,
@@ -39,7 +43,9 @@ import {
 } from '@/lib/guidance/steps';
 import { requireSession } from '@/lib/session';
 
+import { competenceLevelOf } from './ai-framework';
 import { OPEN as OPEN_INCIDENTS } from './ai-incidents';
+import { listRegister, type Gap } from './ai-register';
 import { programmeScope, type ProgrammeScope } from './programme-scope';
 import { EXPIRING_WITHIN_DAYS } from './third-party';
 import { OPEN_TASK } from './workflow';
@@ -83,6 +89,8 @@ export type Guidance = {
  * the one table whose organisation is reached through a parent — a class of
  * mistake the query builder cannot make.
  */
+const OVERSIGHT_GAPS: readonly Gap[] = ['no_output_reviewer', 'no_switch_off'];
+
 async function tally(organisationId: string) {
   const now = new Date();
   const horizon = new Date(now.getTime() + EXPIRING_WITHIN_DAYS * 86_400_000);
@@ -114,7 +122,11 @@ async function tally(organisationId: string) {
     aiAssessed,
     profileTargets,
     intakeWaiting,
-    openIncidents
+    openIncidents,
+    policiesInForce,
+    aiWithoutOversight,
+    aiLeads,
+    levelSet
   ] = await Promise.all([
     rows(
       db
@@ -402,6 +414,66 @@ async function tally(organisationId: string) {
             inArray(aiIncidents.status, OPEN_INCIDENTS)
           )
         )
+    ),
+    rows(
+      db
+        .select(n)
+        .from(policies)
+        .where(
+          and(
+            eq(policies.organisationId, organisationId),
+            eq(policies.status, 'in_force')
+          )
+        )
+    ),
+    // What the register flags, so the step and the register agree: S8 and S9
+    // are asked of Tier 2 and Tier 3 systems only, and only below GRC
+    // Professional, where the step is shown.
+    competenceLevelOf(organisationId).then(async (level) =>
+      level === 'professional'
+        ? 0
+        : (await listRegister(organisationId, null)).filter(
+            (e) =>
+              e.useCase.lifecycleStage !== 'retired' &&
+              e.gaps.some((g) => OVERSIGHT_GAPS.includes(g))
+          ).length
+    ),
+    rows(
+      db
+        .select(n)
+        .from(roleAssignments)
+        .innerJoin(
+          memberships,
+          eq(memberships.id, roleAssignments.membershipId)
+        )
+        .where(
+          and(
+            eq(memberships.organisationId, organisationId),
+            eq(roleAssignments.role, 'ai_governance_lead')
+          )
+        )
+    ),
+    // Chosen, rather than left at the default: somebody set it, or it is
+    // not the default.
+    rows(
+      db
+        .select(n)
+        .from(auditEvents)
+        .where(
+          and(
+            eq(auditEvents.organisationId, organisationId),
+            eq(auditEvents.action, 'organisation.ai_competence_level_set')
+          )
+        )
+    ).then(async (set) =>
+      set > 0
+        ? true
+        : (
+            await db
+              .select({ level: organisations.aiCompetenceLevel })
+              .from(organisations)
+              .where(eq(organisations.id, organisationId))
+          )[0]?.level !== 'professional'
     )
   ]);
 
@@ -431,7 +503,11 @@ async function tally(organisationId: string) {
     functionsTargeted: new Set(profileTargets.map((r) => r.code.split(' ')[0]))
       .size,
     intakeWaiting,
-    openIncidents
+    openIncidents,
+    policiesInForce,
+    aiWithoutOversight,
+    aiLeads,
+    levelSet
   };
 }
 
@@ -548,6 +624,35 @@ function measure(step: Step, t: Tally): { done: boolean; measure: string } {
         done: t.entities > 0,
         measure: `${plural(t.entities, 'entity', 'entities')} recorded`
       };
+    case 'ai-level':
+      return {
+        done: t.levelSet,
+        measure: t.levelSet ? 'a level is chosen' : 'not chosen yet'
+      };
+    case 'ai-owner':
+      return {
+        done: t.aiLeads > 0 && t.people > 1,
+        measure: t.aiLeads
+          ? `${plural(t.people, 'person', 'people')} with access, an AI governance lead among them`
+          : 'nobody is an AI governance lead yet'
+      };
+    case 'ai-policy':
+      return {
+        done: t.policiesInForce > 0,
+        measure: `${plural(t.policiesInForce, 'policy', 'policies')} in force`
+      };
+    case 'ai-triage':
+      return {
+        done: t.aiActive > 0 && t.aiAssessed >= t.aiActive,
+        measure: `${t.aiAssessed} of ${plural(t.aiActive, 'system')} in use with an approved triage`
+      };
+    case 'ai-oversight':
+      return {
+        done: t.aiActive > 0 && t.aiWithoutOversight === 0,
+        measure: `${plural(t.aiWithoutOversight, 'Tier 2 or Tier 3 system')} without a reviewer or switch-off recorded`
+      };
+    case 'ai-quarterly':
+      return { done: false, measure: 'every quarter' };
     case 'ai-people':
       return {
         done: t.people > 1,
@@ -652,6 +757,12 @@ export async function guidanceFor(input: {
       .filter((step) => scope.ukLaw || !step.ukLaw)
       .filter((step) => scope.eprivacy || !step.eprivacy)
       .filter((step) => nist || !step.nist)
+      .filter(
+        (step) =>
+          programme !== 'ai' ||
+          !step.levels ||
+          step.levels.includes(scope.competenceLevel)
+      )
       .map((step) => ({ ...step, ...measure(step, t) }));
 
     return {
