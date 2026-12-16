@@ -3,12 +3,30 @@
 import { useRefusableAction } from '@/lib/use-refusable-action';
 
 import type { AdminResult } from '../actions';
-import { setCompetenceLevelAction } from './actions';
+import {
+  confirmCompetenceLevelAction,
+  setCompetenceLevelAction
+} from './actions';
 
-/** Success leaves the page, which then says what changed; only a refusal comes back here. */
-export function ConfirmLevel({ to, label }: { to: string; label: string }) {
+/**
+ * Success leaves the page, which then says what changed; only a refusal comes
+ * back here. `keep` confirms the level the organisation is already at, refused
+ * if it has moved since the page was loaded.
+ */
+export function ConfirmLevel({
+  to,
+  label,
+  keep = false
+}: {
+  to: string;
+  label: string;
+  keep?: boolean;
+}) {
   const confirm = useRefusableAction<AdminResult>(
-    setCompetenceLevelAction.bind(null, to)
+    (keep ? confirmCompetenceLevelAction : setCompetenceLevelAction).bind(
+      null,
+      to
+    )
   );
   return (
     <div className="space-y-2">
@@ -18,7 +36,11 @@ export function ConfirmLevel({ to, label }: { to: string; label: string }) {
           disabled={confirm.pending}
           className="rounded border border-brand bg-brand px-4 py-2 text-sm font-medium text-white hover:opacity-90 disabled:opacity-50"
         >
-          {confirm.pending ? 'Changing…' : `Move to ${label}`}
+          {confirm.pending
+            ? 'Saving…'
+            : keep
+              ? `Keep ${label}`
+              : `Move to ${label}`}
         </button>
       </form>
       {confirm.result ? (

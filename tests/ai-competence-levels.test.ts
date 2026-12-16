@@ -42,6 +42,7 @@ import { templateDefinition } from '@/lib/templates/schema';
 import { score } from '@/lib/templates/scoring';
 import {
   CompetenceRefused,
+  confirmCompetenceLevel,
   previewCompetenceLevel,
   setCompetenceLevel,
   setEscalationDeclarations,
@@ -532,7 +533,93 @@ describe('changing level', () => {
     assert.ok(ids.includes('ai-level'));
     assert.ok(!ids.includes('ai-assessments'));
     assert.ok(!ids.includes('ai-appetite'));
-    assert.equal(guide.steps.find((s) => s.id === 'ai-level')?.done, true);
+    // Its shortlisting helper affects job applicants, which calls for Basic.
+    assert.equal(guide.steps.find((s) => s.id === 'ai-level')?.done, false);
+  });
+  it('asks for a level until one is chosen, and takes keeping GRC Professional as a choice', async () => {
+    const { org } = await world();
+    const levelStep = async () =>
+      (
+        await guidanceFor({ organisationId: org.id, chosen: 'setup' })
+      ).steps.find((s) => s.id === 'ai-level');
+    assert.equal((await levelStep())?.done, false);
+
+    // Declaring triggers is not choosing a level.
+    await setEscalationDeclarations({
+      organisationId: org.id,
+      declared: ['sells_ai'],
+      actor: SYSTEM
+    });
+    assert.equal((await levelStep())?.done, false);
+
+    const keep = () =>
+      confirmCompetenceLevel({
+        organisationId: org.id,
+        level: 'professional',
+        actor: SYSTEM
+      });
+    assert.equal(await keep(), 'professional');
+    assert.equal((await levelStep())?.done, true);
+    assert.equal(await competenceLevelOf(org.id), 'professional');
+    // Pressed again with nothing changed: the decision already stands.
+    await keep();
+    const events = await actions(
+      org.id,
+      'organisation.ai_competence_level_confirmed'
+    );
+    assert.equal(events.length, 1);
+  });
+
+  it('refuses to keep a level the organisation has moved from since', async () => {
+    const { org } = await world();
+    await setCompetenceLevel({
+      organisationId: org.id,
+      to: 'starter',
+      actor: SYSTEM
+    });
+    await assert.rejects(
+      confirmCompetenceLevel({
+        organisationId: org.id,
+        level: 'professional',
+        actor: SYSTEM
+      }),
+      CompetenceRefused
+    );
+    assert.equal(
+      (await actions(org.id, 'organisation.ai_competence_level_confirmed'))
+        .length,
+      0
+    );
+  });
+
+  it('keeps the level step open while a trigger calls for more', async () => {
+    const { org, system } = await world();
+    await setCompetenceLevel({
+      organisationId: org.id,
+      to: 'starter',
+      actor: SYSTEM
+    });
+    // The hiring trigger is answered by raising the system that meets it.
+    await setSystemLevel({
+      organisationId: org.id,
+      useCaseId: system.id,
+      to: 'basic',
+      actor: SYSTEM
+    });
+    const levelStep = async () =>
+      (
+        await guidanceFor({ organisationId: org.id, chosen: 'setup' })
+      ).steps.find((s) => s.id === 'ai-level');
+    assert.equal((await levelStep())?.done, true);
+
+    await setEscalationDeclarations({
+      organisationId: org.id,
+      declared: ['sells_ai'],
+      actor: SYSTEM
+    });
+    const step = await levelStep();
+    assert.equal(step?.done, false);
+    assert.match(step?.measure ?? '', /1 trigger calling for more/);
   });
 });
 

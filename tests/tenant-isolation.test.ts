@@ -5258,6 +5258,8 @@ const NOT_TENANT_SCOPED: Record<string, string> = {
   'ai-competence.escalationStatus': "reads the caller's own organisation",
   'ai-competence.previewCompetenceLevel': "reads the caller's own organisation",
   'ai-competence.setCompetenceLevel': "acts on the caller's own organisation",
+  'ai-competence.confirmCompetenceLevel':
+    "records a decision for the caller's own organisation",
   'ai-competence.setEscalationDeclarations':
     "acts on the caller's own organisation",
   'ai-profile.setTargetsForLevel':

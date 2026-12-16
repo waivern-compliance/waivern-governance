@@ -43,6 +43,7 @@ import {
 } from '@/lib/guidance/steps';
 import { requireSession } from '@/lib/session';
 
+import { escalationStatus, LEVEL_DECISIONS } from './ai-competence';
 import { competenceLevelOf } from './ai-framework';
 import { OPEN as OPEN_INCIDENTS } from './ai-incidents';
 import { listRegister, type Gap } from './ai-register';
@@ -91,6 +92,27 @@ export type Guidance = {
  */
 const OVERSIGHT_GAPS: readonly Gap[] = ['no_output_reviewer', 'no_switch_off'];
 
+/**
+ * What the register says about the steps shown only below GRC Professional:
+ * systems missing S8 or S9, and the escalation triggers met. At GRC
+ * Professional no trigger calls for more and the steps are not shown, so the
+ * register is not read.
+ */
+async function lighterLevelFacts(organisationId: string) {
+  if ((await competenceLevelOf(organisationId)) === 'professional')
+    return { withoutOversight: 0, triggersMet: 0 };
+  const register = await listRegister(organisationId, null);
+  const { met } = await escalationStatus(organisationId, register);
+  return {
+    withoutOversight: register.filter(
+      (e) =>
+        e.useCase.lifecycleStage !== 'retired' &&
+        e.gaps.some((g) => OVERSIGHT_GAPS.includes(g))
+    ).length,
+    triggersMet: met.length
+  };
+}
+
 async function tally(organisationId: string) {
   const now = new Date();
   const horizon = new Date(now.getTime() + EXPIRING_WITHIN_DAYS * 86_400_000);
@@ -124,7 +146,7 @@ async function tally(organisationId: string) {
     intakeWaiting,
     openIncidents,
     policiesInForce,
-    aiWithoutOversight,
+    lighter,
     aiLeads,
     levelSet
   ] = await Promise.all([
@@ -429,15 +451,7 @@ async function tally(organisationId: string) {
     // What the register flags, so the step and the register agree: S8 and S9
     // are asked of Tier 2 and Tier 3 systems only, and only below GRC
     // Professional, where the step is shown.
-    competenceLevelOf(organisationId).then(async (level) =>
-      level === 'professional'
-        ? 0
-        : (await listRegister(organisationId, null)).filter(
-            (e) =>
-              e.useCase.lifecycleStage !== 'retired' &&
-              e.gaps.some((g) => OVERSIGHT_GAPS.includes(g))
-          ).length
-    ),
+    lighterLevelFacts(organisationId),
     rows(
       db
         .select(n)
@@ -462,7 +476,7 @@ async function tally(organisationId: string) {
         .where(
           and(
             eq(auditEvents.organisationId, organisationId),
-            eq(auditEvents.action, 'organisation.ai_competence_level_set')
+            inArray(auditEvents.action, LEVEL_DECISIONS)
           )
         )
     ).then(async (set) =>
@@ -505,7 +519,8 @@ async function tally(organisationId: string) {
     intakeWaiting,
     openIncidents,
     policiesInForce,
-    aiWithoutOversight,
+    aiWithoutOversight: lighter.withoutOversight,
+    triggersMet: lighter.triggersMet,
     aiLeads,
     levelSet
   };
@@ -626,8 +641,12 @@ function measure(step: Step, t: Tally): { done: boolean; measure: string } {
       };
     case 'ai-level':
       return {
-        done: t.levelSet,
-        measure: t.levelSet ? 'a level is chosen' : 'not chosen yet'
+        done: t.levelSet && t.triggersMet === 0,
+        measure: !t.levelSet
+          ? 'not chosen yet'
+          : t.triggersMet
+            ? `a level is chosen; ${plural(t.triggersMet, 'trigger')} calling for more`
+            : 'a level is chosen'
       };
     case 'ai-owner':
       return {

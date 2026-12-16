@@ -53,6 +53,7 @@ type Params = {
   installed?: string;
   level?: string;
   levelSet?: string;
+  levelKept?: string;
 };
 
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
@@ -78,8 +79,16 @@ export default async function AiFrameworkPage({
 
   const organisationId = active.membership.organisationId;
   const current = await aiFrameworkOf(organisationId);
-  const { to, switched, refiled, proposed, installed, level, levelSet } =
-    await searchParams;
+  const {
+    to,
+    switched,
+    refiled,
+    proposed,
+    installed,
+    level,
+    levelSet,
+    levelKept
+  } = await searchParams;
   const escalation = await escalationStatus(organisationId);
   const currentLevel = escalation.level;
   const targetLevel: CompetenceLevel | null =
@@ -89,7 +98,10 @@ export default async function AiFrameworkPage({
   const levelPreview = targetLevel
     ? await previewCompetenceLevel(organisationId, targetLevel)
     : null;
+  // Asked for the level it is already at: say so where the preview would be.
+  const alreadyAt = mayChoose && level === currentLevel ? currentLevel : null;
   const justLevelled = levelSet === currentLevel ? currentLevel : null;
+  const justKept = levelKept === currentLevel ? currentLevel : null;
   const justSwitched = switched === current ? AI_FRAMEWORKS[current] : null;
   const target: AiFrameworkId | null =
     mayChoose && isAiFramework(to) && to !== current ? to : null;
@@ -312,11 +324,20 @@ export default async function AiFrameworkPage({
             The organisation is now at {LEVEL_LABEL[justLevelled]}.
           </p>
         ) : null}
+        {justKept ? (
+          <p
+            role="status"
+            className="rounded border border-emerald-700 bg-emerald-50 px-4 py-3 text-sm text-emerald-900"
+          >
+            The organisation stays at {LEVEL_LABEL[justKept]}, recorded as its
+            decision.
+          </p>
+        ) : null}
 
         {mayChoose ? (
           <form
             method="get"
-            action="#level"
+            action="#level-change"
             className="space-y-4 rounded border border-line bg-surface p-5"
           >
             <fieldset className="space-y-3">
@@ -368,8 +389,30 @@ export default async function AiFrameworkPage({
           </section>
         )}
 
+        {alreadyAt ? (
+          <p
+            id="level-change"
+            role="status"
+            className="scroll-mt-6 rounded border border-line bg-surface px-4 py-3 text-sm"
+          >
+            The organisation is already at {LEVEL_LABEL[alreadyAt]}. Keep it to
+            record that as the organisation&rsquo;s decision, or choose another
+            level to see what would change.
+          </p>
+        ) : null}
+        {alreadyAt ? (
+          <ConfirmLevel
+            to={alreadyAt}
+            label={LEVEL_LABEL[alreadyAt]}
+            keep
+          />
+        ) : null}
+
         {levelPreview && targetLevel ? (
-          <section className="space-y-5 rounded border border-line bg-surface p-5">
+          <section
+            id="level-change"
+            className="scroll-mt-6 space-y-5 rounded border border-brand bg-surface p-5"
+          >
             <h3 className="text-sm font-semibold">
               Moving from {LEVEL_LABEL[levelPreview.from]} to{' '}
               {LEVEL_LABEL[targetLevel]}
