@@ -283,6 +283,17 @@ export const riskScale = pgEnum('risk_scale', ['4x4', '5x5']);
 export const aiFramework = pgEnum('ai_framework', ['uk_dsit', 'nist_ai_rmf']);
 
 /**
+ * How much AI governance an organisation is set up to run: Starter, Basic GRC
+ * competence or GRC Professional. Decides what Govern asks of it and what it
+ * claims for it, beside the framework. See `lib/ai-frameworks/levels`.
+ */
+export const aiCompetenceLevel = pgEnum('ai_competence_level', [
+  'starter',
+  'basic',
+  'professional'
+]);
+
+/**
  * Which data protection law a request or complaint is handled under: UK, EU,
  * or both. The UK and EU texts have drifted apart on the clock: only the UK
  * lets the month stop while clarification is awaited. Under both, the stricter

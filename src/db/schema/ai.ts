@@ -11,6 +11,7 @@ import {
   uuid
 } from 'drizzle-orm/pg-core';
 
+import type { AffectedGroup } from '@/lib/ai-frameworks/levels/levels';
 import type {
   AdmEuException,
   AdmSafeguards,
@@ -23,6 +24,7 @@ import {
   aiAssuranceKind,
   aiAssuranceResult,
   aiChangeKind,
+  aiCompetenceLevel,
   aiDeploymentPattern,
   aiHarm,
   aiIncidentKind,
@@ -125,6 +127,22 @@ export const aiUseCases = pgTable(
      * has decided — which the register treats as a question, not an answer.
      */
     transparencyScope: atrsScope('transparency_scope'),
+
+    /**
+     * Raised above the organisation's competence level for this system alone,
+     * when one of its own escalation triggers is met (AI used in hiring at a
+     * Starter organisation). Null: the organisation's level. Never lower.
+     */
+    competenceLevel: aiCompetenceLevel('competence_level'),
+    /** Who its output reaches or is about: staff, customers, applicants, the public. */
+    affectedGroups: jsonb('affected_groups')
+      .$type<AffectedGroup[]>()
+      .notNull()
+      .default([]),
+    /** Who checks its output before it is relied on, and what they check. */
+    outputReviewer: text('output_reviewer'),
+    /** Who can stop it, and how: revoke access, turn off the feature, cancel. */
+    switchOffMethod: text('switch_off_method'),
 
     /** Systems and services it is deployed in. */
     deployedIn: jsonb('deployed_in').$type<string[]>().notNull().default([]),

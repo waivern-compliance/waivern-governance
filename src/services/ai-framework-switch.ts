@@ -14,7 +14,11 @@ import { APPETITE_LEVELS, type AppetiteLevel } from '@/lib/risk/appetite';
 import { tierRank, type RiskTier } from '@/lib/risk/scale';
 import { SYSTEM_TEMPLATES } from '@/lib/templates/library';
 
-import { installShippedTemplates, type Actor } from './templates';
+import {
+  competenceLevelsInUse,
+  installShippedTemplates,
+  type Actor
+} from './templates';
 
 /**
  * Moving an organisation from one AI governance framework to another.
@@ -73,7 +77,7 @@ async function compute(
   from: AiFrameworkId,
   to: AiFrameworkId
 ) {
-  const [riskRows, appetiteRows, held] = await Promise.all([
+  const [riskRows, appetiteRows, held, levels] = await Promise.all([
     tx
       .select({
         id: risks.id,
@@ -96,7 +100,8 @@ async function compute(
           eq(templates.organisationId, organisationId),
           eq(templates.isSystem, true)
         )
-      )
+      ),
+    competenceLevelsInUse(tx, organisationId)
   ]);
 
   const refiled = riskRows.flatMap((r) => {
@@ -160,7 +165,10 @@ async function compute(
 
   const names = new Set(held.map((h) => h.name));
   const templatesToInstall = SYSTEM_TEMPLATES.filter(
-    (t) => t.aiFramework === to && !names.has(t.name)
+    (t) =>
+      t.aiFramework === to &&
+      (t.competenceLevel === undefined || levels.includes(t.competenceLevel)) &&
+      !names.has(t.name)
   ).map((t) => t.name);
 
   return { from, to, templatesToInstall, refiled, appetite, withoutAppetite };

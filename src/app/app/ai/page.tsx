@@ -7,6 +7,13 @@ import { HelpLink } from '@/components/help/HelpLink';
 import { NotPermitted } from '@/components/NotPermitted';
 import { db, scoped } from '@/db/client';
 import { entities } from '@/db/schema';
+import {
+  AFFECTED_GROUP_LABEL,
+  AFFECTED_GROUPS,
+  LEVEL_LABEL,
+  TRIAGE_TIER_LABEL,
+  triageTierOf
+} from '@/lib/ai-frameworks/levels/levels';
 import { can } from '@/lib/rbac';
 import { getActiveSession, visibleEntityIds } from '@/lib/session';
 import { awaitingDecision } from '@/services/ai-intake';
@@ -245,6 +252,27 @@ export default async function AiRegisterPage({
                 className="w-full rounded border border-line bg-ground px-3 py-2 text-sm"
               />
             </label>
+            <fieldset className="space-y-1">
+              <legend className="block text-xs font-medium uppercase tracking-wider text-ink-soft">
+                Who is affected
+              </legend>
+              <div className="flex flex-wrap gap-x-5 gap-y-1">
+                {AFFECTED_GROUPS.map((g) => (
+                  <label
+                    key={g}
+                    className="flex items-center gap-2 text-sm"
+                  >
+                    <input
+                      type="checkbox"
+                      name="affectedGroups"
+                      value={g}
+                      className="accent-brand"
+                    />
+                    {AFFECTED_GROUP_LABEL[g]}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
             <label className="flex items-start gap-2.5 text-sm">
               <input
                 type="checkbox"
@@ -305,36 +333,42 @@ export default async function AiRegisterPage({
       ) : null}
 
       <ul className="divide-y divide-line overflow-hidden rounded border border-line bg-surface">
-        {entries.map(({ useCase, assessed, gaps, ownerEmail }) => (
-          <li key={useCase.id}>
-            <Link
-              href={`/app/ai/${useCase.id}`}
-              className="block space-y-2 px-4 py-3.5 hover:bg-ground focus-visible:outline-2 focus-visible:outline-brand"
-            >
-              <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-                <span className="flex items-baseline gap-3">
-                  <span className="font-mono text-xs text-ink-soft">
-                    {useCase.reference}
+        {entries.map(
+          ({ useCase, assessed, gaps, ownerEmail, level, raised }) => (
+            <li key={useCase.id}>
+              <Link
+                href={`/app/ai/${useCase.id}`}
+                className="block space-y-2 px-4 py-3.5 hover:bg-ground focus-visible:outline-2 focus-visible:outline-brand"
+              >
+                <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+                  <span className="flex items-baseline gap-3">
+                    <span className="font-mono text-xs text-ink-soft">
+                      {useCase.reference}
+                    </span>
+                    <span className="font-medium">{useCase.name}</span>
                   </span>
-                  <span className="font-medium">{useCase.name}</span>
-                </span>
-                <span className="font-mono text-[11px] text-ink-soft">
-                  {SYSTEM_TYPE_LABEL[useCase.systemType as SystemType]} ·{' '}
-                  {STAGE_LABEL[useCase.lifecycleStage as LifecycleStage]}
-                </span>
-              </div>
-              <p className="text-xs text-ink-soft">
-                {PROVENANCE_LABEL[useCase.provenance as Provenance]}
-                {useCase.vendor ? ` · ${useCase.vendor}` : ''}
-                {ownerEmail ? ` · ${ownerEmail}` : ' · no owner'}
-                {assessed
-                  ? ` · ${assessed.reference}${assessed.band ? ` (${assessed.band})` : ''}`
-                  : ''}
-              </p>
-              <GapChips gaps={gaps} />
-            </Link>
-          </li>
-        ))}
+                  <span className="font-mono text-[11px] text-ink-soft">
+                    {SYSTEM_TYPE_LABEL[useCase.systemType as SystemType]} ·{' '}
+                    {STAGE_LABEL[useCase.lifecycleStage as LifecycleStage]}
+                  </span>
+                </div>
+                <p className="text-xs text-ink-soft">
+                  {PROVENANCE_LABEL[useCase.provenance as Provenance]}
+                  {useCase.vendor ? ` · ${useCase.vendor}` : ''}
+                  {ownerEmail ? ` · ${ownerEmail}` : ' · no owner'}
+                  {assessed
+                    ? ` · ${assessed.reference}${assessed.band ? ` (${assessed.band})` : ''}`
+                    : ''}
+                  {level !== 'professional' && tierOf(assessed)
+                    ? ` · ${TRIAGE_TIER_LABEL[tierOf(assessed)!]}`
+                    : ''}
+                  {raised ? ` · raised to ${LEVEL_LABEL[level]}` : ''}
+                </p>
+                <GapChips gaps={gaps} />
+              </Link>
+            </li>
+          )
+        )}
         {gap && entries.length === 0 && summary.entries.length > 0 ? (
           <li className="px-4 py-6 text-sm text-ink-soft">
             No system is flagged like this.
@@ -412,4 +446,10 @@ function Select({
       </select>
     </label>
   );
+}
+
+function tierOf(
+  assessed: { tier: string | null; provisionalTier?: string | null } | null
+) {
+  return triageTierOf(assessed?.tier ?? assessed?.provisionalTier);
 }

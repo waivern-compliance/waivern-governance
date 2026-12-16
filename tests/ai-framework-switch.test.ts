@@ -16,7 +16,7 @@ import { NIST_AI_RMF } from '@/lib/ai-frameworks/nist-pack';
 import { UK_DSIT } from '@/lib/ai-frameworks/uk-dsit';
 import { verifyAuditChain } from '@/lib/audit';
 import { mayChooseAiFramework, type AppRole } from '@/lib/rbac';
-import { SYSTEM_TEMPLATES } from '@/lib/templates/library';
+import { AI_ASSESSMENT_NAMES, SYSTEM_TEMPLATES } from '@/lib/templates/library';
 import { aiFrameworkOf } from '@/services/ai-framework';
 import {
   FrameworkSwitchRefused,
@@ -260,7 +260,9 @@ describe('switching', () => {
       'the UK statements were never withdrawn'
     );
     assert.ok(
-      back.installed.every((n) => n === UK_DSIT.identificationTemplate),
+      back.installed.every(
+        (n) => n === AI_ASSESSMENT_NAMES.uk_dsit.professional
+      ),
       "only the UK framework's own template"
     );
   });
@@ -275,14 +277,14 @@ describe('switching', () => {
     assert.ok(
       SYSTEM_TEMPLATES.some(
         (t) =>
-          t.name === NIST_AI_RMF.identificationTemplate &&
+          t.name === AI_ASSESSMENT_NAMES.nist_ai_rmf.professional &&
           t.aiFramework === 'nist_ai_rmf'
       )
     );
     assert.ok(
       SYSTEM_TEMPLATES.some(
         (t) =>
-          t.name === UK_DSIT.identificationTemplate &&
+          t.name === AI_ASSESSMENT_NAMES.uk_dsit.professional &&
           t.aiFramework === 'uk_dsit'
       )
     );

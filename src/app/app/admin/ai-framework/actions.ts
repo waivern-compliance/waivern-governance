@@ -4,8 +4,14 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 
 import { isAiFramework } from '@/lib/ai-frameworks';
+import { isCompetenceLevel } from '@/lib/ai-frameworks/levels/levels';
 import { mayChooseAiFramework } from '@/lib/rbac';
 import { NotPermitted, requireCapability } from '@/lib/session';
+import {
+  CompetenceRefused,
+  setCompetenceLevel,
+  setEscalationDeclarations
+} from '@/services/ai-competence';
 import {
   FrameworkSwitchRefused,
   switchAiFramework
@@ -48,4 +54,56 @@ export async function switchAiFrameworkAction(
     installed: String(done.installed.length)
   });
   redirect(`/app/admin/ai-framework?${outcome}`);
+}
+
+export async function setCompetenceLevelAction(
+  to: string,
+  _prev: AdminResult
+): Promise<AdminResult> {
+  const active = await requireCapability('workflow.configure');
+  if (!mayChooseAiFramework(active.membership.grants))
+    throw new NotPermitted('workflow.configure');
+  if (!isCompetenceLevel(to)) return { ok: false, message: 'Choose a level.' };
+
+  try {
+    await setCompetenceLevel({
+      organisationId: active.membership.organisationId,
+      to,
+      actor: actorOf(active)
+    });
+  } catch (error) {
+    if (error instanceof CompetenceRefused)
+      return { ok: false, message: error.message };
+    throw error;
+  }
+  revalidatePath('/app', 'layout');
+  redirect(`/app/admin/ai-framework?${new URLSearchParams({ levelSet: to })}`);
+}
+
+export async function setEscalationDeclarationsAction(
+  _prev: AdminResult,
+  formData: FormData
+): Promise<AdminResult> {
+  const active = await requireCapability('workflow.configure');
+  if (!mayChooseAiFramework(active.membership.grants))
+    throw new NotPermitted('workflow.configure');
+  const declared = formData.getAll('declared').map(String);
+  const { changed } = await setEscalationDeclarations({
+    organisationId: active.membership.organisationId,
+    declared,
+    actor: actorOf(active)
+  });
+  revalidatePath('/app', 'layout');
+  return {
+    ok: true,
+    message: changed ? 'Saved.' : 'Nothing changed.'
+  };
+}
+
+function actorOf(active: { userId: string; email: string }) {
+  return {
+    actorKind: 'user' as const,
+    actorUserId: active.userId,
+    actorLabel: active.email
+  };
 }

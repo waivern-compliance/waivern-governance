@@ -138,7 +138,7 @@ describe('GET /api/v1/export/ai-profile', () => {
     assert.equal(response.headers.get('cache-control'), 'no-store');
     const body = await response.json();
 
-    assert.equal(body.profileVersion, '1.0');
+    assert.equal(body.profileVersion, '1.1');
     assert.equal(body.organisation.name, 'Shape Org');
     assert.equal(
       body.organisation.aiFramework,

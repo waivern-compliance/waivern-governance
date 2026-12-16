@@ -403,7 +403,8 @@ describe('bringing an existing organisation up to date', () => {
       .select()
       .from(templates)
       .where(eq(templates.organisationId, w.org.id));
-    assert.equal(held.length, SYSTEM_TEMPLATES.length);
+    // The DSIT templates for Starter and Basic stay out: nothing here uses those levels.
+    assert.equal(held.length, older.length + 1);
   });
 
   it('does nothing the second time', async () => {

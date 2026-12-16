@@ -6,6 +6,7 @@ import { and, eq } from 'drizzle-orm';
 
 import { db, scoped } from '@/db/client';
 import { entities } from '@/db/schema';
+import { isAffectedGroup } from '@/lib/ai-frameworks/levels/levels';
 import { refusable, type EditResult } from '@/lib/edit-result';
 import { requireCapability } from '@/lib/session';
 import {
@@ -74,6 +75,7 @@ export async function registerUseCase(formData: FormData) {
     lifecycleStage: formData.get('lifecycleStage') as LifecycleStage,
     deploymentPattern: patternFrom(formData.get('deploymentPattern')),
     vendor: String(formData.get('vendor') ?? '') || undefined,
+    affectedGroups: formData.getAll('affectedGroups').filter(isAffectedGroup),
     // Owner is optional on purpose: refusing to record a system until somebody
     // volunteers to own it is how shadow AI stays off the register.
     ownerId: owned ? active.userId : null,
@@ -127,6 +129,26 @@ export async function updateUseCaseAction(
           : {}),
         ...(ownerId !== undefined ? { ownerId } : {}),
         ...(governanceOfficerId !== undefined ? { governanceOfficerId } : {}),
+        // The form says it carries the groups, so ticking none clears them.
+        ...(formData.has('affectedGroupsShown')
+          ? {
+              affectedGroups: formData
+                .getAll('affectedGroups')
+                .filter(isAffectedGroup)
+            }
+          : {}),
+        ...(formData.has('outputReviewer')
+          ? {
+              outputReviewer:
+                String(formData.get('outputReviewer')).trim() || null
+            }
+          : {}),
+        ...(formData.has('switchOffMethod')
+          ? {
+              switchOffMethod:
+                String(formData.get('switchOffMethod')).trim() || null
+            }
+          : {}),
         ...(formData.has('responsibleTeam')
           ? {
               responsibleTeam:

@@ -160,7 +160,8 @@ describe('installing shipped templates', () => {
       competentAuthority: false,
       ukLaw: true,
       irishProvider: false,
-      cyberEssentials: false
+      cyberEssentials: false,
+      competenceLevels: ['professional'] as const
     };
     const shared = SYSTEM_TEMPLATES.filter(
       (t) =>

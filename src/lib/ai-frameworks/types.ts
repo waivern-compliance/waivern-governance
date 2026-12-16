@@ -29,6 +29,4 @@ export type AiFrameworkPack = {
   categoriesName: string;
   /** Why appetite is set per category, in the framework's own terms. */
   appetiteIntro: string;
-  /** The shipped AI risk identification template this framework offers first. */
-  identificationTemplate: string;
 };

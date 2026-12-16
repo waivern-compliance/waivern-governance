@@ -68,7 +68,8 @@ describe('supplier due diligence', () => {
             competentAuthority: false,
             ukLaw,
             irishProvider: false,
-            cyberEssentials: false
+            cyberEssentials: false,
+            competenceLevels: ['professional']
           })
         );
     }

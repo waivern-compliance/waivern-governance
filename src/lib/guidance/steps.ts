@@ -1,3 +1,5 @@
+import type { CompetenceLevel } from '@/lib/ai-frameworks/levels/levels';
+
 /**
  * The order to do things in, for somebody who has not done this before.
  *
@@ -61,6 +63,11 @@ export type Step = {
   fn?: NistFunctionTag;
   /** Shown only where the organisation follows the NIST AI RMF. */
   nist?: true;
+  /**
+   * On the AI programme's steps: shown only at these competence levels
+   * (`lib/ai-frameworks/levels`). Absent: at every level.
+   */
+  levels?: readonly CompetenceLevel[];
   /**
    * Said when somebody is likely to get this wrong in a way that costs them
    * later. Omitted where there is nothing worth warning about — a caution on
@@ -457,8 +464,42 @@ export const AI_SETUP: Step[] = [
       'services to people there, or monitors them. Check before you record neither.'
   },
   {
+    id: 'ai-level',
+    fn: 'GOVERN',
+    title: 'Choose how much AI governance you will run',
+    what:
+      'Pick a competence level. Starter is ten controls a named AI owner can run in a few hours ' +
+      'a month. Basic GRC competence adds ten more for someone with risk or compliance skills. ' +
+      'GRC Professional is the whole framework. You can raise one system above the rest later.',
+    why:
+      'Asking a ten-person firm for everything a bank does gets nothing done. A level decides ' +
+      'which questions you are asked and what Govern claims for you, and everything it leaves ' +
+      'out is listed with what would bring it in.',
+    finishedWhen:
+      'A level is chosen, and nobody on the settings page is being told a trigger calls for more.',
+    href: '/app/admin/ai-framework'
+  },
+  {
+    id: 'ai-owner',
+    fn: 'GOVERN',
+    levels: ['starter'],
+    title: 'Name your AI owner and a deputy, and have leadership back them',
+    what:
+      'Choose one person who decides whether AI may be used, usually the operations or IT lead, ' +
+      'and a deputy. Invite them and give the owner the AI governance lead role. Have the chief ' +
+      'executive or owner-manager sign a one-page mandate saying AI use needs approval and the ' +
+      'AI owner decides.',
+    why:
+      'One person answering for AI is the first thing every framework asks (S1). Without the ' +
+      'mandate, the owner is asked to say no with nothing behind them.',
+    finishedWhen:
+      'The AI owner and deputy can sign in, and the mandate is signed and dated.',
+    href: '/app/admin/people'
+  },
+  {
     id: 'ai-people',
     fn: 'GOVERN',
+    levels: ['basic', 'professional'],
     title: 'Name who is accountable for AI',
     what:
       'Invite your colleagues and give each a role. Name an AI governance lead, and the people ' +
@@ -475,8 +516,33 @@ export const AI_SETUP: Step[] = [
       'it, because a small team may have nobody else, but it is worth knowing you are doing it.'
   },
   {
+    id: 'ai-policy',
+    fn: 'GOVERN',
+    levels: ['starter', 'basic'],
+    title: 'Check which laws already apply, and tell staff what is allowed',
+    what:
+      'Once, ideally with an adviser for an hour or two, check what already governs your AI ' +
+      'use: UK GDPR and the Data Protection Act 2018, including the rules on decisions taken ' +
+      'solely by automated means; the Equality Act 2010 for anything used in hiring or HR; ' +
+      'consumer protection law on claims made to customers; customer contracts limiting data ' +
+      'use; insurance terms; and who owns what AI produces. Then put a one or two page AI use ' +
+      'policy in force: approved tools, data never to be entered, human review of output, when ' +
+      'to disclose AI use, and how to ask for a new tool. Brief everyone on it.',
+    why:
+      'Being outside a regulated sector does not put AI outside the law (S2), and staff need to ' +
+      'know the rules before they use AI, not after (S3).',
+    finishedWhen:
+      'An AI use policy is in force, and the obligations check is recorded with who reviewed it.',
+    href: '/app/policies',
+    also: { href: '/app/training', label: 'Record who has been briefed' },
+    watchOut:
+      'Anything that could affect a decision about someone at work, or their money, housing, ' +
+      'health or education, is Tier 3 from the start.'
+  },
+  {
     id: 'ai-appetite',
     fn: 'GOVERN',
+    levels: ['basic', 'professional'],
     title: 'Say how much AI risk you will accept',
     what:
       'Write down, for each kind of AI risk, how much the organisation is prepared to live with, ' +
@@ -492,8 +558,9 @@ export const AI_SETUP: Step[] = [
     fn: 'GOVERN',
     title: 'Publish the AI assessment you will use',
     what:
-      'The tool ships an AI risk assessment and a short intake form for proposals. Publish them, ' +
-      'reading every question first, so each system is asked the same things.',
+      'The tool ships an AI assessment for your level - a five-question triage at Starter, a ' +
+      'scored risk and impact assessment at Basic - and a short intake form for proposals. ' +
+      'Publish them, reading every question first, so each system is asked the same things.',
     why:
       'The same questions every time are what make twenty assessments comparable rather than ' +
       'twenty essays, and a repeatable process is what GOVERN 1.4 asks for.',
@@ -544,8 +611,43 @@ export const AI_SETUP: Step[] = [
       'from the third-party register, the system counts as having none.'
   },
   {
+    id: 'ai-triage',
+    fn: 'MEASURE',
+    levels: ['starter'],
+    title: 'Triage each system, and record the decision',
+    what:
+      'Answer the five triage questions for each system. They put it in Tier 1, 2 or 3. Record ' +
+      'yes, no or yes with conditions, and any risk you are accepting, and have it approved: ' +
+      'by the AI owner for Tier 1 and 2, and with the chief executive for Tier 3.',
+    why:
+      'Sorting by tier puts effort where harm is possible (S5), and a recorded decision is ' +
+      'what shows a system was allowed rather than just started (S7).',
+    finishedWhen: 'Every system on the register has an approved triage.',
+    href: '/app/ai',
+    watchOut:
+      'At Starter a Tier 3 system is not deployed until it has the Basic controls or a ' +
+      'practitioner has reviewed it. Raise that system from its own page.'
+  },
+  {
+    id: 'ai-oversight',
+    fn: 'MANAGE',
+    levels: ['starter', 'basic'],
+    title: "Name who checks each system's output, and how to switch it off",
+    what:
+      'For each Tier 2 and Tier 3 system, record under Keep it current who reviews its output ' +
+      'and what they check, and who can stop it and how: revoke access, turn the feature off, ' +
+      'cancel the subscription. Spot-check about ten outputs a quarter.',
+    why:
+      'A person stays responsible for anything AI produces that leaves the organisation or ' +
+      'affects someone (S8), and any system can be stopped quickly (S9).',
+    finishedWhen:
+      'No system is flagged for a missing output reviewer or switch-off method.',
+    href: '/app/ai?gap=no_output_reviewer'
+  },
+  {
     id: 'ai-assessments',
     fn: 'MEASURE',
+    levels: ['basic', 'professional'],
     title: 'Assess each system, and have it approved',
     what:
       'Run the AI risk assessment on each system, starting with what is live or makes decisions ' +
@@ -612,8 +714,26 @@ export const AI_MAINTAIN: Step[] = [
       'something new, or a supplier changing the model underneath you.'
   },
   {
+    id: 'ai-quarterly',
+    fn: 'GOVERN',
+    levels: ['starter', 'basic'],
+    title: 'Hold the quarterly review, and check whether you need more',
+    what:
+      'Once a quarter, for an hour: anything new, changed or retired on the register, spot-check ' +
+      'results, incidents and complaints, supplier changes on Tier 2 and Tier 3 systems, and ' +
+      'whether any escalation trigger is met. Once a year, re-triage everything and re-brief ' +
+      'staff.',
+    why:
+      'The register, the policy and the decisions stay current only if somebody looks (S10). ' +
+      'The escalation check is how an organisation finds it has outgrown its level.',
+    finishedWhen:
+      'The settings page shows no escalation trigger met, or you have decided what to do about each.',
+    href: '/app/admin/ai-framework'
+  },
+  {
     id: 'ai-testing',
     fn: 'MEASURE',
+    levels: ['professional'],
     title: 'Test what is live, and keep the results',
     what:
       'Record each test of a live system - accuracy, bias, robustness - with who ran it and ' +
