@@ -34,6 +34,7 @@ import { GAP_WORDS } from '@/services/ai-register';
 import { ConfirmLevel } from './ConfirmLevel';
 import { ConfirmSwitch } from './ConfirmSwitch';
 import { DeclarationsForm } from './DeclarationsForm';
+import { LevelChoiceForm } from './LevelChoiceForm';
 
 const label =
   'block text-xs font-medium uppercase tracking-wider text-ink-soft';
@@ -335,11 +336,7 @@ export default async function AiFrameworkPage({
         ) : null}
 
         {mayChoose ? (
-          <form
-            method="get"
-            action="#level-change"
-            className="space-y-4 rounded border border-line bg-surface p-5"
-          >
+          <LevelChoiceForm className="space-y-4 rounded border border-line bg-surface p-5">
             <fieldset className="space-y-3">
               <legend className={label}>Run at</legend>
               {COMPETENCE_LEVELS.map((l) => (
@@ -377,9 +374,9 @@ export default async function AiFrameworkPage({
               type="submit"
               className="rounded border border-line bg-surface px-4 py-2 text-sm hover:border-brand"
             >
-              See what would change
+              Review and save
             </button>
-          </form>
+          </LevelChoiceForm>
         ) : (
           <section className="space-y-1 rounded border border-line bg-surface p-5">
             <p className="text-sm font-medium">{LEVEL_LABEL[currentLevel]}</p>
@@ -472,6 +469,13 @@ export default async function AiFrameworkPage({
 
         <div className="space-y-3 rounded border border-line bg-surface p-5">
           <h3 className="text-sm font-semibold">Escalation triggers</h3>
+          <p className="text-sm text-ink-soft">
+            Signs that the organisation, or one system, has outgrown its level.
+            Govern checks them against what is recorded; they are not settings
+            to switch on. A trigger met here holds the setup step open until a
+            system is raised or the organisation moves up. They never change a
+            level by themselves.
+          </p>
           {escalation.met.length ? (
             <ul className="space-y-3">
               {escalation.met.map((m) => (
@@ -502,10 +506,13 @@ export default async function AiFrameworkPage({
               None met at {LEVEL_LABEL[currentLevel]}.
             </p>
           )}
-          <p className="text-xs text-ink-soft">
-            Triggers prompt; they never change a level by themselves. Most are
-            read from the register, its assessments and AI incidents. These are
-            not, so say whether they apply:
+          <h4 className="pt-2 text-sm font-semibold">
+            What is true of the organisation today
+          </h4>
+          <p className="text-sm text-ink-soft">
+            Most triggers are read from the register, its assessments and AI
+            incidents. Govern cannot see these four, so answer them as facts:
+            tick only those that are true now. Each one ticked is a trigger met.
           </p>
           {mayChoose ? (
             <DeclarationsForm

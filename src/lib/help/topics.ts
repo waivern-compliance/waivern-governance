@@ -3706,7 +3706,7 @@ export const HELP_TOPICS: HelpTopic[] = [
       {
         heading: 'Choosing a level',
         body: [
-          'On the AI governance framework settings page, under Competence level, pick a level and choose See what would change. The preview below the levels says which templates will be installed, which register flags change and, under NIST AI RMF, how many subcategories the profile counts. Move to the level to save it. Ticking a trigger and saving the box below records only the trigger, not a level.',
+          'On the AI governance framework settings page, under Competence level, pick a level. A preview opens below the levels: which templates will be installed, which register flags change and, under NIST AI RMF, how many subcategories the profile counts. Choose Move to the level to save it. Save answers, further down, records only the answers about the organisation, not a level.',
           'To stay where the organisation is, pick the level it is at and choose Keep. Nothing changes, but the decision is recorded. An organisation happy at GRC Professional, the default, does this once. The setup guide counts the level as chosen once a decision is recorded and no trigger on the settings page calls for more: raise the systems that meet one, or move the organisation up.'
         ]
       },
@@ -3735,8 +3735,8 @@ export const HELP_TOPICS: HelpTopic[] = [
         heading: 'Escalation triggers',
         body: [
           'The settings page and each system list the triggers met now. Most are read from the register, its assessments and AI incidents: a Tier 3 system, three Tier 2 systems, AI used in hiring or HR, harm from an AI incident, a system the EU AI Act may treat as high-risk, a model built or fine-tuned here, consequential decisions about people, an agent acting without review, a required bias audit.',
-          'Four are about the organisation and only it can say: a customer, investor or insurer asked for evidence; it has more than about 100 people or a risk function; it sells AI; it is in a regulated sector. Tick those on the settings page.',
-          'Triggers prompt. They never change a level by themselves.'
+          'Four are facts about the organisation that only it can give: a customer, investor or insurer has asked for evidence; it has more than about 100 people or a risk function; it sells AI; it is in a regulated sector. On the settings page, under What is true of the organisation today, tick only those that are true now. They are answers, not settings to switch triggers on: each one ticked is a trigger met.',
+          'Triggers prompt. They never change a level by themselves, but while one is met the setup step for choosing a level stays open.'
         ]
       },
       {

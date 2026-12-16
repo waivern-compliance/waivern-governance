@@ -21,7 +21,9 @@ export function DeclarationsForm({
       className="space-y-3"
     >
       <fieldset className="space-y-2">
-        <legend className="sr-only">What applies to this organisation</legend>
+        <legend className="sr-only">
+          What is true of the organisation today
+        </legend>
         {options.map((o) => (
           <label
             key={o.value}
@@ -44,7 +46,7 @@ export function DeclarationsForm({
           disabled={save.pending}
           className="rounded border border-line bg-surface px-4 py-2 text-sm hover:border-brand disabled:opacity-50"
         >
-          {save.pending ? 'Saving…' : 'Save'}
+          {save.pending ? 'Saving…' : 'Save answers'}
         </button>
         {save.result ? (
           <p
