@@ -125,7 +125,9 @@ export async function setEscalationDeclarationsAction(
   revalidatePath('/app', 'layout');
   return {
     ok: true,
-    message: changed ? 'Saved.' : 'Nothing changed.'
+    message: changed
+      ? 'Triggers saved.'
+      : 'No change to the triggers. A level is saved with its own button above.'
   };
 }
 

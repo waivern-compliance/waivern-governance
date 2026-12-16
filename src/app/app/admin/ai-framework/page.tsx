@@ -34,6 +34,7 @@ import { GAP_WORDS } from '@/services/ai-register';
 import { ConfirmLevel } from './ConfirmLevel';
 import { ConfirmSwitch } from './ConfirmSwitch';
 import { DeclarationsForm } from './DeclarationsForm';
+import { LevelChoiceForm } from './LevelChoiceForm';
 
 const label =
   'block text-xs font-medium uppercase tracking-wider text-ink-soft';
@@ -335,11 +336,7 @@ export default async function AiFrameworkPage({
         ) : null}
 
         {mayChoose ? (
-          <form
-            method="get"
-            action="#level-change"
-            className="space-y-4 rounded border border-line bg-surface p-5"
-          >
+          <LevelChoiceForm className="space-y-4 rounded border border-line bg-surface p-5">
             <fieldset className="space-y-3">
               <legend className={label}>Run at</legend>
               {COMPETENCE_LEVELS.map((l) => (
@@ -377,9 +374,9 @@ export default async function AiFrameworkPage({
               type="submit"
               className="rounded border border-line bg-surface px-4 py-2 text-sm hover:border-brand"
             >
-              See what would change
+              Review and save
             </button>
-          </form>
+          </LevelChoiceForm>
         ) : (
           <section className="space-y-1 rounded border border-line bg-surface p-5">
             <p className="text-sm font-medium">{LEVEL_LABEL[currentLevel]}</p>

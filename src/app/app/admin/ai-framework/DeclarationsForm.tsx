@@ -44,7 +44,7 @@ export function DeclarationsForm({
           disabled={save.pending}
           className="rounded border border-line bg-surface px-4 py-2 text-sm hover:border-brand disabled:opacity-50"
         >
-          {save.pending ? 'Saving…' : 'Save'}
+          {save.pending ? 'Saving…' : 'Save triggers'}
         </button>
         {save.result ? (
           <p

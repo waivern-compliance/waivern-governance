@@ -2355,7 +2355,7 @@ GRC Professional is the whole framework, for an organisation that builds or fine
 
 ### Choosing a level
 
-On the AI governance framework settings page, under Competence level, pick a level and choose See what would change. The preview below the levels says which templates will be installed, which register flags change and, under NIST AI RMF, how many subcategories the profile counts. Move to the level to save it. Ticking a trigger and saving the box below records only the trigger, not a level.
+On the AI governance framework settings page, under Competence level, pick a level. A preview opens below the levels: which templates will be installed, which register flags change and, under NIST AI RMF, how many subcategories the profile counts. Choose Move to the level to save it. Save triggers, further down, records only the triggers, not a level.
 
 To stay where the organisation is, pick the level it is at and choose Keep. Nothing changes, but the decision is recorded. An organisation happy at GRC Professional, the default, does this once. The setup guide counts the level as chosen once a decision is recorded and no trigger on the settings page calls for more: raise the systems that meet one, or move the organisation up.
 
