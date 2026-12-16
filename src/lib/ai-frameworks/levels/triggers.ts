@@ -189,7 +189,7 @@ export const TRIGGERS: readonly Trigger[] = [
     scope: 'system',
     title: 'The organisation builds, trains or fine-tunes the model',
     detail:
-      'Building brings the testing, evaluation and model documentation that buyers rely on suppliers for.',
+      "Building brings the testing, evaluation and model documentation that buyers rely on suppliers for. A tool built here on a supplier's model does not count: record it as deployed through a provider's API, a public AI app or AI features in software you bought, and the trigger clears.",
     test: (s) =>
       s.provenance === 'built_in_house' || s.provenance === 'fine_tuned'
   },

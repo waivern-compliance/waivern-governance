@@ -472,9 +472,9 @@ export default async function AiFrameworkPage({
           <p className="text-sm text-ink-soft">
             Signs that the organisation, or one system, has outgrown its level.
             Govern checks them against what is recorded; they are not settings
-            to switch on. A trigger met here holds the setup step open until a
-            system is raised or the organisation moves up. They never change a
-            level by themselves.
+            to switch on. A trigger met is listed here, and on the system&apos;s
+            own page when it concerns one, until that system is raised or the
+            organisation moves up. They never change a level by themselves.
           </p>
           {escalation.met.length ? (
             <ul className="space-y-3">
