@@ -641,7 +641,7 @@ function measure(step: Step, t: Tally): { done: boolean; measure: string } {
       };
     case 'ai-level':
       return {
-        done: t.levelSet && t.triggersMet === 0,
+        done: t.levelSet,
         measure: !t.levelSet
           ? 'not chosen yet'
           : t.triggersMet

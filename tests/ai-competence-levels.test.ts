@@ -57,6 +57,7 @@ import {
 import {
   createUseCase,
   gapsFor,
+  systemFactsFor,
   type AssessedFacts
 } from '@/services/ai-register';
 import { guidanceFor } from '@/services/guidance';
@@ -407,6 +408,34 @@ describe('register flags by level', () => {
       )
     );
   });
+
+  it("reads a tool built here on a supplier's model as not building a model", () => {
+    const builds = (over: Partial<typeof aiUseCases.$inferSelect>) =>
+      metTriggers(
+        { level: 'starter', declarations: {}, harmfulIncident: false },
+        [
+          systemFactsFor(
+            aSystem({ provenance: 'built_in_house', ...over }),
+            null,
+            'starter',
+            null
+          )
+        ]
+      ).some((m) => m.trigger.id === 'builds_models');
+    assert.equal(builds({ deploymentPattern: 'public_api' }), false);
+    assert.equal(builds({ deploymentPattern: 'embedded' }), false);
+    // Hosting it ourselves says nothing about whose model it is.
+    assert.equal(builds({ deploymentPattern: 'privately_hosted' }), true);
+    assert.equal(builds({ deploymentPattern: 'local' }), true);
+    assert.equal(builds({ deploymentPattern: null }), true);
+    assert.equal(
+      builds({
+        provenance: 'third_party_api',
+        deploymentPattern: 'trained_here'
+      }),
+      true
+    );
+  });
 });
 
 describe('the guide by level', () => {
@@ -533,8 +562,11 @@ describe('changing level', () => {
     assert.ok(ids.includes('ai-level'));
     assert.ok(!ids.includes('ai-assessments'));
     assert.ok(!ids.includes('ai-appetite'));
-    // Its shortlisting helper affects job applicants, which calls for Basic.
-    assert.equal(guide.steps.find((s) => s.id === 'ai-level')?.done, false);
+    // Its shortlisting helper affects job applicants, which calls for Basic,
+    // but the level is chosen: the trigger is counted, not held against it.
+    const step = guide.steps.find((s) => s.id === 'ai-level');
+    assert.equal(step?.done, true);
+    assert.match(step?.measure ?? '', /1 trigger calling for more/);
   });
   it('asks for a level until one is chosen, and takes keeping GRC Professional as a choice', async () => {
     const { org } = await world();
@@ -592,7 +624,7 @@ describe('changing level', () => {
     );
   });
 
-  it('keeps the level step open while a trigger calls for more', async () => {
+  it('counts a chosen level as done while showing the triggers calling for more', async () => {
     const { org, system } = await world();
     await setCompetenceLevel({
       organisationId: org.id,
@@ -618,7 +650,7 @@ describe('changing level', () => {
       actor: SYSTEM
     });
     const step = await levelStep();
-    assert.equal(step?.done, false);
+    assert.equal(step?.done, true);
     assert.match(step?.measure ?? '', /1 trigger calling for more/);
   });
 });

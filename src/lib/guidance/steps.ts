@@ -476,7 +476,7 @@ export const AI_SETUP: Step[] = [
       'which questions you are asked and what Govern claims for you, and everything it leaves ' +
       'out is listed with what would bring it in.',
     finishedWhen:
-      'A level is chosen, and nobody on the settings page is being told a trigger calls for more.',
+      'A level is saved on the settings page, even the one you are at. A trigger calling for more stays listed there, and on the system it concerns if it is about one, to answer by raising that system or moving up.',
     href: '/app/admin/ai-framework'
   },
   {

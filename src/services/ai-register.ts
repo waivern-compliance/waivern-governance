@@ -616,6 +616,36 @@ async function linkedLawsOf(
   return out;
 }
 
+/**
+ * Deployments that run a supplier's model. Hosting on our own infrastructure
+ * or on people's devices says nothing about whose model it is, so those are
+ * not among them.
+ */
+const SUPPLIER_MODEL_DEPLOYMENTS: ReadonlySet<string> = new Set([
+  'public_web_app',
+  'embedded',
+  'public_api'
+]);
+
+/**
+ * Whose model a system runs, which is what the build trigger asks. Built here
+ * covers a tool written in-house on a supplier's model as much as a model
+ * trained here, so a deployment that runs a supplier's model counts as theirs.
+ * Any other built here system is still read as a model built here.
+ */
+function modelProvenance(
+  useCase: typeof aiUseCases.$inferSelect
+): SystemFacts['provenance'] {
+  if (useCase.deploymentPattern === 'trained_here') return 'fine_tuned';
+  if (
+    useCase.provenance === 'built_in_house' &&
+    useCase.deploymentPattern &&
+    SUPPLIER_MODEL_DEPLOYMENTS.has(useCase.deploymentPattern)
+  )
+    return 'third_party_api';
+  return useCase.provenance;
+}
+
 /** What the escalation triggers ask of one system. */
 export function systemFactsFor(
   useCase: typeof aiUseCases.$inferSelect,
@@ -635,10 +665,7 @@ export function systemFactsFor(
     consequential: assessed?.consequential ?? null,
     affectedGroups: useCase.affectedGroups,
     euLaw: appliesEu(laws),
-    provenance:
-      useCase.deploymentPattern === 'trained_here'
-        ? 'fine_tuned'
-        : useCase.provenance,
+    provenance: modelProvenance(useCase),
     systemType: useCase.systemType,
     humanOversight: assessed?.humanOversight ?? null,
     // Starter's triage asks whether output reaches people unreviewed rather
