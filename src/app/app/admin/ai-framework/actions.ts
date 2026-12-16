@@ -9,6 +9,7 @@ import { mayChooseAiFramework } from '@/lib/rbac';
 import { NotPermitted, requireCapability } from '@/lib/session';
 import {
   CompetenceRefused,
+  confirmCompetenceLevel,
   setCompetenceLevel,
   setEscalationDeclarations
 } from '@/services/ai-competence';
@@ -77,7 +78,35 @@ export async function setCompetenceLevelAction(
     throw error;
   }
   revalidatePath('/app', 'layout');
-  redirect(`/app/admin/ai-framework?${new URLSearchParams({ levelSet: to })}`);
+  redirect(
+    `/app/admin/ai-framework?${new URLSearchParams({ levelSet: to })}#level`
+  );
+}
+
+/** Stay at the level the organisation is at, as a decision rather than a default. */
+export async function confirmCompetenceLevelAction(
+  shown: string,
+  _prev: AdminResult
+): Promise<AdminResult> {
+  const active = await requireCapability('workflow.configure');
+  if (!mayChooseAiFramework(active.membership.grants))
+    throw new NotPermitted('workflow.configure');
+  let level: string;
+  try {
+    level = await confirmCompetenceLevel({
+      organisationId: active.membership.organisationId,
+      level: shown,
+      actor: actorOf(active)
+    });
+  } catch (error) {
+    if (error instanceof CompetenceRefused)
+      return { ok: false, message: error.message };
+    throw error;
+  }
+  revalidatePath('/app', 'layout');
+  redirect(
+    `/app/admin/ai-framework?${new URLSearchParams({ levelKept: level })}#level`
+  );
 }
 
 export async function setEscalationDeclarationsAction(

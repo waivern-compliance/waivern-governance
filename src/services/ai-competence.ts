@@ -1,7 +1,13 @@
-import { and, eq } from 'drizzle-orm';
+import { and, desc, eq, inArray } from 'drizzle-orm';
 
 import { db, withOrganisation, type Db } from '@/db/client';
-import { aiIncidents, aiUseCases, organisations, templates } from '@/db/schema';
+import {
+  aiIncidents,
+  aiUseCases,
+  auditEvents,
+  organisations,
+  templates
+} from '@/db/schema';
 import { coverageAt, inScope } from '@/lib/ai-frameworks/levels/coverage';
 import {
   isCompetenceLevel,
@@ -19,7 +25,12 @@ import { appendAuditEvent } from '@/lib/audit';
 import { SYSTEM_TEMPLATES } from '@/lib/templates/library';
 
 import { aiFrameworkOf } from './ai-framework';
-import { listRegister, systemFactsFor, type Gap } from './ai-register';
+import {
+  listRegister,
+  systemFactsFor,
+  type Gap,
+  type RegisterEntry
+} from './ai-register';
 import { installShippedTemplates, type Actor } from './templates';
 
 /**
@@ -34,6 +45,12 @@ import { installShippedTemplates, type Actor } from './templates';
  */
 
 type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
+
+/** The audit actions that record a decision about the organisation's level. */
+export const LEVEL_DECISIONS = [
+  'organisation.ai_competence_level_set',
+  'organisation.ai_competence_level_confirmed'
+];
 
 export class CompetenceRefused extends Error {}
 
@@ -55,7 +72,11 @@ async function currentLevel(
 }
 
 /** The triggers met now, with what the organisation has declared and its level. */
-export async function escalationStatus(organisationId: string): Promise<{
+export async function escalationStatus(
+  organisationId: string,
+  /** The register, where the caller has already read it. */
+  known?: RegisterEntry[]
+): Promise<{
   level: CompetenceLevel;
   declarations: EscalationDeclarations;
   met: MetTrigger[];
@@ -64,7 +85,7 @@ export async function escalationStatus(organisationId: string): Promise<{
     withOrganisation(organisationId, () =>
       currentLevel(db, organisationId, false)
     ),
-    listRegister(organisationId, null),
+    known ?? listRegister(organisationId, null),
     withOrganisation(organisationId, () =>
       db
         .select({ id: aiIncidents.id })
@@ -222,6 +243,50 @@ export async function setCompetenceLevel(input: {
     actor: input.actor
   });
   return { from, to, installed };
+}
+
+/**
+ * Record that the organisation means to stay at the level it is at. Nothing
+ * changes; the decision is what the guide waits for, and an organisation that
+ * wants GRC Professional, the default, would otherwise have nothing to choose.
+ */
+export async function confirmCompetenceLevel(input: {
+  organisationId: string;
+  /** The level the person was shown: refused if it has changed since. */
+  level: string;
+  actor: Actor;
+}) {
+  return withOrganisation(input.organisationId, () =>
+    db.transaction(async (tx) => {
+      const org = await currentLevel(tx, input.organisationId, true);
+      if (org.level !== input.level)
+        throw new CompetenceRefused(
+          `The organisation has moved to ${LEVEL_LABEL[org.level]} since this page was loaded. Look again before keeping it.`
+        );
+      // Pressed again with nothing changed since: the decision already stands.
+      const [last] = await tx
+        .select({ after: auditEvents.after })
+        .from(auditEvents)
+        .where(
+          and(
+            eq(auditEvents.organisationId, input.organisationId),
+            inArray(auditEvents.action, LEVEL_DECISIONS)
+          )
+        )
+        .orderBy(desc(auditEvents.seq))
+        .limit(1);
+      if (last?.after?.aiCompetenceLevel === org.level) return org.level;
+      await appendAuditEvent(tx, {
+        ...input.actor,
+        organisationId: input.organisationId,
+        action: 'organisation.ai_competence_level_confirmed',
+        subjectType: 'organisation',
+        subjectId: input.organisationId,
+        after: { aiCompetenceLevel: org.level }
+      });
+      return org.level;
+    })
+  );
 }
 
 /** Record the triggers Govern cannot see for itself, as somebody declares them. */
