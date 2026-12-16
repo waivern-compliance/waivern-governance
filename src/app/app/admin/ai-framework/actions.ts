@@ -126,8 +126,8 @@ export async function setEscalationDeclarationsAction(
   return {
     ok: true,
     message: changed
-      ? 'Triggers saved.'
-      : 'No change to the triggers. A level is saved with its own button above.'
+      ? 'Answers saved. The triggers above now reflect them.'
+      : 'No change to the answers. A level is saved with its own button above.'
   };
 }
 
