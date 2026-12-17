@@ -35,21 +35,26 @@ async function authorise(
 
 export async function saveAction(
   assessmentId: string,
-  answers: Record<string, AnswerValue>
+  answers: Record<string, AnswerValue>,
+  /** False for the saves made while somebody is still typing: see `AssessmentForm`. */
+  refresh = true
 ): Promise<ActionResult> {
   try {
     const { active } = await authorise(assessmentId, 'assessment.answer');
-    await saveAnswers({
-      assessmentId,
-      organisationId: active.membership.organisationId,
-      answers,
-      actor: {
-        actorKind: 'user',
-        actorUserId: active.userId,
-        actorLabel: active.email
-      }
-    });
-    revalidatePath(`/app/assessments/${assessmentId}`);
+    // Nothing to save is a refresh alone, asked for on leaving after saves
+    // that skipped it.
+    if (Object.keys(answers).length > 0)
+      await saveAnswers({
+        assessmentId,
+        organisationId: active.membership.organisationId,
+        answers,
+        actor: {
+          actorKind: 'user',
+          actorUserId: active.userId,
+          actorLabel: active.email
+        }
+      });
+    if (refresh) revalidatePath(`/app/assessments/${assessmentId}`);
     return { ok: true };
   } catch (e) {
     return {

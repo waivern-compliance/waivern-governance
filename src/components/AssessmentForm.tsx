@@ -1,6 +1,13 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState, useTransition } from 'react';
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  useTransition
+} from 'react';
 
 import type { DataProtectionLaw } from '@/lib/dpa2018/applies';
 import type { ResolvedRef } from '@/lib/legal-refs';
@@ -15,6 +22,20 @@ import type { Question, TemplateDefinition } from '@/lib/templates/schema';
 
 export type SaveResult = { ok: true } | { ok: false; message: string };
 
+/**
+ * How long after the last change answers are saved on their own. Long enough
+ * that a save follows a pause rather than every keystroke, since each save is
+ * one entry in the audit trail; short enough that leaving the page, to raise
+ * a risk say, rarely finds anything unsaved.
+ */
+const AUTO_SAVE_AFTER_MS = 2000;
+
+/**
+ * Where answers that could not be saved on the way out are kept, in this tab
+ * only, until the form is opened again and they are put back or discarded.
+ */
+const DRAFT_PREFIX = 'govern:unsaved-answers:';
+
 type Props = {
   definition: TemplateDefinition;
   initialAnswers: Answers;
@@ -27,7 +48,16 @@ type Props = {
   /** The law the assessment's entity is under, which decides whether UK or EU GDPR articles are shown. */
   law?: DataProtectionLaw;
   answerMeta?: Record<string, { by: string; at: string }>;
-  onSave: (answers: Record<string, AnswerValue>) => Promise<SaveResult>;
+  /** Names this form's answers in the tab's storage, should a save on leaving fail. */
+  draftKey: string;
+  /**
+   * `refresh` false saves without re-rendering the page around the form, for
+   * the saves that happen while somebody is still typing.
+   */
+  onSave: (
+    answers: Record<string, AnswerValue>,
+    refresh?: boolean
+  ) => Promise<SaveResult>;
   onFinish?: () => Promise<SaveResult>;
   finishLabel?: string;
 };
@@ -46,6 +76,7 @@ export function AssessmentForm({
   legalRefs,
   law,
   answerMeta = {},
+  draftKey,
   onSave,
   onFinish,
   finishLabel = 'Submit for review'
@@ -133,22 +164,58 @@ export function AssessmentForm({
     setMessage(null);
   }
 
-  function save(then?: () => Promise<SaveResult>) {
+  // Only what changed, and only what is still being asked: a value for a
+  // question the logic has since hidden would be rejected server-side anyway,
+  // and sending it turns a save into a confusing error.
+  const unsaved = Object.fromEntries(
+    Object.entries(dirty).filter(([k]) => evaluation.questions[k]?.visible)
+  );
+  const unsavedKey = JSON.stringify(unsaved);
+
+  // The answers a save has sent and not yet heard back about, so a second
+  // save does not send them again and write a second entry in the audit trail.
+  const sending = useRef<Record<string, AnswerValue> | null>(null);
+  // Set when a save went without refreshing the page: the copy of the page
+  // the browser keeps for Back still shows the answers from before it.
+  const stale = useRef(false);
+  const mounted = useRef(true);
+  // An automatic save that failed is not tried again until something changes:
+  // the reason (a submitted assessment, an expired link) will not go away.
+  const [failedKey, setFailedKey] = useState<string | null>(null);
+
+  /**
+   * Forget what was sent, but only where it is still what was sent: an answer
+   * changed again while the save was on its way stays unsaved.
+   */
+  function saved(payload: Record<string, AnswerValue>) {
+    setDirty((d) => {
+      const left = without(d, payload);
+      return Object.keys(left).length === Object.keys(d).length ? d : left;
+    });
+  }
+
+  function save(then?: () => Promise<SaveResult>, auto = false) {
+    if (auto && sending.current) return;
+    const payload = without(unsaved, sending.current);
     startTransition(async () => {
-      // Only send what changed, and only what is still being asked — a value
-      // for a question the logic has since hidden would be rejected server-side
-      // anyway, and sending it turns a save into a confusing error.
-      const payload = Object.fromEntries(
-        Object.entries(dirty).filter(([k]) => evaluation.questions[k]?.visible)
-      );
       if (Object.keys(payload).length > 0) {
-        const result = await onSave(payload);
+        sending.current = payload;
+        const result = await onSave(payload, !auto).catch((): SaveResult => ({
+          ok: false,
+          message: 'Could not save. Check your connection and try again.'
+        }));
+        sending.current = null;
         if (!result.ok) {
+          if (!mounted.current) keepDraft(draftKey, payload);
+          if (auto) setFailedKey(JSON.stringify(payload));
           setMessage({ tone: 'error', text: result.message });
           return;
         }
-        setDirty({});
-      }
+        stale.current = auto;
+        // Left while this was on its way: the refresh it skipped is due now.
+        if (auto && !mounted.current) void onSave({}, true);
+        saved(payload);
+      } else if (auto) return;
       if (then) {
         const result = await then();
         setMessage(
@@ -158,8 +225,93 @@ export function AssessmentForm({
         );
         return;
       }
-      setMessage({ tone: 'ok', text: 'Saved.' });
+      setMessage({
+        tone: 'ok',
+        text: auto ? 'Draft saved automatically.' : 'Saved.'
+      });
     });
+  }
+
+  // What the effects below act on, kept current after every render: they
+  // run on their own clocks and must send what is unsaved then, not then-was.
+  const latest = useRef({ unsaved, onSave, readOnly, save, draftKey });
+  useEffect(() => {
+    latest.current = { unsaved, onSave, readOnly, save, draftKey };
+  });
+
+  // A draft keeps what was typed without anybody pressing Save: people move
+  // between the assessment and the risks it raises, and a form that drops
+  // half an answer when they come back loses the work it exists to record.
+  // Not while a save is on its way: what it leaves is picked up once it is back.
+  useEffect(() => {
+    if (readOnly || pending || unsavedKey === '{}' || unsavedKey === failedKey)
+      return;
+    const timer = setTimeout(
+      () => latest.current.save(undefined, true),
+      AUTO_SAVE_AFTER_MS
+    );
+    return () => clearTimeout(timer);
+  }, [unsavedKey, readOnly, pending, failedKey]);
+
+  // Leaving before the timer fires: within the app (raising a risk takes you
+  // to the new risk) the form unmounts, and what is unsaved is sent then,
+  // refreshing the page so Back shows it. Closing or reloading the tab cannot
+  // wait for a save, so the browser asks, and what was typed is kept in the
+  // tab for when the form opens again. So is a save on leaving that fails.
+  useEffect(() => {
+    const ref = latest;
+    mounted.current = true;
+    const warn = (e: BeforeUnloadEvent) => {
+      const { unsaved: left, readOnly: ro, draftKey: key } = ref.current;
+      if (ro || Object.keys(left).length === 0) return;
+      keepDraft(key, left);
+      e.preventDefault();
+    };
+    window.addEventListener('beforeunload', warn);
+    return () => {
+      window.removeEventListener('beforeunload', warn);
+      mounted.current = false;
+      const {
+        unsaved,
+        onSave: send,
+        readOnly: ro,
+        draftKey: key
+      } = ref.current;
+      if (ro) return;
+      const left = without(unsaved, sending.current);
+      if (Object.keys(left).length === 0 && !stale.current) return;
+      stale.current = false;
+      void send(left, true)
+        .catch((): SaveResult => ({ ok: false, message: '' }))
+        .then((result) => {
+          if (!result.ok) keepDraft(key, left);
+        });
+    };
+  }, []);
+
+  // Answers kept in the tab because they could not be saved, offered back
+  // where they differ from what was saved since.
+  const kept = useSyncExternalStore(
+    noSubscription,
+    () => readDraft(draftKey),
+    () => null
+  );
+  const [keptDecided, setKeptDecided] = useState(false);
+  const offered = useMemo(() => {
+    if (readOnly || keptDecided || !kept) return null;
+    const draft = parseDraft(kept);
+    const differing = Object.entries(draft).filter(
+      ([k, v]) => inScope.has(k) && !same(v, initialAnswers[k])
+    );
+    return differing.length > 0 ? Object.fromEntries(differing) : null;
+  }, [readOnly, keptDecided, kept, inScope, initialAnswers]);
+
+  function decideKept(restore: boolean) {
+    if (restore && offered) {
+      for (const [k, v] of Object.entries(offered)) set(k, v);
+    }
+    forgetDraft(draftKey);
+    setKeptDecided(true);
   }
 
   return (
@@ -204,6 +356,32 @@ export function AssessmentForm({
           </p>
         ) : null}
       </div>
+
+      {offered ? (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded border border-amber-800/30 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          <p>
+            {Object.keys(offered).length === 1
+              ? 'One answer you typed here was not saved before you left.'
+              : `${Object.keys(offered).length} answers you typed here were not saved before you left.`}
+          </p>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={() => decideKept(true)}
+              className="rounded border border-brand bg-brand px-3 py-1.5 text-sm font-medium text-white hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+            >
+              Put them back
+            </button>
+            <button
+              type="button"
+              onClick={() => decideKept(false)}
+              className="rounded border border-line bg-surface px-3 py-1.5 text-sm hover:border-brand focus-visible:outline-2 focus-visible:outline-brand"
+            >
+              Discard them
+            </button>
+          </div>
+        </div>
+      ) : null}
 
       {/*
        * Below the sticky bar rather than in it, so a long list does not stay
@@ -282,6 +460,79 @@ export function AssessmentForm({
         </p>
       ) : null}
     </div>
+  );
+}
+
+function same(a: AnswerValue | undefined, b: AnswerValue | undefined) {
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+
+/** `answers` less those still equal to what `sent` carries. */
+function without(
+  answers: Record<string, AnswerValue>,
+  sent: Record<string, AnswerValue> | null
+): Record<string, AnswerValue> {
+  if (!sent) return answers;
+  return Object.fromEntries(
+    Object.entries(answers).filter(
+      ([k, v]) => !(k in sent) || !same(v, sent[k])
+    )
+  );
+}
+
+function noSubscription() {
+  return () => {};
+}
+
+// Storage can be refused (private browsing, a full quota). Keeping a draft is
+// a second chance, so a refusal leaves things as they were without it.
+function readDraft(key: string): string | null {
+  try {
+    return window.sessionStorage.getItem(DRAFT_PREFIX + key);
+  } catch {
+    return null;
+  }
+}
+
+function forgetDraft(key: string) {
+  try {
+    window.sessionStorage.removeItem(DRAFT_PREFIX + key);
+  } catch {
+    // Nothing kept, nothing to forget.
+  }
+}
+
+function keepDraft(key: string, answers: Record<string, AnswerValue>) {
+  const stored = readDraft(key);
+  const merged = { ...(stored ? parseDraft(stored) : {}), ...answers };
+  try {
+    window.sessionStorage.setItem(DRAFT_PREFIX + key, JSON.stringify(merged));
+  } catch {
+    // As above: without storage the save on leaving was the only chance.
+  }
+}
+
+/** Only this form writes it, but the tab's storage is anybody's to change. */
+function parseDraft(raw: string): Record<string, AnswerValue> {
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed))
+      return Object.fromEntries(
+        Object.entries(parsed).filter((e): e is [string, AnswerValue] =>
+          isAnswerValue(e[1])
+        )
+      );
+  } catch {
+    // Unreadable: offered as nothing.
+  }
+  return {};
+}
+
+function isAnswerValue(v: unknown): v is AnswerValue {
+  return (
+    v === null ||
+    ['string', 'number', 'boolean'].includes(typeof v) ||
+    (Array.isArray(v) && v.every((x) => typeof x === 'string'))
   );
 }
 
