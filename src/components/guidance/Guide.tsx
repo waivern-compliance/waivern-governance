@@ -10,6 +10,7 @@ import {
   STAGE_LABEL,
   type Stage
 } from '@/lib/guidance/steps';
+import type { Capability } from '@/lib/rbac';
 import type { Guidance } from '@/services/guidance';
 
 /**
@@ -24,7 +25,17 @@ import type { Guidance } from '@/services/guidance';
  * person makes the judgement; nothing here says whether a basis is lawful,
  * whether a DPIA is required for you, or whether an AI system is safe to run.
  */
-export function Guide({ guidance }: { guidance: Guidance }) {
+export function Guide({
+  guidance,
+  askInstead = {}
+}: {
+  guidance: Guidance;
+  /**
+   * For each capability the viewer lacks that a step's screen needs: who to
+   * ask instead, said in place of a link to a page that would refuse them.
+   */
+  askInstead?: Partial<Record<Capability, string>>;
+}) {
   const [pending, startTransition] = useTransition();
   const set = (mode: 'off' | Stage) => () =>
     startTransition(async () => {
@@ -130,12 +141,20 @@ export function Guide({ guidance }: { guidance: Guidance }) {
                     {step.watchOut}
                   </p>
                 ) : null}
-                <div className="flex flex-wrap gap-2">
-                  {step.also ? (
-                    <StepLink href={step.also.href}>{step.also.label}</StepLink>
-                  ) : null}
-                  <StepLink href={step.href}>Go there</StepLink>
-                </div>
+                {step.needs && askInstead[step.needs] ? (
+                  <p className="max-w-prose rounded border border-line bg-surface px-3 py-2 text-xs">
+                    {askInstead[step.needs]}
+                  </p>
+                ) : (
+                  <div className="flex flex-wrap gap-2">
+                    {step.also ? (
+                      <StepLink href={step.also.href}>
+                        {step.also.label}
+                      </StepLink>
+                    ) : null}
+                    <StepLink href={step.href}>Go there</StepLink>
+                  </div>
+                )}
               </div>
             </details>
           </li>

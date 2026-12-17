@@ -11,6 +11,7 @@ import {
 import { missingEmailSettings } from '@/lib/email/resend';
 import { isPlatformAdmin, platformAdmins } from '@/lib/platform';
 import { hasEnded, MAX_EXTENSION_DAYS, timeLeft } from '@/lib/trial';
+import { operatorAccess } from '@/services/access';
 import { emailAccounts } from '@/services/entity-email';
 import { DIRECT, requestQueue } from '@/services/organisation-requests';
 import { trialQueue } from '@/services/trials';
@@ -18,6 +19,7 @@ import { trialQueue } from '@/services/trials';
 import { CreateOrganisation } from './CreateOrganisation';
 import { Decision } from './Decision';
 import { EntityEmail } from './EntityEmail';
+import { OwnAccess } from './OwnAccess';
 import { TestEmail } from './TestEmail';
 import { TrialDecision } from './TrialDecision';
 
@@ -38,11 +40,13 @@ export default async function Platform() {
   if (!session?.user?.email) redirect('/sign-in');
   if (!isPlatformAdmin(session.user.email)) notFound();
 
-  const [{ pending, decided }, trialsWaiting, accounts] = await Promise.all([
-    requestQueue(),
-    trialQueue(),
-    emailAccounts()
-  ]);
+  const [{ pending, decided }, trialsWaiting, accounts, ownAccess] =
+    await Promise.all([
+      requestQueue(),
+      trialQueue(),
+      emailAccounts(),
+      operatorAccess(session.user.email)
+    ]);
   const missing = missingEmailSettings();
   const memberEmail = memberEmailState();
 
@@ -297,6 +301,63 @@ export default async function Platform() {
                   </li>
                 );
               })}
+            </ul>
+          )}
+        </section>
+
+        <section
+          className="space-y-3"
+          aria-labelledby="own-access-heading"
+        >
+          <h2
+            id="own-access-heading"
+            className="text-sm font-semibold uppercase tracking-wider text-ink-soft"
+          >
+            Your own access
+          </h2>
+          <p className="max-w-prose text-sm text-ink-soft">
+            To test or troubleshoot an organisation, give yourself a role in it,
+            then switch to it from the organisation menu. Your access only: its
+            people are its owners&rsquo; to manage. Each grant and removal is in
+            that organisation&rsquo;s audit log under your name, and its owners
+            see you on People and access. Remove the role when you are done. A
+            trial cannot be joined: it is for one person until it is converted.
+          </p>
+          {ownAccess.length === 0 ? (
+            <p className="text-sm text-ink-soft">No organisations yet.</p>
+          ) : (
+            <ul className="divide-y divide-line rounded border border-line bg-surface">
+              {ownAccess.map((o) => (
+                <li
+                  key={o.organisationId}
+                  className="px-4 py-3"
+                >
+                  <details>
+                    <summary className="flex cursor-pointer flex-wrap items-baseline justify-between gap-2 text-sm">
+                      <span className="font-medium">{o.organisationName}</span>
+                      <span className="font-mono text-[11px] text-ink-soft">
+                        {o.suspended
+                          ? 'suspended by its owners'
+                          : o.roles.length
+                            ? `${o.roles.length} role${o.roles.length === 1 ? '' : 's'} held`
+                            : 'no role'}
+                      </span>
+                    </summary>
+                    {o.suspended ? (
+                      <p className="mt-3 text-sm text-ink-soft">
+                        Its owners suspended your access. Only they can
+                        reinstate it, from People and access.
+                      </p>
+                    ) : (
+                      <OwnAccess
+                        organisationId={o.organisationId}
+                        organisationName={o.organisationName}
+                        roles={o.roles}
+                      />
+                    )}
+                  </details>
+                </li>
+              ))}
             </ul>
           )}
         </section>
