@@ -8,18 +8,15 @@ import { NotPermitted } from '@/components/NotPermitted';
 import { db, scoped } from '@/db/client';
 import { entities } from '@/db/schema';
 import { PERSONA_LABEL, PERSONAS } from '@/lib/persona';
-import { can, ROLE_BLURB, ROLES } from '@/lib/rbac';
+import { can, capabilitiesFor, ROLE_BLURB, ROLES } from '@/lib/rbac';
 import { getActiveSession } from '@/lib/session';
 import { listMembers } from '@/services/access';
 import { candidatesFor, holdingsOf } from '@/services/handover';
 
-import {
-  revokeRoleAction,
-  setActiveAction,
-  setPersonaAction
-} from '../actions';
+import { setActiveAction, setPersonaAction } from '../actions';
 import { Handover } from './Handover';
 import { InviteForm } from './InviteForm';
+import { PersonRoles } from './PersonRoles';
 
 // Shared with the approval-workflow screen, where the same descriptions decide
 // which role a gate is handed to. Two copies would eventually disagree about
@@ -148,40 +145,30 @@ export default async function PeoplePage() {
                 candidates={candidates.filter((c) => c.id !== m.userId)}
               />
 
-              <div className="flex flex-wrap items-center gap-1.5">
-                {m.roles.map((r) => (
-                  <form
-                    key={r.id}
-                    action={revokeRoleAction.bind(null, r.id)}
-                  >
-                    <button
-                      type="submit"
-                      title={`Remove ${r.role.replace(/_/g, ' ')}`}
-                      className="rounded border border-line bg-ground px-2 py-0.5 font-mono text-[11px] hover:border-red-700 hover:text-red-900 focus-visible:outline-2 focus-visible:outline-brand"
-                    >
-                      {r.role.replace(/_/g, ' ')}
-                      {r.entityName ? ` · ${r.entityName}` : ''}
-                      <span
-                        aria-hidden
-                        className="ml-1.5 text-ink-soft"
-                      >
-                        ×
-                      </span>
-                    </button>
-                  </form>
-                ))}
-                {m.roles.length === 0 ? (
-                  <span className="font-mono text-[11px] text-amber-900">
-                    no roles - they can sign in and see nothing
-                  </span>
-                ) : null}
-              </div>
+              <PersonRoles
+                email={m.email}
+                name={m.name ?? m.email}
+                isYou={m.userId === active.userId}
+                isActive={m.isActive}
+                roles={m.roles}
+                entities={orgEntities}
+                managesPeople={m.roles
+                  .filter((r) =>
+                    capabilitiesFor(r.role).includes('member.manage')
+                  )
+                  .map((r) => r.id)}
+                lastOwnerRole={
+                  owners === 1 && m.isActive
+                    ? (m.roles.find((r) => r.role === 'owner')?.id ?? null)
+                    : null
+                }
+              />
 
               <div className="flex flex-wrap items-center gap-3">
                 <InlineSelectForm
                   action={setPersonaAction.bind(null, m.membershipId)}
                   name="persona"
-                  label="Shows as"
+                  label="Home page arranged for"
                   value={m.persona ?? ''}
                   options={PERSONA_OPTIONS}
                   submitLabel="Set"
@@ -210,8 +197,9 @@ export default async function PeoplePage() {
         <p className="max-w-prose text-xs text-ink-soft">
           The last active owner cannot be suspended or have that role removed -
           an organisation that locks itself out needs a database console to get
-          back in. Persona changes what somebody is shown first, never what they
-          may reach.
+          back in. Removing a role asks first. Home page arranged for changes
+          what somebody is shown first, never what they may do: that is their
+          roles.
         </p>
       </section>
     </main>

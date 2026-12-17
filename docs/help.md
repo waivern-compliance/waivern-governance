@@ -2755,13 +2755,19 @@ Granting access records the person and the role; it creates no password. They si
 
 Somebody who already has access keeps what they have and gains the new role as well. Roles add up, so grant the narrowest one that lets them do the job.
 
+### Adding and removing a role
+
+Give somebody access, at the top of the page, adds someone new. Each person's roles are listed under their name. Add a role picks any role and, where there is more than one entity, whether it covers the whole organisation or one entity. The × beside a role asks before removing it.
+
+Removing your own owner or privacy administrator role, when it is the only one that lets you manage people, takes this page away from you and you cannot give it back to yourself. The confirmation says so. Another owner can.
+
 ### Confining a role to one entity
 
 A role granted against an entity applies only there. An approver for BBC Studios cannot decide an approval elsewhere, and will be told a record belongs to another part of the organisation rather than shown an empty page.
 
 ### What somebody is shown first
 
-Shows as sets a person's persona: which arrangement of the platform they see first. It never changes what they may do. Set can be pressed once you choose something other than what is saved, and Saved with a tick appears beside it when the change is kept. If it is refused, the reason appears underneath and your choice stays selected. A third party's role and use of AI, and a legal entity's data protection law and law enforcement status, are saved the same way.
+Home page arranged for sets a person's persona: which arrangement of the platform they see first. It never changes what they may do. Set can be pressed once you choose something other than what is saved, and Saved with a tick appears beside it when the change is kept. If it is refused, the reason appears underneath and your choice stays selected. A third party's role and use of AI, and a legal entity's data protection law and law enforcement status, are saved the same way.
 
 ### Suspending, and the last owner
 

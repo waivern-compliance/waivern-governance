@@ -3,6 +3,7 @@
 import { useActionState } from 'react';
 
 import { PERSONA_LABEL, PERSONAS } from '@/lib/persona';
+import { ROLE_LABEL, type AppRole } from '@/lib/rbac';
 
 import { inviteAction, type AdminResult } from '../actions';
 
@@ -19,7 +20,7 @@ export function InviteForm({
   roleNotes,
   entities
 }: {
-  roles: readonly string[];
+  roles: readonly AppRole[];
   roleNotes: Record<string, string>;
   entities: Array<{ id: string; name: string }>;
 }) {
@@ -29,13 +30,25 @@ export function InviteForm({
   );
 
   return (
-    <details className="rounded border border-line bg-surface">
-      <summary className="cursor-pointer px-4 py-3 text-sm font-medium">
+    // Open, not folded away: adding somebody is the first thing this page is
+    // for, and a collapsed panel read as not being there at all.
+    <section
+      aria-labelledby="give-access-heading"
+      className="rounded border border-brand bg-surface"
+    >
+      <h2
+        id="give-access-heading"
+        className="px-4 pt-3 text-sm font-semibold"
+      >
         Give somebody access
-      </summary>
+      </h2>
+      <p className="px-4 pt-1 text-xs text-ink-soft">
+        Someone new, or another role for someone already below. To add or remove
+        a role for one person, use the controls under their name.
+      </p>
       <form
         action={action}
-        className="space-y-3 border-t border-line p-4"
+        className="space-y-3 p-4"
       >
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="block space-y-1">
@@ -75,7 +88,7 @@ export function InviteForm({
                 key={r}
                 value={r}
               >
-                {r.replace(/_/g, ' ')} - {roleNotes[r] ?? ''}
+                {ROLE_LABEL[r]} - {roleNotes[r] ?? ''}
               </option>
             ))}
           </select>
@@ -150,6 +163,6 @@ export function InviteForm({
           role as well.
         </p>
       </form>
-    </details>
+    </section>
   );
 }
