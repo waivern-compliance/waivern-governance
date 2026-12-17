@@ -54,6 +54,13 @@ export const CAPABILITIES = [
    */
   'entity.delete',
   'member.manage',
+  /**
+   * Give and remove roles. Which roles depends on whose grant it is: see
+   * `GIVES`. Separate from `member.manage`, which also suspends people and
+   * hands their work over, so a lead can bring their own team in without
+   * holding power over everybody else.
+   */
+  'role.grant',
   'retention.manage',
   /**
    * Add, define, retire and delete the organisation's own asset types. The
@@ -138,6 +145,7 @@ const ROLE_CAPABILITIES: Record<AppRole, readonly Capability[]> = {
   privacy_admin: [
     'entity.manage',
     'member.manage',
+    'role.grant',
     'retention.manage',
     'asset_type.manage',
     'template.author',
@@ -197,7 +205,9 @@ const ROLE_CAPABILITIES: Record<AppRole, readonly Capability[]> = {
     // Limited to KIND_LIMITS below: the AI kinds only.
     'template.author',
     'template.publish',
-    'workflow.configure'
+    'workflow.configure',
+    // Limited to GIVES below: the AI roles only.
+    'role.grant'
   ],
   // Deciding an approval and accepting a risk are the two acts that carry
   // personal accountability, so they sit on their own role rather than being
@@ -235,6 +245,82 @@ const KIND_CAPABILITIES: readonly Capability[] = [
 const KIND_LIMITS: Partial<Record<AppRole, readonly string[]>> = {
   ai_governance_lead: AI_LEAD_KINDS
 };
+
+/** The roles each part of the governance team works in. */
+export const PRIVACY_ROLES = [
+  'privacy_admin',
+  'privacy_analyst'
+] as const satisfies readonly AppRole[];
+export const AI_ROLES = [
+  'ai_governance_lead',
+  'ai_governance'
+] as const satisfies readonly AppRole[];
+
+/**
+ * Which roles each role may give and remove.
+ *
+ * An owner, any. A lead, the roles of their own team and no others: the
+ * approver, contributor and auditor roles cut across teams, and owner would
+ * let a lead make themselves everything, so those stay with owners. Somebody
+ * who is both an owner and a lead holds both grants, so gives as an owner.
+ */
+const GIVES: Partial<Record<AppRole, readonly AppRole[]>> = {
+  owner: ROLES,
+  privacy_admin: PRIVACY_ROLES,
+  ai_governance_lead: AI_ROLES
+};
+
+/**
+ * Whether these grants may give, or remove, `role` over `entityId` (null for
+ * the whole organisation).
+ *
+ * A grant confined to one entity gives only on that entity: it cannot reach
+ * the whole organisation, or another entity, through somebody else.
+ */
+export function mayGiveRole(
+  grants: readonly Grant[],
+  role: AppRole,
+  entityId: string | null
+): boolean {
+  return grants.some(
+    (g) =>
+      holds(g, 'role.grant') &&
+      (GIVES[g.role] ?? []).includes(role) &&
+      (g.scope === 'organisation' || g.entityId === entityId)
+  );
+}
+
+/**
+ * As `mayGiveRole`, for a role named by a stored record (an approval stage,
+ * a task), which may not be one of today's roles at all.
+ */
+export function mayGiveNamedRole(
+  grants: readonly Grant[],
+  role: string,
+  entityId: string | null
+): boolean {
+  return (
+    (ROLES as readonly string[]).includes(role) &&
+    mayGiveRole(grants, role as AppRole, entityId)
+  );
+}
+
+/** Every role these grants may give somewhere, in the order roles are offered. */
+export function givableRoles(grants: readonly Grant[]): AppRole[] {
+  return ROLES.filter((role) =>
+    grants.some(
+      (g) => holds(g, 'role.grant') && (GIVES[g.role] ?? []).includes(role)
+    )
+  );
+}
+
+/**
+ * Where these grants may give roles: `null` for the whole organisation and
+ * every entity, otherwise the entities they reach.
+ */
+export function givingEntityIds(grants: readonly Grant[]): string[] | null {
+  return scopedEntityIds(grants, 'role.grant');
+}
 
 /**
  * One role grant: organisation-wide, or confined to a single legal entity.

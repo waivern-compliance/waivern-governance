@@ -83,7 +83,8 @@ export function timeLeft(endsAt: Date, now = new Date()): string {
  * What a trial may never do. Withheld from every grant in a trial
  * organisation, whatever its role, until an administrator converts it.
  *
- * - `member.manage`: invitations, roles and handing over: nobody else joins.
+ * - `member.manage`, `role.grant`: invitations, roles and handing over:
+ *   nobody else joins.
  * - `file.upload`: documents, evidence, agreements, imports, cookie reports,
  *   logos. Only typed text goes in.
  * - `contact.outside`: anything that reaches somebody or something outside
@@ -92,6 +93,7 @@ export function timeLeft(endsAt: Date, now = new Date()): string {
  */
 export const TRIAL_WITHHELD = [
   'member.manage',
+  'role.grant',
   'file.upload',
   'contact.outside'
 ] as const satisfies readonly Capability[];
@@ -103,6 +105,8 @@ export function withheldDuringTrial(capability: Capability): boolean {
 /** What a trial is told when it reaches for something it cannot do. */
 export const TRIAL_REFUSAL: Record<(typeof TRIAL_WITHHELD)[number], string> = {
   'member.manage':
+    'A trial is for one person: nobody else can be invited or given a role. Ask for a full account to bring your team in.',
+  'role.grant':
     'A trial is for one person: nobody else can be invited or given a role. Ask for a full account to bring your team in.',
   'file.upload':
     'Files cannot be uploaded during a trial. Type what you need instead, or ask for a full account.',

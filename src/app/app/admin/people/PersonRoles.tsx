@@ -2,9 +2,20 @@
 
 import { useActionState, useEffect, useRef, useState } from 'react';
 
-import { ROLE_BLURB, ROLE_LABEL, ROLES, type AppRole } from '@/lib/rbac';
+import { ROLE_BLURB, ROLE_LABEL, type AppRole } from '@/lib/rbac';
 
 import { inviteAction, revokeRoleAction, type AdminResult } from '../actions';
+
+/**
+ * What the person looking may give: which roles, and where. A lead gives
+ * their own team's roles only, and a grant confined to some entities gives
+ * on those alone.
+ */
+export type Giving = {
+  roles: readonly AppRole[];
+  entities: ReadonlyArray<{ id: string; name: string }>;
+  wholeOrganisation: boolean;
+};
 
 type Held = {
   id: string;
@@ -17,8 +28,9 @@ type Held = {
  *
  * Removing asks first: a role is gone with one click otherwise, and somebody
  * who removes their own owner role cannot put it back. The last active
- * owner's role is refused by the service, so it is not offered at all. Adding goes through the
- * same invitation as the form above, so a role given here and one given there
+ * owner's role is refused by the service, so it is not offered at all, and
+ * nor is a role the person looking may not give. Adding goes through the same
+ * invitation as the form above, so a role given here and one given there
  * cannot differ.
  */
 export function PersonRoles({
@@ -26,21 +38,30 @@ export function PersonRoles({
   name,
   isYou,
   isActive,
+  mayReinstate,
   roles,
-  entities,
-  managesPeople,
-  lastOwnerRole
+  giving,
+  removable,
+  givesRoles,
+  lastOwnerRole,
+  mayAlsoLead
 }: {
   email: string;
   name: string;
   isYou: boolean;
   isActive: boolean;
+  /** Whether the person looking may reinstate somebody suspended. */
+  mayReinstate: boolean;
   roles: readonly Held[];
-  entities: ReadonlyArray<{ id: string; name: string }>;
-  /** Roles of this person's that let them manage people. */
-  managesPeople: readonly string[];
+  giving: Giving;
+  /** This person's roles that the person looking may remove. */
+  removable: readonly string[];
+  /** This person's roles that let them give roles. */
+  givesRoles: readonly string[];
   /** Their owner role, when it is the organisation's last active one. */
   lastOwnerRole: string | null;
+  /** An owner who is not also a lead, shown that they may be one. */
+  mayAlsoLead: boolean;
 }) {
   return (
     <div className="space-y-2">
@@ -51,10 +72,9 @@ export function PersonRoles({
             key={r.id}
             held={r}
             name={name}
-            losesPeople={
-              isYou &&
-              managesPeople.includes(r.id) &&
-              managesPeople.length === 1
+            removable={removable.includes(r.id)}
+            losesGiving={
+              isYou && givesRoles.includes(r.id) && givesRoles.length === 1
             }
             lastOwner={r.id === lastOwnerRole}
           />
@@ -69,16 +89,28 @@ export function PersonRoles({
         <AddRole
           email={email}
           name={name}
-          entities={entities}
+          giving={giving}
           held={roles.map((r) => r.role)}
         />
       ) : (
         // Giving a suspended person a role would reinstate them too, as an
         // invitation does; that is Reinstate's job, said as such.
         <p className="text-xs text-ink-soft">
-          Suspended. Reinstate them below before adding a role.
+          {mayReinstate
+            ? 'Suspended. Reinstate them below before adding a role.'
+            : 'Suspended. Somebody who manages people, such as an owner, has to reinstate them before they can be given a role.'}
         </p>
       )}
+      {isActive && mayAlsoLead ? (
+        // An owner may approve anything already, but the lead's own work -
+        // the AI owner's step, the reviews routed to a lead - goes to whoever
+        // holds the lead role. In a small organisation that is often the owner.
+        <p className="text-xs text-ink-soft">
+          An owner can also be the privacy or AI governance lead: add Privacy
+          administrator or AI governance lead above, so the lead&apos;s work
+          comes to them and they are named as the lead.
+        </p>
+      ) : null}
     </div>
   );
 }
@@ -86,12 +118,14 @@ export function PersonRoles({
 function HeldRole({
   held,
   name,
-  losesPeople,
+  removable,
+  losesGiving,
   lastOwner
 }: {
   held: Held;
   name: string;
-  losesPeople: boolean;
+  removable: boolean;
+  losesGiving: boolean;
   lastOwner: boolean;
 }) {
   const [confirming, setConfirming] = useState(false);
@@ -109,6 +143,12 @@ function HeldRole({
     setConfirming(value);
   };
   const label = `${ROLE_LABEL[held.role]}${held.entityName ? ` · ${held.entityName}` : ''}`;
+  if (!removable)
+    return (
+      <span className="rounded border border-line bg-ground px-2 py-0.5 font-mono text-[11px]">
+        {label}
+      </span>
+    );
   if (!confirming)
     return (
       <span className="inline-flex items-center rounded border border-line bg-ground font-mono text-[11px]">
@@ -148,8 +188,8 @@ function HeldRole({
     >
       <span>
         Remove {label} from {name}?
-        {losesPeople
-          ? ' You will no longer be able to manage people here, or give it back to yourself.'
+        {losesGiving
+          ? ' You will no longer be able to give roles here, or give it back to yourself.'
           : ''}
       </span>
       <button
@@ -173,12 +213,12 @@ function HeldRole({
 function AddRole({
   email,
   name,
-  entities,
+  giving,
   held
 }: {
   email: string;
   name: string;
-  entities: ReadonlyArray<{ id: string; name: string }>;
+  giving: Giving;
   held: readonly AppRole[];
 }) {
   const [result, action, pending] = useActionState<AdminResult, FormData>(
@@ -220,7 +260,7 @@ function AddRole({
           >
             Choose a role
           </option>
-          {ROLES.map((r) => (
+          {giving.roles.map((r) => (
             <option
               key={r}
               value={r}
@@ -231,15 +271,19 @@ function AddRole({
           ))}
         </select>
       </label>
-      {entities.length > 1 ? (
+      {/* Asked only when there is a choice to make; somebody whose own role
+          reaches some entities alone always says which. */}
+      {!giving.wholeOrganisation || giving.entities.length > 1 ? (
         <select
           name="entityId"
-          defaultValue=""
+          defaultValue={giving.wholeOrganisation ? '' : giving.entities[0]?.id}
           aria-label={`Where the role applies for ${name}`}
           className="rounded border border-line bg-ground px-2 py-1 text-xs"
         >
-          <option value="">Whole organisation</option>
-          {entities.map((e) => (
+          {giving.wholeOrganisation ? (
+            <option value="">Whole organisation</option>
+          ) : null}
+          {giving.entities.map((e) => (
             <option
               key={e.id}
               value={e.id}

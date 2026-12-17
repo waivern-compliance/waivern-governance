@@ -26,7 +26,7 @@ const SETTINGS: Array<{
     title: 'People and access',
     detail:
       'Who may sign in, and as what. Grant a role, confine it to one entity, suspend or reinstate. Every change is audited.',
-    capability: 'member.manage'
+    capability: 'role.grant'
   },
   {
     href: '/app/admin/emails',

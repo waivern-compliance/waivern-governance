@@ -254,7 +254,7 @@ export const NAV: NavItem[] = [
     href: '/app/admin/people',
     label: 'People and access',
     hint: 'who may sign in, and as what',
-    capability: 'member.manage',
+    capability: 'role.grant',
     group: 'admin'
   },
   {

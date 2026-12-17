@@ -14,7 +14,7 @@ import { PersonaSwitcher } from '@/components/home/PersonaSwitcher';
 import { Tour } from '@/components/tour/Tour';
 import { PERSONA_LABEL } from '@/lib/persona';
 import { isPlatformAdmin } from '@/lib/platform';
-import { can, capabilitiesFor } from '@/lib/rbac';
+import { can, mayGiveRole } from '@/lib/rbac';
 import { getActiveSession, ORGANISATION_COOKIE } from '@/lib/session';
 import { offerTour, tourRequested, tourSteps } from '@/lib/tour/steps';
 import { TRIAL_REFUSAL } from '@/lib/trial';
@@ -131,20 +131,30 @@ export default async function Home({
 }
 
 /**
- * Who to ask, for the steps whose screen this person may not open. Giving
- * people roles is an owner's or a privacy administrator's, so a step that
- * needs it names them instead of linking to a page that refuses.
+ * Who to ask, by step id, for the steps whose screen this person may not
+ * use. Giving people roles is an owner's, or a lead's for their own team, so
+ * a step that needs it, or needs a role given that this person may not give,
+ * names the owners, who can give every role, instead of linking to a page
+ * that refuses.
  */
 async function askInstead(
   active: NonNullable<Awaited<ReturnType<typeof getActiveSession>>>,
   guidance: Guidance
-): Promise<Partial<Record<'member.manage', string>>> {
-  const shown =
-    guidance.mode !== 'off' &&
-    guidance.steps.some((s) => s.needs === 'member.manage');
-  if (!shown || can(active.membership.grants, 'member.manage')) return {};
-  if (active.membership.trial)
-    return { 'member.manage': TRIAL_REFUSAL['member.manage'] };
+): Promise<Partial<Record<string, string>>> {
+  const grants = active.membership.grants;
+  const refused =
+    guidance.mode === 'off'
+      ? []
+      : guidance.steps.filter(
+          (s) =>
+            s.needs === 'role.grant' &&
+            (!can(grants, 'role.grant') ||
+              (s.gives !== undefined && !mayGiveRole(grants, s.gives, null)))
+        );
+  if (refused.length === 0) return {};
+  const ask = (text: string) =>
+    Object.fromEntries(refused.map((s) => [s.id, text]));
+  if (active.membership.trial) return ask(TRIAL_REFUSAL['role.grant']);
   const who = (await listMembers(active.membership.organisationId))
     .filter(
       // Waivern's administrators may hold a role here to help, but the
@@ -152,14 +162,14 @@ async function askInstead(
       (m) =>
         m.isActive &&
         !isPlatformAdmin(m.email) &&
-        m.roles.some((r) => capabilitiesFor(r.role).includes('member.manage'))
+        m.roles.some((r) => r.role === 'owner')
     )
     .map((m) => m.name ?? m.email);
-  return {
-    'member.manage': who.length
-      ? `Only an owner or a privacy administrator can give people roles. Ask ${listed(who)} to do this, or to give you a role that can.`
+  return ask(
+    who.length
+      ? `Only an owner can give every role; a privacy or AI governance lead gives their own team's. Ask ${listed(who)} to do this, or to give you a role that can.`
       : 'Nobody here can give people roles. Ask Waivern to help.'
-  };
+  );
 }
 
 const listed = (names: string[]) =>

@@ -254,7 +254,9 @@ export const HELP_TOPICS: HelpTopic[] = [
       {
         heading: 'Who gives roles',
         body: [
-          'Only an owner or a privacy administrator can invite people and give or remove roles, on People and access. A setup step that needs that screen names them for anybody else, rather than linking to a page that refuses. During a trial nobody can: a trial is for one person.',
+          'Roles are given and removed on People and access. An owner gives any role. A privacy administrator, the privacy lead, gives the privacy roles: privacy administrator and privacy analyst. An AI governance lead gives the AI roles: AI governance lead and AI governance. Approver, contributor, auditor and owner cut across teams, so only an owner gives those. A lead whose role is confined to one entity gives roles on that entity alone.',
+          "An owner can also hold a lead role, and in a small organisation often should: the AI owner the setup steps ask for, and the reviews routed to a lead, go to whoever holds the lead role. Add Privacy administrator or AI governance lead under the owner's name on People and access.",
+          'A setup step that needs that screen names the owners for anybody who cannot give roles, rather than linking to a page that refuses. During a trial nobody can: a trial is for one person.',
           "Waivern's platform administrators are not members of your organisation and see nothing in it. To help with a problem, one can give themselves a role in it. That grant, and its removal, are in your audit log under their name, they appear on People and access like anybody else, and an owner can remove the role or suspend them. A suspension only an owner can undo. They cannot join a trial, and the setup guide never names them as somebody to ask."
         ]
       }
@@ -3087,8 +3089,9 @@ export const HELP_TOPICS: HelpTopic[] = [
       {
         heading: 'Adding and removing a role',
         body: [
-          "Give somebody access, at the top of the page, adds someone new. Each person's roles are listed under their name. Add a role picks any role and, where there is more than one entity, whether it covers the whole organisation or one entity. The × beside a role asks before removing it.",
-          'Removing your own owner or privacy administrator role, when it is the only one that lets you manage people, takes this page away from you and you cannot give it back to yourself. The confirmation says so. Another owner can.'
+          "Give somebody access, at the top of the page, adds someone new. Each person's roles are listed under their name. Add a role offers the roles you may give and, where there is a choice, whether it covers the whole organisation or one entity. The × beside a role asks before removing it, and appears only on roles you may give.",
+          "Suspending, reinstating, handing work over and choosing what somebody's home page shows are for owners and privacy administrators, except that only an owner suspends or reinstates another owner. An AI governance lead sees only the AI roles here, and cannot give a role to somebody suspended: reinstating them is not one team's decision.",
+          'Removing your own role, when it is the only one that lets you give roles, takes this page away from you and you cannot give it back to yourself. The confirmation says so. An owner can.'
         ]
       },
       {
