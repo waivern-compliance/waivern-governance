@@ -5316,6 +5316,12 @@ const NOT_TENANT_SCOPED: Record<string, string> = {
   'assistant.testProvider': "reads only the organisation's own provider",
   // Act on the organisation itself, never on another's records.
   'access.renameOrganisation': "renames the caller's own organisation",
+  'access.operatorAccess':
+    "the platform administrators' list of every organisation, with their own roles in each, read as the owner (tests/operator-access.test.ts)",
+  'access.grantOperatorRole':
+    'a platform administrator giving themselves a role: the organisation is checked to exist, and the grant is written inside its own scope (tests/operator-access.test.ts)',
+  'access.revokeOperatorRole':
+    "a platform administrator removing a role of their own, refused for anybody else's, inside the organisation's scope (tests/operator-access.test.ts)",
   'access.inviteMember':
     "covered by the entity link test; creates a membership in the caller's organisation",
   'assistant.saveProvider': "configures the caller's own organisation",

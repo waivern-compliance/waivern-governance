@@ -167,6 +167,10 @@ async function ownersBesides(
   return owners.filter((o) => o.membershipId !== exceptMembershipId).length;
 }
 
+/**
+ * Give somebody a role, making them a member first if they are not one. A
+ * trial is for one person, whoever asks.
+ */
 export async function inviteMember(input: {
   organisationId: string;
   email: string;
@@ -507,5 +511,123 @@ export async function organisationDetail(organisationId: string) {
       .from(organisations)
       .where(eq(organisations.id, organisationId));
     return row ?? null;
+  });
+}
+
+/**
+ * Waivern's operators reaching into an organisation to test or troubleshoot
+ * it. A platform administrator is not a member, so nothing they can see
+ * inside the organisation comes from here until they give themselves a role.
+ * Only ever their own access: the people of an organisation are its owners'
+ * to manage. Never into a trial, which the database keeps to the one person
+ * trying it. The grant and its removal are written to the organisation's own
+ * audit trail, under the operator's name, and its owners can see and remove
+ * it on People and access like any other.
+ */
+export type OperatorAccess = {
+  organisationId: string;
+  organisationName: string;
+  /** Its owners suspended the operator: theirs to undo, not the operator's. */
+  suspended: boolean;
+  roles: Array<{ id: string; role: AppRole; entityName: string | null }>;
+};
+
+/** Refused, with a reason the operator can act on. */
+export class OperatorRefused extends Error {}
+
+const operatorActor = (email: string): Actor => ({
+  actorKind: 'user',
+  actorUserId: null,
+  actorLabel: `Waivern: ${email.trim().toLowerCase()}`
+});
+
+/** Every organisation, with the roles this operator holds in each. */
+export async function operatorAccess(
+  operatorEmail: string
+): Promise<OperatorAccess[]> {
+  const email = operatorEmail.trim().toLowerCase();
+  const [orgs, own, held] = await Promise.all([
+    db
+      .select({ id: organisations.id, name: organisations.name })
+      .from(organisations)
+      .orderBy(asc(organisations.name)),
+    db
+      .select({
+        organisationId: memberships.organisationId,
+        isActive: memberships.isActive
+      })
+      .from(memberships)
+      .innerJoin(users, eq(users.id, memberships.userId))
+      .where(eq(sql`lower(${users.email})`, email)),
+    db
+      .select({
+        organisationId: memberships.organisationId,
+        id: roleAssignments.id,
+        role: roleAssignments.role,
+        entityName: entities.name
+      })
+      .from(roleAssignments)
+      .innerJoin(memberships, eq(memberships.id, roleAssignments.membershipId))
+      .innerJoin(users, eq(users.id, memberships.userId))
+      .leftJoin(entities, eq(entities.id, roleAssignments.entityId))
+      .where(
+        and(
+          eq(sql`lower(${users.email})`, email),
+          eq(memberships.isActive, true)
+        )
+      )
+  ]);
+  return orgs.map((o) => ({
+    organisationId: o.id,
+    organisationName: o.name,
+    suspended: own.some((m) => m.organisationId === o.id && !m.isActive),
+    roles: held
+      .filter((h) => h.organisationId === o.id)
+      .map((h) => ({ id: h.id, role: h.role, entityName: h.entityName }))
+  }));
+}
+
+/** An operator gives themselves a role across one organisation. */
+export async function grantOperatorRole(input: {
+  organisationId: string;
+  role: AppRole;
+  operatorEmail: string;
+}) {
+  const org = (await operatorAccess(input.operatorEmail)).find(
+    (o) => o.organisationId === input.organisationId
+  );
+  if (!org) throw new Error('No such organisation');
+  // Inviting reinstates a suspended member, which here would overturn the
+  // owners' own decision to shut Waivern out.
+  if (org.suspended)
+    throw new OperatorRefused(
+      `The owners of ${org.organisationName} suspended your access. Only they can reinstate it.`
+    );
+  return inviteMember({
+    organisationId: org.organisationId,
+    email: input.operatorEmail.trim().toLowerCase(),
+    role: input.role,
+    entityId: null,
+    actor: operatorActor(input.operatorEmail)
+  });
+}
+
+/** An operator removes a role of their own; never anybody else's. */
+export async function revokeOperatorRole(input: {
+  organisationId: string;
+  roleAssignmentId: string;
+  operatorEmail: string;
+}) {
+  const own = (await operatorAccess(input.operatorEmail))
+    .find((o) => o.organisationId === input.organisationId)
+    ?.roles.some((r) => r.id === input.roleAssignmentId);
+  if (!own)
+    throw new OperatorRefused(
+      'That role has already gone. Reload the page to see what you hold.'
+    );
+  return revokeRole({
+    organisationId: input.organisationId,
+    roleAssignmentId: input.roleAssignmentId,
+    actor: operatorActor(input.operatorEmail)
   });
 }

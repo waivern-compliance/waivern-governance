@@ -13,9 +13,13 @@ import {
 import { PersonaSwitcher } from '@/components/home/PersonaSwitcher';
 import { Tour } from '@/components/tour/Tour';
 import { PERSONA_LABEL } from '@/lib/persona';
+import { isPlatformAdmin } from '@/lib/platform';
+import { can, capabilitiesFor } from '@/lib/rbac';
 import { getActiveSession, ORGANISATION_COOKIE } from '@/lib/session';
 import { offerTour, tourRequested, tourSteps } from '@/lib/tour/steps';
-import { guidanceFor } from '@/services/guidance';
+import { TRIAL_REFUSAL } from '@/lib/trial';
+import { listMembers } from '@/services/access';
+import { guidanceFor, type Guidance } from '@/services/guidance';
 import { programmeScope } from '@/services/programme-scope';
 import { tourStateFor } from '@/services/tour';
 
@@ -94,7 +98,10 @@ export default async function Home({
         start={tourRequested(params.tour)}
       />
 
-      <Guide guidance={guidance} />
+      <Guide
+        guidance={guidance}
+        askInstead={await askInstead(active, guidance)}
+      />
 
       {persona === 'privacy_governance' ? (
         <PrivacyHome
@@ -122,3 +129,40 @@ export default async function Home({
     </main>
   );
 }
+
+/**
+ * Who to ask, for the steps whose screen this person may not open. Giving
+ * people roles is an owner's or a privacy administrator's, so a step that
+ * needs it names them instead of linking to a page that refuses.
+ */
+async function askInstead(
+  active: NonNullable<Awaited<ReturnType<typeof getActiveSession>>>,
+  guidance: Guidance
+): Promise<Partial<Record<'member.manage', string>>> {
+  const shown =
+    guidance.mode !== 'off' &&
+    guidance.steps.some((s) => s.needs === 'member.manage');
+  if (!shown || can(active.membership.grants, 'member.manage')) return {};
+  if (active.membership.trial)
+    return { 'member.manage': TRIAL_REFUSAL['member.manage'] };
+  const who = (await listMembers(active.membership.organisationId))
+    .filter(
+      // Waivern's administrators may hold a role here to help, but the
+      // organisation's own access is not theirs to decide.
+      (m) =>
+        m.isActive &&
+        !isPlatformAdmin(m.email) &&
+        m.roles.some((r) => capabilitiesFor(r.role).includes('member.manage'))
+    )
+    .map((m) => m.name ?? m.email);
+  return {
+    'member.manage': who.length
+      ? `Only an owner or a privacy administrator can give people roles. Ask ${listed(who)} to do this, or to give you a role that can.`
+      : 'Nobody here can give people roles. Ask Waivern to help.'
+  };
+}
+
+const listed = (names: string[]) =>
+  names.length < 2
+    ? names.join('')
+    : `${names.slice(0, -1).join(', ')} or ${names[names.length - 1]}`;

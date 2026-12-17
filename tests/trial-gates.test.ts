@@ -216,6 +216,8 @@ const GATED: Record<string, (typeof TRIAL_WITHHELD)[number]> = {
 
 /** Actions and routes that call a guarded service without a gate of their own, and why. */
 const ACTION_EXEMPT: Record<string, string> = {
+  'src/app/platform/actions.ts grantOwnRoleAction':
+    'a platform administrator is not a member, so there is no capability to ask for; grantOperatorRole refuses a trial itself and the action says why',
   'src/app/app/cookies/actions.ts checkScanAction':
     'polls a scan somebody who may write started, for anybody who may read it; nothing can be started in a trial, and checkPropertyScan refuses a trial itself'
 };

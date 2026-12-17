@@ -262,6 +262,12 @@ Accepting a risk and deciding an approval sit only with the approver role, and a
 
 A grant can cover the whole organisation or one entity within it. If a page tells you a record belongs to another part of the organisation, your grant is scoped and that record sits outside it. An owner or privacy admin can widen it.
 
+### Who gives roles
+
+Only an owner or a privacy administrator can invite people and give or remove roles, on People and access. A setup step that needs that screen names them for anybody else, rather than linking to a page that refuses. During a trial nobody can: a trial is for one person.
+
+Waivern's platform administrators are not members of your organisation and see nothing in it. To help with a problem, one can give themselves a role in it. That grant, and its removal, are in your audit log under their name, they appear on People and access like anybody else, and an owner can remove the role or suspend them. A suspension only an owner can undo. They cannot join a trial, and the setup guide never names them as somebody to ask.
+
 **See also:** Why your screens look different from a colleague's · Approving, returning and rejecting
 
 <sub>Also searchable as: permission, access, rbac, role, denied, capability, entity</sub>

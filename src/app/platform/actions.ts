@@ -12,7 +12,14 @@ import {
 } from '@/lib/email/platform-alerts';
 import { log } from '@/lib/log';
 import { isPlatformAdmin, platformAdmins } from '@/lib/platform';
+import { ROLE_LABEL, ROLES, type AppRole } from '@/lib/rbac';
 import { requestOrigin } from '@/lib/request-origin';
+import {
+  grantOperatorRole,
+  LastOwnerRemains,
+  OperatorRefused,
+  revokeOperatorRole
+} from '@/services/access';
 import { setEntityEmailAuthorisation } from '@/services/entity-email';
 import {
   approveRequest,
@@ -20,6 +27,7 @@ import {
   declineRequest,
   RequestRefused
 } from '@/services/organisation-requests';
+import { TrialRestricted } from '@/services/trial-guard';
 import { decideTrialRequest, TrialRefused } from '@/services/trials';
 
 export type DecisionResult = { ok: boolean; message: string } | null;
@@ -186,4 +194,71 @@ export async function setEntityEmailAction(
       ? `Email is on for ${entityName}. Its people get what they have asked for on their profiles.`
       : `Email is off for ${entityName}.`
   };
+}
+
+/**
+ * Give yourself a role in an organisation, to test or troubleshoot it. Your
+ * own access only, written to that organisation's audit trail.
+ */
+export async function grantOwnRoleAction(
+  organisationId: string,
+  _prev: DecisionResult,
+  formData: FormData
+): Promise<DecisionResult> {
+  const email = await operator();
+  const role = String(formData.get('role') ?? '') as AppRole;
+  if (!ROLES.includes(role)) return { ok: false, message: 'Choose a role.' };
+  let granted: boolean;
+  try {
+    ({ granted } = await grantOperatorRole({
+      organisationId,
+      role,
+      operatorEmail: email
+    }));
+  } catch (error) {
+    if (error instanceof OperatorRefused)
+      return { ok: false, message: error.message };
+    if (error instanceof TrialRestricted)
+      return {
+        ok: false,
+        message:
+          'A trial is for one person, so nobody else can join it. Convert it to a full account first.'
+      };
+    throw error;
+  }
+  revalidatePath('/platform');
+  return {
+    ok: true,
+    message: granted
+      ? `You are now ${ROLE_LABEL[role]} there. Switch to it from the organisation menu.`
+      : `You already held ${ROLE_LABEL[role]} there.`
+  };
+}
+
+/** Remove a role you gave yourself. */
+export async function revokeOwnRoleAction(
+  organisationId: string,
+  roleAssignmentId: string,
+  _prev: DecisionResult
+): Promise<DecisionResult> {
+  const email = await operator();
+  try {
+    await revokeOperatorRole({
+      organisationId,
+      roleAssignmentId,
+      operatorEmail: email
+    });
+  } catch (error) {
+    if (error instanceof OperatorRefused)
+      return { ok: false, message: error.message };
+    if (error instanceof LastOwnerRemains)
+      return {
+        ok: false,
+        message:
+          'You are its only owner. Make somebody else an owner there first.'
+      };
+    throw error;
+  }
+  revalidatePath('/platform');
+  return { ok: true, message: 'Removed.' };
 }
