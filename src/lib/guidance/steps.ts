@@ -1,5 +1,5 @@
 import type { CompetenceLevel } from '@/lib/ai-frameworks/levels/levels';
-import type { Capability } from '@/lib/rbac';
+import type { AppRole, Capability } from '@/lib/rbac';
 
 /**
  * The order to do things in, for somebody who has not done this before.
@@ -56,6 +56,12 @@ export type Step = {
    * it, rather than sent to a page that refuses them.
    */
   needs?: Capability;
+  /**
+   * The role the step asks somebody to be given, when giving roles is not
+   * enough on its own: a lead gives only their own team's roles, so one who
+   * cannot give this one is told to ask an owner too.
+   */
+  gives?: AppRole;
   /**
    * A second screen the step needs before its own, when the work starts
    * somewhere other than where it is finished.
@@ -131,7 +137,7 @@ export const SETUP: Step[] = [
     finishedWhen:
       'Everyone who needs to approve or answer something can sign in and has a role.',
     href: '/app/admin/people',
-    needs: 'member.manage',
+    needs: 'role.grant',
     watchOut:
       'Whoever approves an assessment should not be the same person who wrote it. The ' +
       'tool allows it, because in a small organisation there may be nobody else - but it ' +
@@ -502,7 +508,8 @@ export const AI_SETUP: Step[] = [
     finishedWhen:
       'The AI owner and deputy can sign in, and the mandate is signed and dated.',
     href: '/app/admin/people',
-    needs: 'member.manage'
+    needs: 'role.grant',
+    gives: 'ai_governance_lead'
   },
   {
     id: 'ai-people',
@@ -519,7 +526,8 @@ export const AI_SETUP: Step[] = [
     finishedWhen:
       'Everyone who needs to approve or answer something can sign in and has a role.',
     href: '/app/admin/people',
-    needs: 'member.manage',
+    needs: 'role.grant',
+    gives: 'ai_governance_lead',
     watchOut:
       'Whoever approves an assessment should not be the person who wrote it. The tool allows ' +
       'it, because a small team may have nobody else, but it is worth knowing you are doing it.'

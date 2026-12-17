@@ -18,11 +18,17 @@ import { inviteAction, type AdminResult } from '../actions';
 export function InviteForm({
   roles,
   roleNotes,
-  entities
+  entities,
+  wholeOrganisation,
+  showPersona
 }: {
   roles: readonly AppRole[];
   roleNotes: Record<string, string>;
-  entities: Array<{ id: string; name: string }>;
+  /** The entities the person looking may give roles on. */
+  entities: ReadonlyArray<{ id: string; name: string }>;
+  wholeOrganisation: boolean;
+  /** Which home page somebody sees is for whoever manages people. */
+  showPersona: boolean;
 }) {
   const [result, action, pending] = useActionState<AdminResult, FormData>(
     inviteAction,
@@ -101,10 +107,12 @@ export function InviteForm({
             </span>
             <select
               name="entityId"
-              defaultValue=""
+              defaultValue={wholeOrganisation ? '' : entities[0]?.id}
               className="w-full rounded border border-line bg-ground px-3 py-2 text-sm"
             >
-              <option value="">The whole organisation</option>
+              {wholeOrganisation ? (
+                <option value="">The whole organisation</option>
+              ) : null}
               {entities.map((e) => (
                 <option
                   key={e.id}
@@ -115,26 +123,28 @@ export function InviteForm({
               ))}
             </select>
           </label>
-          <label className="block space-y-1">
-            <span className="block text-xs font-medium uppercase tracking-wider text-ink-soft">
-              Show the platform as
-            </span>
-            <select
-              name="persona"
-              defaultValue=""
-              className="w-full rounded border border-line bg-ground px-3 py-2 text-sm"
-            >
-              <option value="">Not set</option>
-              {PERSONAS.map((p) => (
-                <option
-                  key={p}
-                  value={p}
-                >
-                  {PERSONA_LABEL[p]}
-                </option>
-              ))}
-            </select>
-          </label>
+          {showPersona ? (
+            <label className="block space-y-1">
+              <span className="block text-xs font-medium uppercase tracking-wider text-ink-soft">
+                Show the platform as
+              </span>
+              <select
+                name="persona"
+                defaultValue=""
+                className="w-full rounded border border-line bg-ground px-3 py-2 text-sm"
+              >
+                <option value="">Not set</option>
+                {PERSONAS.map((p) => (
+                  <option
+                    key={p}
+                    value={p}
+                  >
+                    {PERSONA_LABEL[p]}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : null}
         </div>
 
         {result ? (

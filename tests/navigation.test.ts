@@ -203,6 +203,7 @@ describe('administration is kept apart', () => {
     // an assessment is a setting, not a record.
     const managing = [
       'member.manage',
+      'role.grant',
       'org.manage',
       'entity.manage',
       'workflow.configure'

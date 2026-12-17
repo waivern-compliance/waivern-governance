@@ -4,8 +4,8 @@ import { redirect } from 'next/navigation';
 import { HelpLink } from '@/components/help/HelpLink';
 import {
   actingAs,
-  can,
   mayDecideStage,
+  mayGiveNamedRole,
   ROLE_LABEL,
   rolesOn,
   type AppRole
@@ -50,7 +50,6 @@ export default async function TasksPage() {
   // An approval stage this viewer can see but not decide. Opening it shows no
   // decision form, so say here, before they click, whose decision it is and
   // how that role is given.
-  const mayGrant = can(active.membership.grants, 'member.manage');
   const notYours = new Map<string, string>();
   for (const t of all) {
     if (t.type !== 'approve_stage' || !t.assigneeRole) continue;
@@ -65,7 +64,7 @@ export default async function TasksPage() {
     notYours.set(
       t.id,
       `Decided by somebody with the ${role} role, or an owner; you hold neither. ` +
-        (mayGrant
+        (mayGiveNamedRole(active.membership.grants, t.assigneeRole, t.entityId)
           ? 'You can grant the role on the People page.'
           : 'An owner can grant you the role on the People page.')
     );

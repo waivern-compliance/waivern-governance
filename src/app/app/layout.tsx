@@ -28,7 +28,7 @@ export default async function AppLayout({
   // where it is always reachable, not below a task list.
   const mayAdminister =
     active !== null &&
-    (can(active.membership.grants, 'member.manage') ||
+    (can(active.membership.grants, 'role.grant') ||
       can(active.membership.grants, 'org.manage'));
 
   return (

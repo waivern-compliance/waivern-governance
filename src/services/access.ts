@@ -10,7 +10,14 @@ import {
 } from '@/db/schema';
 import { appendAuditEvent } from '@/lib/audit';
 import type { Persona } from '@/lib/persona';
-import { ROLE_LABEL, type AppRole } from '@/lib/rbac';
+import {
+  can,
+  givableRoles,
+  mayGiveRole,
+  ROLE_LABEL,
+  type AppRole,
+  type Grant
+} from '@/lib/rbac';
 
 import type { Actor } from './templates';
 import { assertEntityIn } from './tenancy-guards';
@@ -73,6 +80,32 @@ export class LastOwnerRemains extends Error {
     super('An organisation must keep at least one owner');
     this.name = 'LastOwnerRemains';
   }
+}
+
+/** The person giving or removing a role may not give that one, there. */
+export class RoleRefused extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'RoleRefused';
+  }
+}
+
+/**
+ * Refuse a role the giver may not give or remove over `entityId`. Said in
+ * terms of what they may give, so the refusal tells them where to look.
+ */
+function assertMayGive(
+  giver: readonly Grant[],
+  role: AppRole,
+  entityId: string | null
+) {
+  if (mayGiveRole(giver, role, entityId)) return;
+  const givable = givableRoles(giver);
+  throw new RoleRefused(
+    givable.includes(role)
+      ? `Your own role reaches only some entities, so you can give the ${ROLE_LABEL[role]} role on those alone.`
+      : `You can give and remove only these roles: ${givable.map((r) => ROLE_LABEL[r]).join(', ')}. Ask an owner for the ${ROLE_LABEL[role]} role.`
+  );
 }
 
 export type MemberRow = {
@@ -179,8 +212,16 @@ export async function inviteMember(input: {
   role: AppRole;
   entityId?: string | null;
   actor: Actor;
+  /**
+   * The grants of whoever gives the role, which decide which roles they may
+   * give. Left out only where Waivern itself grants (`grantOperatorRole`,
+   * the grant script), which answers to its own checks.
+   */
+  giver?: readonly Grant[];
 }) {
   await refuseDuringTrial(input.organisationId, 'member.manage');
+  if (input.giver)
+    assertMayGive(input.giver, input.role, input.entityId ?? null);
   return withOrganisation(input.organisationId, async () => {
     const email = input.email.toLowerCase().trim();
     if (input.entityId)
@@ -226,6 +267,19 @@ export async function inviteMember(input: {
             })
             .returning()
         )[0];
+
+      // Giving a role to somebody suspended reinstates them, which is a
+      // decision about the person, not about one team's roles: a lead who may
+      // give roles but not manage people is refused, and told who can.
+      if (
+        existingMembership &&
+        !existingMembership.isActive &&
+        input.giver &&
+        !can(input.giver, 'member.manage')
+      )
+        throw new RoleRefused(
+          `${email} is suspended. Somebody who manages people, such as an owner, has to reinstate them first.`
+        );
 
       // Reactivate rather than refuse. Revoking and restoring access is ordinary,
       // and it should not need a database console.
@@ -296,6 +350,8 @@ export async function revokeRole(input: {
   organisationId: string;
   roleAssignmentId: string;
   actor: Actor;
+  /** As for `inviteMember`: who may remove a role is who may give it. */
+  giver?: readonly Grant[];
 }) {
   return withOrganisation(input.organisationId, async () => {
     return db.transaction(async (tx) => {
@@ -318,6 +374,8 @@ export async function revokeRole(input: {
           )
         );
       if (!row) throw new Error('No such role assignment');
+      if (input.giver)
+        assertMayGive(input.giver, row.grant.role, row.grant.entityId);
 
       if (row.grant.role === 'owner') {
         const remaining = await ownersBesides(
@@ -362,6 +420,13 @@ export async function setMembershipActive(input: {
   membershipId: string;
   isActive: boolean;
   actor: Actor;
+  /**
+   * The grants of whoever does it. Suspending or reinstating an owner is
+   * for somebody who may give the owner role: otherwise a privacy
+   * administrator, who may not make anybody an owner, could still take every
+   * owner but one out of the organisation.
+   */
+  giver?: readonly Grant[];
 }) {
   return withOrganisation(input.organisationId, async () => {
     return db.transaction(async (tx) => {
@@ -377,23 +442,25 @@ export async function setMembershipActive(input: {
         );
       if (!row) throw new Error('No such membership');
 
-      if (!input.isActive) {
-        const [ownsIt] = await tx
-          .select({ id: roleAssignments.id })
-          .from(roleAssignments)
-          .where(
-            and(
-              eq(roleAssignments.membershipId, input.membershipId),
-              eq(roleAssignments.role, 'owner')
-            )
-          );
-        if (ownsIt) {
-          const remaining = await ownersBesides(
-            input.organisationId,
-            input.membershipId
-          );
-          if (remaining === 0) throw new LastOwnerRemains();
-        }
+      const [ownsIt] = await tx
+        .select({ id: roleAssignments.id })
+        .from(roleAssignments)
+        .where(
+          and(
+            eq(roleAssignments.membershipId, input.membershipId),
+            eq(roleAssignments.role, 'owner')
+          )
+        );
+      if (ownsIt && input.giver && !mayGiveRole(input.giver, 'owner', null))
+        throw new RoleRefused(
+          'Only an owner can suspend or reinstate an owner.'
+        );
+      if (ownsIt && !input.isActive) {
+        const remaining = await ownersBesides(
+          input.organisationId,
+          input.membershipId
+        );
+        if (remaining === 0) throw new LastOwnerRemains();
       }
 
       await tx

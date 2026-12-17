@@ -16,6 +16,7 @@ import { legalRefMap } from '@/lib/legal-refs';
 import {
   can,
   mayDecideStage,
+  mayGiveNamedRole,
   ROLE_LABEL,
   rolesOn,
   type AppRole
@@ -268,7 +269,13 @@ export default async function AssessmentPage({
                     roleLabel:
                       ROLE_LABEL[nextGate.requiredRole as AppRole] ??
                       nextGate.requiredRole,
-                    mayGrant: can(active.membership.grants, 'member.manage')
+                    // Whether this viewer may give that role here, which
+                    // depends on the role: a lead gives their own team's.
+                    mayGrant: mayGiveNamedRole(
+                      active.membership.grants,
+                      nextGate.requiredRole,
+                      assessment.entityId
+                    )
                   }
                 : null
             }

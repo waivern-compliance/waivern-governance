@@ -3,7 +3,7 @@ import { redirect } from 'next/navigation';
 
 import { HelpLink } from '@/components/help/HelpLink';
 import { NotPermitted } from '@/components/NotPermitted';
-import { can, kindsFor } from '@/lib/rbac';
+import { can, kindsFor, mayGiveRole } from '@/lib/rbac';
 import { getActiveSession } from '@/lib/session';
 import {
   shippedWorkflowsMissing,
@@ -66,6 +66,11 @@ export default async function WorkflowsPage() {
     w.stages
       .filter((s) => s.eligible.length === 0)
       .map((s) => ({ kind: w.templateKind, stage: s }))
+  );
+  // Somebody who configures workflows may not give the role a stage needs:
+  // a lead gives only their own team's roles. Point them at an owner then.
+  const mayGiveStranded = stranded.every(({ stage }) =>
+    mayGiveRole(active.membership.grants, stage.requiredRole, null)
   );
 
   return (
@@ -135,14 +140,21 @@ export default async function WorkflowsPage() {
           <p className="max-w-prose text-xs text-amber-900">
             No active member holds the required role, so any assessment reaching{' '}
             {stranded.length === 1 ? 'this gate' : 'these gates'} will wait
-            rather than fail. Grant the role on{' '}
-            <Link
-              href="/app/admin/people"
-              className="underline"
-            >
-              People and access
-            </Link>
-            , or change the role below.
+            rather than fail.{' '}
+            {mayGiveStranded ? (
+              <>
+                Grant the role on{' '}
+                <Link
+                  href="/app/admin/people"
+                  className="underline"
+                >
+                  People and access
+                </Link>
+                , or change the role below.
+              </>
+            ) : (
+              <>Ask an owner to grant the role, or change the role below.</>
+            )}
           </p>
           <ul className="text-xs text-amber-900">
             {stranded.map(({ kind, stage }) => (

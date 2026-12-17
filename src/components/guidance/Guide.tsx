@@ -10,7 +10,6 @@ import {
   STAGE_LABEL,
   type Stage
 } from '@/lib/guidance/steps';
-import type { Capability } from '@/lib/rbac';
 import type { Guidance } from '@/services/guidance';
 
 /**
@@ -31,10 +30,10 @@ export function Guide({
 }: {
   guidance: Guidance;
   /**
-   * For each capability the viewer lacks that a step's screen needs: who to
-   * ask instead, said in place of a link to a page that would refuse them.
+   * By step id, for each step whose screen would refuse the viewer: who to
+   * ask instead, said in place of a link to that page.
    */
-  askInstead?: Partial<Record<Capability, string>>;
+  askInstead?: Partial<Record<string, string>>;
 }) {
   const [pending, startTransition] = useTransition();
   const set = (mode: 'off' | Stage) => () =>
@@ -141,9 +140,9 @@ export function Guide({
                     {step.watchOut}
                   </p>
                 ) : null}
-                {step.needs && askInstead[step.needs] ? (
+                {askInstead[step.id] ? (
                   <p className="max-w-prose rounded border border-line bg-surface px-3 py-2 text-xs">
-                    {askInstead[step.needs]}
+                    {askInstead[step.id]}
                   </p>
                 ) : (
                   <div className="flex flex-wrap gap-2">

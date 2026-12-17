@@ -17,7 +17,13 @@ import { establishmentFromForm } from '@/lib/gdpr/establishment-form';
 import { waivernHosted } from '@/lib/hosting';
 import { entityAgreementFrom } from '@/lib/legal/acceptance';
 import { PERSONAS, type Persona } from '@/lib/persona';
-import { mayManageEntities, ROLES, type AppRole } from '@/lib/rbac';
+import {
+  can,
+  mayManageEntities,
+  ROLE_LABEL,
+  ROLES,
+  type AppRole
+} from '@/lib/rbac';
 import { isScaleId, SCALES } from '@/lib/risk/scale';
 import { NotPermitted, refusedUnless, requireCapability } from '@/lib/session';
 import {
@@ -25,6 +31,7 @@ import {
   LastOwnerRemains,
   renameOrganisation,
   revokeRole,
+  RoleRefused,
   setMembershipActive,
   setPersona
 } from '@/services/access';
@@ -90,45 +97,59 @@ export async function inviteAction(
     return { ok: false, message: 'That is not an email address.' };
   if (!ROLES.includes(role)) return { ok: false, message: 'Choose a role.' };
 
-  const refusal = await refusedUnless('member.manage');
+  const refusal = await refusedUnless('role.grant');
   if (refusal) return refusal;
-  const active = await requireCapability('member.manage');
+  const active = await requireCapability('role.grant');
+  const grants = active.membership.grants;
   const persona = text(formData.get('persona'));
   const entityId = text(formData.get('entityId'));
 
-  const result = await inviteMember({
-    organisationId: active.membership.organisationId,
-    email,
-    name: text(formData.get('name')) || undefined,
-    persona: PERSONAS.includes(persona as Persona)
-      ? (persona as Persona)
-      : undefined,
-    role,
-    entityId: entityId || null,
-    actor: actorOf(active)
-  });
-
-  revalidatePath('/app/admin/people');
-  return {
-    ok: true,
-    message: result.granted
-      ? `${email} can now sign in as ${role.replace(/_/g, ' ')}.`
-      : `${email} already held that role. Their access is unchanged.`
-  };
+  try {
+    const result = await inviteMember({
+      organisationId: active.membership.organisationId,
+      email,
+      name: text(formData.get('name')) || undefined,
+      // Which home page somebody sees is set by whoever manages people, not
+      // by a lead bringing them into one team.
+      persona:
+        can(grants, 'member.manage') && PERSONAS.includes(persona as Persona)
+          ? (persona as Persona)
+          : undefined,
+      role,
+      entityId: entityId || null,
+      actor: actorOf(active),
+      giver: grants
+    });
+    revalidatePath('/app/admin/people');
+    return {
+      ok: true,
+      message: result.granted
+        ? `${email} can now sign in as ${ROLE_LABEL[role]}.`
+        : `${email} already held that role. Their access is unchanged.`
+    };
+  } catch (error) {
+    if (error instanceof RoleRefused)
+      return { ok: false, message: error.message };
+    throw error;
+  }
 }
 
 export async function revokeRoleAction(roleAssignmentId: string) {
-  const active = await requireCapability('member.manage');
+  const active = await requireCapability('role.grant');
   try {
     await revokeRole({
       organisationId: active.membership.organisationId,
       roleAssignmentId,
-      actor: actorOf(active)
+      actor: actorOf(active),
+      giver: active.membership.grants
     });
   } catch (error) {
-    // Swallowing this would leave the button looking broken. The screen reads
-    // the state back, so the owner count explains itself.
-    if (!(error instanceof LastOwnerRemains)) throw error;
+    // Swallowing these would leave the button looking broken. The screen
+    // reads the state back: the last owner's role is not offered for removal,
+    // nor is a role the viewer may not give, so either is met only on a page
+    // left open while somebody else changed things.
+    if (!(error instanceof LastOwnerRemains || error instanceof RoleRefused))
+      throw error;
   }
   revalidatePath('/app/admin/people');
 }
@@ -140,10 +161,13 @@ export async function setActiveAction(membershipId: string, isActive: boolean) {
       organisationId: active.membership.organisationId,
       membershipId,
       isActive,
-      actor: actorOf(active)
+      actor: actorOf(active),
+      giver: active.membership.grants
     });
   } catch (error) {
-    if (!(error instanceof LastOwnerRemains)) throw error;
+    // Neither is offered on the page; met only when it changed meanwhile.
+    if (!(error instanceof LastOwnerRemains || error instanceof RoleRefused))
+      throw error;
   }
   revalidatePath('/app/admin/people');
 }
