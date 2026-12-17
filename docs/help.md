@@ -394,6 +394,8 @@ Answers save as you go. A draft is private working material and routes to nobody
 
 ### Submitting, and what happens then
 
+Answers save themselves as a draft a couple of seconds after you stop typing, and whatever is still unsaved is sent when you leave the assessment, to raise a risk for instance, so you come back to what you had. Save does the same at once. Closing or reloading the tab before then asks first, and anything that could not be saved on the way out is offered back the next time you open the assessment in that tab.
+
 Submit only once every required question is answered: they are marked with an asterisk, and the count at the top says how many are left. Choosing Submit before then saves what you have typed and lists the questions still unanswered, each linking to its question.
 
 Submitting closes the draft and works out which approvals are needed. Those gates are decided by your answers, not by a fixed list - an assessment describing a transfer to a country without adequacy picks up a gate that an internal-only one does not.

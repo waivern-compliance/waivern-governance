@@ -82,6 +82,7 @@ export default async function ContributePage({
         contributor
         legalRefs={refs}
         law={loaded.entityLaw}
+        draftKey={`assessment:${loaded.assessment.id}:${redeemed.link.sectionKey ?? 'all'}`}
         onSave={contributorSaveAction.bind(null, token)}
         onFinish={contributorFinishAction.bind(null, token)}
         finishLabel="I've finished my part"

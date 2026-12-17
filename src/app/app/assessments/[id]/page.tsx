@@ -199,6 +199,7 @@ export default async function AssessmentPage({
             legalRefs={refs}
             law={loaded.entityLaw}
             answerMeta={meta}
+            draftKey={`assessment:${id}`}
             onSave={saveAction.bind(null, id)}
             onFinish={
               editable && maySubmit ? submitAction.bind(null, id) : undefined
