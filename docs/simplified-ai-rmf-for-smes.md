@@ -610,4 +610,4 @@ If Q1 is yes, or Q3 is yes and the output affects people, the system is Tier 3\.
 
 ## Licence
 
-This document is part of Waivern Governance and is licensed under the [GNU Affero General Public License v3.0 only](../LICENSE) (`AGPL-3.0-only`), the same terms as the application.
+Copyright Waivern Limited. This document is licensed under the [Creative Commons Attribution-ShareAlike 4.0 International licence](https://creativecommons.org/licenses/by-sa/4.0/) (`CC-BY-SA-4.0`). You may share and adapt it, including commercially, provided you credit Waivern Limited, link to the licence, say if you made changes, and release any adapted version under the same licence. The Waivern Governance application itself is licensed separately, under `AGPL-3.0-only`; see [LICENSE](../LICENSE).
