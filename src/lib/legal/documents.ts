@@ -1,13 +1,16 @@
 import { createHash } from 'node:crypto';
 
 import { DPA_2026_11_09 } from './dpa-2026-11-09';
+import { EXPERT_TIME_2026_12_29 } from './expert-time-2026-12-29';
 import type { LegalDocument, LegalDocumentKind } from './shared';
 import { TERMS_2026_11_09 } from './terms-2026-11-09';
+import { TERMS_2026_12_29 } from './terms-2026-12-29';
 
 export * from './shared';
 
 /**
- * The contract documents for Waivern's hosted service, every version that has
+ * The contract documents for Waivern's hosted service and the expert time sold
+ * on it, every version that has
  * ever been in force.
  *
  * A version's text is never edited once published: people accepted exactly
@@ -18,7 +21,8 @@ export * from './shared';
  * Data Processing Agreement) it applies by notice. The sweep emails each
  * organisation's owners once (`services/agreement-notices.ts`), and they may
  * end the agreement within 30 days if they do not agree. Somebody accepting
- * for the first time accepts the current version.
+ * for the first time accepts the current version. The expert time terms are the
+ * exception: a purchase keeps the version it was made under.
  *
  * Only Waivern's hosted service shows these (`lib/hosting.ts`). Anybody else
  * running the open-source code makes their own arrangements with their users.
@@ -46,7 +50,20 @@ function document(
 /** Oldest first; the last of each kind is the current one. */
 const VERSIONS: readonly LegalDocument[] = [
   document('terms', '2026-11-09', 'Terms of Service', TERMS_2026_11_09),
-  document('dpa', '2026-11-09', 'Data Processing Agreement', DPA_2026_11_09)
+  document(
+    'terms',
+    '2026-12-29',
+    'Terms of Service',
+    TERMS_2026_12_29,
+    'Clause 1.6 (Paid services) now says that expert time bought online is provided under its own Expert Time Terms. Other paid services still need a separate written agreement signed by Waivern. Nothing else has changed, and the free service is not affected.'
+  ),
+  document('dpa', '2026-11-09', 'Data Processing Agreement', DPA_2026_11_09),
+  document(
+    'expert-time',
+    '2026-12-29',
+    'Expert Time Terms',
+    EXPERT_TIME_2026_12_29
+  )
 ];
 
 export function currentDocument(kind: LegalDocumentKind): LegalDocument {

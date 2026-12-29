@@ -5,7 +5,19 @@
  * component can use these without pulling that in.
  */
 
-export const LEGAL_DOCUMENT_KINDS = ['terms', 'dpa'] as const;
+/** What an organisation accepts to use the service, and is told of changes to. */
+export const AGREEMENT_KINDS = ['terms', 'dpa'] as const;
+export type AgreementKind = (typeof AGREEMENT_KINDS)[number];
+
+/**
+ * Every document published. The expert time terms are not an agreement kind:
+ * buyers accept them when they pay, which happens outside the application, and
+ * a new version applies only to later purchases, so nobody is sent notice.
+ */
+export const LEGAL_DOCUMENT_KINDS = [
+  ...AGREEMENT_KINDS,
+  'expert-time'
+] as const;
 export type LegalDocumentKind = (typeof LEGAL_DOCUMENT_KINDS)[number];
 
 export type LegalDocument = {
