@@ -1,4 +1,5 @@
 import { transportConfig } from '@/lib/email/resend';
+import { httpsUrl } from '@/lib/https-url';
 import { requestsOpen } from '@/lib/platform';
 
 export {
@@ -87,11 +88,5 @@ export function canonicalEmail(address: string): string {
 export function bookingUrl(
   env: Record<string, string | undefined> = process.env
 ): string | null {
-  const value = env.TRIAL_BOOKING_URL?.trim();
-  if (!value) return null;
-  try {
-    return new URL(value).protocol === 'https:' ? value : null;
-  } catch {
-    return null;
-  }
+  return httpsUrl(env.TRIAL_BOOKING_URL);
 }
