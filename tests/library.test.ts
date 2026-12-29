@@ -68,6 +68,8 @@ describe('shipped template library', () => {
     // both is the point. What this guards is the set of kinds shipping at all.
     const kinds = [...new Set(SYSTEM_TEMPLATES.map((t) => t.kind))].sort();
     assert.deepEqual(kinds, [
+      // Which laws and contracts already govern AI use, about the organisation.
+      'ai_obligations',
       'ai_risk',
       'breach',
       // The Irish provider duties checklist, which is neither an assessment

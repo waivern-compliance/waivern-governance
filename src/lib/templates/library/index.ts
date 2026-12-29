@@ -9,6 +9,7 @@ import {
   aiRiskImpact,
   aiTriage
 } from './ai-levels';
+import { AI_OBLIGATIONS } from './ai-obligations';
 import { AI_RISK } from './ai-risk';
 import { AI_SUPPLIER } from './ai-supplier';
 import { BREACH_SEVERITY } from './breach';
@@ -67,6 +68,7 @@ export const KIND_PROGRAMME: Partial<Record<TemplateKind, TemplateProgramme>> =
     screening: 'privacy',
     breach: 'privacy',
     ai_risk: 'ai',
+    ai_obligations: 'ai',
     cyber_essentials: 'cyber'
   };
 
@@ -89,6 +91,9 @@ export const AI_ASSESSMENT_NAMES: Record<
     professional: 'AI risk identification (NIST AI RMF)'
   }
 };
+
+/** The check of which laws and contracts already govern AI use (control S2). */
+export const AI_OBLIGATIONS_NAME = 'AI obligations check';
 
 /**
  * Templates Waivern ships and keeps current. A client may copy one and diverge,
@@ -308,6 +313,14 @@ export const SYSTEM_TEMPLATES: Array<{
     competenceLevel: 'basic',
     programme: 'ai',
     definition: aiRiskImpact('nist_ai_rmf')
+  },
+  {
+    kind: 'ai_obligations',
+    name: AI_OBLIGATIONS_NAME,
+    description:
+      'Which laws, contracts and insurance terms already govern how you use AI: privacy, hiring, decisions about people, claims, ownership of output and record-keeping. Asks about UK, EU and US law only where you have people there.',
+    programme: 'ai',
+    definition: AI_OBLIGATIONS
   },
   {
     kind: 'supplier_record',

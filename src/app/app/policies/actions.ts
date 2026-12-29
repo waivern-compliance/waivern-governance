@@ -5,8 +5,9 @@ import { redirect } from 'next/navigation';
 
 import { refusable, type EditResult } from '@/lib/edit-result';
 import { scopedEntityIds, type Capability } from '@/lib/rbac';
-import { requireCapability } from '@/lib/session';
+import { requireCapability, requireSession } from '@/lib/session';
 import {
+  acknowledgePolicy,
   createPolicy,
   decideVersion,
   draftVersion,
@@ -124,6 +125,51 @@ export async function createPolicyAction(
   return result;
 }
 
+/** The AI use policy (S3), with an outline to write it from. */
+export async function startAiUsePolicyAction(
+  _prev: EditResult,
+  formData: FormData
+): Promise<EditResult> {
+  return refusable(async () => {
+    const entityId = text(formData.get('entityId')) || null;
+    const active = await requireFor('record.write', entityId);
+    const policy = await createPolicy({
+      organisationId: active.membership.organisationId,
+      entityId,
+      title: 'AI use policy',
+      summary:
+        'What staff may and may not do with AI, and who to ask. Everybody it covers confirms they have read it.',
+      ownerId: active.userId,
+      kind: 'ai_use',
+      actor: actorOf(active)
+    });
+    revalidatePath('/app/policies');
+    redirect(`/app/policies/${policy.id}`);
+  });
+}
+
+/**
+ * Confirm having read a policy, for oneself. No capability: being covered by
+ * the policy is what is asked for, and the service checks it.
+ */
+export async function acknowledgePolicyAction(
+  id: string,
+  versionId: string
+): Promise<EditResult> {
+  return refusable(async () => {
+    const active = await requireSession();
+    await acknowledgePolicy({
+      policyId: id,
+      versionId,
+      organisationId: active.membership.organisationId,
+      userId: active.userId,
+      actor: actorOf(active)
+    });
+    revalidate(id);
+    revalidatePath('/app');
+  });
+}
+
 export async function updatePolicyAction(
   id: string,
   _prev: EditResult,
@@ -138,6 +184,7 @@ export async function updatePolicyAction(
       summary: text(formData.get('summary')) || null,
       ownerId: text(formData.get('ownerId')) || null,
       reviewIntervalMonths: months(formData.get('reviewIntervalMonths')),
+      kind: text(formData.get('kind')) === 'ai_use' ? 'ai_use' : null,
       actor: actorOf(active)
     });
     revalidate(id);

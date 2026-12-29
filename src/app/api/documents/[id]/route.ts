@@ -13,6 +13,7 @@ import {
   inDisclosureUnderReview,
   packDownloaded
 } from '@/services/dsar-disclosure';
+import { isTextToFollow } from '@/services/policies';
 
 export const dynamic = 'force-dynamic';
 
@@ -80,7 +81,14 @@ export async function GET(
           active.membership.organisationId,
           document
         )))
-    : can(active.membership.grants, 'record.read', entity);
+    : can(active.membership.grants, 'record.read', entity) ||
+      // The policy somebody is asked to confirm they have read.
+      (document.subjectType === 'policy' &&
+        (await isTextToFollow(
+          active.membership.organisationId,
+          document.id,
+          active.userId
+        )));
   if (!allowed) {
     return NextResponse.json(
       { error: 'Not part of your access' },

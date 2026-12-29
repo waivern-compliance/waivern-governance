@@ -16,5 +16,6 @@ export const TEMPLATE_KIND_LABEL: Record<TemplateKind, string> = {
   breach: 'Breach',
   eia: 'Equality impact',
   cyber_essentials: 'Cyber Essentials',
+  ai_obligations: 'AI obligations',
   custom: 'Custom'
 };

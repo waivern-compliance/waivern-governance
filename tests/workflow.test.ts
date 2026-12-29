@@ -786,6 +786,7 @@ describe('default workflows', () => {
   it('configures one workflow per assessment kind', () => {
     const kinds = DEFAULT_WORKFLOWS.map((w) => w.templateKind).sort();
     assert.deepEqual(kinds, [
+      'ai_obligations',
       'ai_risk',
       // The organisation's own templates and the Irish provider checklist.
       'custom',

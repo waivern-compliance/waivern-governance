@@ -26,6 +26,7 @@ const KIND_LABEL: Record<string, string> = {
   eia: 'Equality impact assessment',
   breach: 'Breach severity assessment',
   cyber_essentials: 'Cyber Essentials readiness',
+  ai_obligations: 'AI obligations check',
   custom: 'Custom template'
 } satisfies Record<TemplateKind, string>;
 

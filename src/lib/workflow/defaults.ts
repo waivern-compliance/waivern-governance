@@ -30,6 +30,7 @@ export const DEFAULT_WORKFLOWS: Array<{
     | 'supplier_record'
     | 'eia'
     | 'cyber_essentials'
+    | 'ai_obligations'
     | 'custom';
   name: string;
   stages: StageSpec[];
@@ -263,6 +264,20 @@ export const DEFAULT_WORKFLOWS: Array<{
         position: 1,
         name: 'Board or director sign-off',
         requiredRole: 'approver',
+        condition: { op: 'always' }
+      }
+    ]
+  },
+  {
+    // The approver is who the check is recorded as reviewed by, so one stage,
+    // for the people who answer for AI.
+    templateKind: 'ai_obligations',
+    name: 'AI obligations review',
+    stages: [
+      {
+        position: 1,
+        name: 'Obligations review',
+        requiredRole: 'ai_governance',
         condition: { op: 'always' }
       }
     ]

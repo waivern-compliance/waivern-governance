@@ -183,7 +183,7 @@ You are put in a stage based on what your registers hold, and you can switch. Sw
 
 ### For AI governance alone
 
-Where no entity is subject to UK or EU data protection law, the guide follows the AI governance programme instead: say which entities are covered, name who is accountable, set your AI risk appetite, publish the AI assessment, list your AI systems and their suppliers, and assess each one. Keeping it current covers intake, changes, testing, risks, incidents, reviews and exports. Nothing in it asks for a processing record, a DPIA or a statutory clock.
+Where no entity is subject to UK or EU data protection law, the guide follows the AI governance programme instead: say which entities are covered, name who is accountable, check which laws already apply, put an AI use policy in force, set your AI risk appetite, publish the AI assessment, list your AI systems and their suppliers, and assess each one. Keeping it current covers intake, changes, testing, risks, incidents, reviews and exports. Nothing in it asks for a processing record, a DPIA or a statutory clock.
 
 Under the NIST AI RMF each step shows the function it serves - Govern, Map, Measure or Manage - and cites the subcategory after the plain sentence. A last setup step asks you to set targets on the NIST AI RMF profile. The stage moves to 'Keeping it current' once an AI system has an approved assessment.
 
@@ -755,6 +755,14 @@ A policy starts with a draft version. Attach its text when you add the policy, a
 
 Approving a version puts the policy in force, supersedes the version before, and sets the next review from the interval. Once submitted, a version cannot be changed, and the file it names cannot be removed: it is what was decided. To change a policy, draft a new version and send it for approval again.
 
+### The AI use policy, and who has read it
+
+Start the AI use policy adds a policy with a Word outline attached: nine headings, from approved tools and data rules to reporting problems, each saying what to write. Write your own from it, attach the finished file and choose it as the version. The outline is not chosen for you, so it is not sent for approval by mistake. For a policy already on the register, open it and set its type to AI use policy under Change its details. There is one for the same people at a time: either one for every entity, or one for each. One imported as in force has no text here, so nobody is asked to confirm it until you draft a version, attach its text and have it approved.
+
+Once a version is in force, everybody the policy covers is asked on their home page to read it and confirm that they have. That includes contributors, who can open this policy and its file but nothing else on the register. A policy for one entity covers those with a role there or across the organisation. A new version asks everybody again, somebody who joins is asked when they first sign in, and somebody suspended is not counted. The policy page lists who has confirmed and who has not, and each confirmation is in the audit log and cannot be changed.
+
+For staff who do not use Govern, attach the list they signed to the policy. Where the AI obligations check says you have people in the EU, the page also says that the briefing counts towards the AI literacy measures of Article 4 of the EU AI Act.
+
 ### Reviews
 
 When a policy in force has been read again and still holds, its owner records the review, which moves the next review on. Policies past their review date show on the register, and once a month the privacy administrators are given one task naming how many.
@@ -765,7 +773,7 @@ A policy can be linked to the processing activities and AI systems it governs, o
 
 **See also:** Appropriate policy documents (Schedule 1) · Approving, returning and rejecting · The processing register (Article 30)
 
-<sub>Also searchable as: policy, policy register, information security policy, acceptable use, retention policy, policy approval, policy review</sub>
+<sub>Also searchable as: policy, policy register, information security policy, acceptable use, retention policy, policy approval, policy review, ai use policy, briefing, confirm, acknowledge, ai literacy</sub>
 
 ## Appropriate policy documents (Schedule 1)
 
@@ -2246,6 +2254,12 @@ The DPIA screening and the breach severity assessment serve the UK GDPR, the EU 
 
 Under EU law, check also the list of processing that needs a DPIA published by your lead or competent authority under Article 35(4): the CNIL's, for France.
 
+### The AI obligations check
+
+Which laws, contracts and insurance terms already govern how the organisation uses AI. It first asks where your customers, staff and job applicants are, then asks each topic once for each of the UK, the EU and the US you ticked, citing that place's law only: privacy, hiring and HR, decisions that seriously affect people, claims about AI, and who owns what AI produces. Contracts, insurance and record-keeping are asked once. The UK and the EU start ticked where the entity is under their data protection law; correct them if your people are elsewhere.
+
+The US references and those to the EU AI Act show the date they were last checked, because that law changes often. They are a place to start reading, not advice, and the check names no laws elsewhere in the world. Answer "Not sure" where you are, and say at the end what needs doing. Whoever approves the check is recorded as having reviewed it. It counts for 12 months.
+
 ### Equality impact assessments
 
 The equality impact assessment follows the public sector equality duty: impact on each of the nine protected characteristics in turn, then the duty's three aims, then a decision. An impact nobody has looked into scores almost as badly as an adverse one. Where AI is involved it asks whether performance was measured across groups, as the AI Playbook suggests. Start one from an AI system's page to tie it to the system.
@@ -2433,6 +2447,8 @@ To stay where the organisation is, pick the level it is at and choose Keep. Noth
 The assessment offered for a system: the triage at Starter, the risk and impact assessment at Basic, the full risk identification at GRC Professional, each written for the framework followed. The supplier questions follow the level too. Other levels' templates stay installed and are one click away in the library.
 
 The register's flags. At Starter and Basic a Tier 2 or Tier 3 system needs somebody named to review its output and a way to switch it off; supplier checks are asked of Tier 2 and Tier 3 only; monitoring, training and bias flags start at Basic; testing flags only at GRC Professional. Flags that come from UK law - automated decisions, transparency records, reported harm - are raised at every level.
+
+At Starter and Basic the guide has a step for the AI obligations check, done while one approved in the last 12 months exists, and one for the AI use policy, done once everybody with a role here is covered by one in force and has confirmed the current version. No other policy counts. Where your role cannot open or start one of these, the step says who to ask.
 
 The setup guide's steps, and, under NIST AI RMF, which subcategories the profile counts.
 

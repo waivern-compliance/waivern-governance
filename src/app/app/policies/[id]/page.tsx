@@ -7,17 +7,24 @@ import { EditForm } from '@/components/EditForm';
 import { ConfirmImported } from '@/components/imports/ConfirmImported';
 import { ImportedFrom } from '@/components/imports/ImportedFrom';
 import { NotPermitted } from '@/components/NotPermitted';
+import { Briefing } from '@/components/policies/Briefing';
 import { db, scoped } from '@/db/client';
 import { memberships, users } from '@/db/schema';
 import { can, canInScope } from '@/lib/rbac';
 import { savedKey } from '@/lib/saved-key';
 import { getActiveSession } from '@/lib/session';
+import { obligationsCheck } from '@/services/ai-obligations';
 import { documentsFor } from '@/services/documents';
 import { importSourceName } from '@/services/imports';
-import { loadPolicy, policyLinkOptions } from '@/services/policies';
+import {
+  loadPolicy,
+  policyBriefings,
+  policyLinkOptions
+} from '@/services/policies';
 
 import { inputClass, Label } from '../../requests/fields';
 import {
+  acknowledgePolicyAction,
   decideVersionAction,
   draftVersionAction,
   linkPolicyAction,
@@ -59,7 +66,48 @@ export default async function PolicyPage({
   if (!loaded) notFound();
   const { policy, entityName, ownerEmail, versions, activities, aiSystems } =
     loaded;
-  if (!can(grants, 'record.read', policy.entityId ?? undefined)) {
+  const briefing =
+    policy.kind === 'ai_use'
+      ? (await policyBriefings(org)).find((b) => b.policy.id === policy.id)
+      : undefined;
+  const mayRead = can(grants, 'record.read', policy.entityId ?? undefined);
+  const confirmation = briefing ? (
+    <Briefing
+      briefing={briefing}
+      viewerId={active.userId}
+      everyone={mayRead}
+      inEu={mayRead && (await obligationsCheck(org)).inEu}
+      confirm={acknowledgePolicyAction.bind(
+        null,
+        policy.id,
+        briefing.versionId
+      )}
+    />
+  ) : null;
+  // Somebody the policy covers is asked to follow it, so may read it, though
+  // not the rest of the register.
+  if (!mayRead && briefing?.covered.some((p) => p.id === active.userId)) {
+    return (
+      <main className="mx-auto max-w-3xl space-y-8 px-6 py-12">
+        <header className="space-y-2 border-b border-line pb-6">
+          <Link
+            href="/app"
+            className="text-xs text-ink-soft hover:text-brand"
+          >
+            ← {active.membership.organisationName}
+          </Link>
+          <h1 className="text-2xl font-semibold tracking-tight">
+            {policy.title}
+          </h1>
+          {policy.summary ? (
+            <p className="max-w-prose text-sm">{policy.summary}</p>
+          ) : null}
+        </header>
+        {confirmation}
+      </main>
+    );
+  }
+  if (!mayRead) {
     return (
       <NotPermitted
         what="This policy"
@@ -155,6 +203,15 @@ export default async function PolicyPage({
             ) : null
           }
         />
+      ) : null}
+
+      {confirmation}
+      {policy.kind === 'ai_use' && policy.status === 'in_force' && !briefing ? (
+        <p className="max-w-prose rounded border border-amber-700/50 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+          Nobody can be asked to confirm this policy yet, because no version of
+          it has been approved here. Draft one below, attach its text and have
+          it approved.
+        </p>
       ) : null}
 
       <section className="space-y-3">
@@ -560,6 +617,20 @@ export default async function PolicyPage({
                       {m.email}
                     </option>
                   ))}
+                </select>
+              </label>
+              <label className="block space-y-1">
+                <Label
+                  text="Type"
+                  hint="Everybody an AI use policy covers is asked to confirm each version."
+                />
+                <select
+                  name="kind"
+                  defaultValue={policy.kind ?? ''}
+                  className={inputClass}
+                >
+                  <option value="">Any other policy</option>
+                  <option value="ai_use">AI use policy</option>
                 </select>
               </label>
               <label className="block space-y-1">

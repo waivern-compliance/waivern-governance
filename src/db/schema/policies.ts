@@ -15,7 +15,7 @@ import type { SourceEvent } from '@/lib/import/types';
 import { jsonb } from '../jsonb';
 import { aiUseCases } from './ai';
 import { documents } from './documents';
-import { policyStatus, policyVersionStatus } from './enums';
+import { policyKind, policyStatus, policyVersionStatus } from './enums';
 import { importBatches, importSources } from './imports';
 import { processingActivities } from './integration';
 import { entities, organisations, users } from './tenancy';
@@ -41,6 +41,8 @@ export const policies = pgTable(
     }),
     reference: text('reference').notNull(),
     title: text('title').notNull(),
+    /** Set on a policy Govern treats specially. Null for every other one. */
+    kind: policyKind('kind'),
     /** What it is for, in a sentence or two. */
     summary: text('summary'),
     ownerId: uuid('owner_id').references(() => users.id, {
@@ -150,6 +152,42 @@ export const policyVersions = pgTable(
     uniqueIndex('policy_version_open')
       .on(t.policyId)
       .where(sql`${t.status} in ('draft', 'submitted')`)
+  ]
+);
+
+/**
+ * One person's confirmation that they have read a version of a policy.
+ *
+ * Against the version, not the policy, so a new version asks everybody again
+ * and the record still shows what each person had read before it. Who has yet
+ * to confirm is worked out from who belongs now, never stored: somebody who
+ * joins is asked without anything having to notice that they did.
+ */
+export const policyAcknowledgements = pgTable(
+  'policy_acknowledgement',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    organisationId: uuid('organisation_id')
+      .notNull()
+      .references(() => organisations.id, { onDelete: 'cascade' }),
+    policyId: uuid('policy_id')
+      .notNull()
+      .references(() => policies.id, { onDelete: 'cascade' }),
+    versionId: uuid('version_id')
+      .notNull()
+      .references(() => policyVersions.id, { onDelete: 'cascade' }),
+    userId: uuid('user_id').references(() => users.id, {
+      onDelete: 'set null'
+    }),
+    /** Kept when the account goes, as every other record of who did what. */
+    userLabel: text('user_label').notNull(),
+    acknowledgedAt: timestamp('acknowledged_at', { withTimezone: true })
+      .notNull()
+      .defaultNow()
+  },
+  (t) => [
+    uniqueIndex('policy_acknowledgement_once').on(t.versionId, t.userId),
+    index('policy_acknowledgement_policy_idx').on(t.policyId)
   ]
 );
 

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import {
   and,
   asc,
@@ -7,6 +8,7 @@ import {
   isNotNull,
   isNull,
   lte,
+  ne,
   or,
   sql
 } from 'drizzle-orm';
@@ -17,7 +19,9 @@ import {
   documents,
   entities,
   memberships,
+  organisations,
   policies,
+  policyAcknowledgements,
   policyActivities,
   policyAiSystems,
   policyVersions,
@@ -28,6 +32,10 @@ import {
 } from '@/db/schema';
 import { appendAuditEvent } from '@/lib/audit';
 import { addMonths } from '@/lib/dates';
+import {
+  AI_USE_POLICY_OUTLINE_NAME,
+  aiUsePolicyOutline
+} from '@/lib/documents/ai-use-policy-outline';
 import { nextReference } from '@/lib/references';
 
 import {
@@ -57,6 +65,7 @@ type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
 
 export type Policy = typeof policies.$inferSelect;
 export type PolicyVersion = typeof policyVersions.$inferSelect;
+export type PolicyKind = NonNullable<Policy['kind']>;
 export type PolicyLinkKind = 'activity' | 'ai_system';
 
 export class PolicyRefused extends Error {
@@ -185,6 +194,44 @@ async function taskEntity(tx: Tx, policy: Policy): Promise<string | null> {
   return entity?.id ?? null;
 }
 
+/**
+ * One AI use policy for the same people at a time: two in force would ask
+ * them to confirm two sets of rules. One for every entity covers each of
+ * them, so it and one for a single entity exclude each other. The
+ * organisation is locked, so two people starting one at once do not both
+ * succeed.
+ */
+async function refuseSecondAiUsePolicy(
+  tx: Tx,
+  organisationId: string,
+  entityId: string | null,
+  exceptId?: string
+) {
+  await tx
+    .select({ id: organisations.id })
+    .from(organisations)
+    .where(eq(organisations.id, organisationId))
+    .for('update');
+  const [other] = await tx
+    .select({ reference: policies.reference, title: policies.title })
+    .from(policies)
+    .where(
+      and(
+        eq(policies.organisationId, organisationId),
+        eq(policies.kind, 'ai_use'),
+        ne(policies.status, 'withdrawn'),
+        entityId
+          ? or(eq(policies.entityId, entityId), isNull(policies.entityId))
+          : undefined,
+        exceptId ? ne(policies.id, exceptId) : undefined
+      )
+    );
+  if (other)
+    throw new PolicyRefused(
+      `${other.reference} ${other.title} is already the AI use policy for some of the same people. Draft a new version of it, or withdraw it first.`
+    );
+}
+
 /** A file as it arrived from the form, before any check. */
 export type UploadedFile = {
   filename: string;
@@ -230,6 +277,10 @@ async function checkedText(input: {
  * A new policy, with its first version as a draft. Given its text, the file
  * is attached and chosen for that version in the same transaction, so the
  * draft is ready to submit without a second visit.
+ *
+ * An AI use policy also gets an outline to write from, attached but not chosen
+ * as the version's text: a version needs its text to be submitted, so the bare
+ * outline is not sent for approval by mistake.
  */
 export async function createPolicy(input: {
   organisationId: string;
@@ -239,6 +290,7 @@ export async function createPolicy(input: {
   ownerId?: string | null;
   reviewIntervalMonths?: number;
   versionLabel?: string;
+  kind?: PolicyKind | null;
   text?: UploadedFile | null;
   actor: Actor;
 }) {
@@ -251,12 +303,16 @@ export async function createPolicy(input: {
   const text = input.text
     ? await checkedText({ ...input, text: input.text })
     : null;
+  const outline =
+    input.kind === 'ai_use' && !text ? await aiUsePolicyOutline() : null;
   return withOrganisation(input.organisationId, () =>
     db.transaction(async (tx) => {
       if (input.entityId)
         await assertEntityIn(input.organisationId, input.entityId, tx);
       if (input.ownerId)
         await assertMemberOf(input.organisationId, input.ownerId, tx);
+      if (input.kind === 'ai_use')
+        await refuseSecondAiUsePolicy(tx, input.organisationId, input.entityId);
       const reference = await nextReference(
         tx,
         input.organisationId,
@@ -270,6 +326,7 @@ export async function createPolicy(input: {
           entityId: input.entityId,
           reference,
           title,
+          kind: input.kind ?? null,
           summary,
           ownerId: input.ownerId ?? null,
           reviewIntervalMonths
@@ -285,6 +342,24 @@ export async function createPolicy(input: {
             actor: input.actor
           })
         : null;
+      if (outline)
+        await insertDocument(tx, {
+          organisationId: input.organisationId,
+          entityId: input.entityId,
+          subjectType: 'policy',
+          subjectId: policy.id,
+          description: 'An outline to write the policy from',
+          file: {
+            filename: AI_USE_POLICY_OUTLINE_NAME,
+            contentType:
+              'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+            content: outline,
+            sha256: createHash('sha256').update(outline).digest('hex'),
+            // Made here, not uploaded, so there is nothing to scan.
+            scan: null
+          },
+          actor: input.actor
+        });
       const [version] = await tx
         .insert(policyVersions)
         .values({
@@ -305,6 +380,7 @@ export async function createPolicy(input: {
         after: {
           reference,
           title,
+          ...(policy.kind ? { kind: policy.kind } : {}),
           ownerId: policy.ownerId,
           reviewIntervalMonths,
           version: { id: version.id, label, documentId: version.documentId }
@@ -317,6 +393,7 @@ export async function createPolicy(input: {
 
 const AUDITED = [
   'title',
+  'kind',
   'summary',
   'ownerId',
   'reviewIntervalMonths'
@@ -330,6 +407,8 @@ export async function updatePolicy(input: {
   summary?: string | null;
   ownerId?: string | null;
   reviewIntervalMonths?: number;
+  /** Left as it is when not given. */
+  kind?: PolicyKind | null;
   actor: Actor;
 }) {
   const title = cleanTitle(input.title);
@@ -341,10 +420,19 @@ export async function updatePolicy(input: {
       refuseIfWithdrawn(before);
       if (input.ownerId)
         await assertMemberOf(input.organisationId, input.ownerId, tx);
+      const kind = input.kind === undefined ? before.kind : input.kind;
+      if (kind === 'ai_use' && before.kind !== 'ai_use')
+        await refuseSecondAiUsePolicy(
+          tx,
+          input.organisationId,
+          before.entityId,
+          before.id
+        );
       const [after] = await tx
         .update(policies)
         .set({
           title,
+          kind,
           summary,
           ownerId: input.ownerId ?? null,
           reviewIntervalMonths,
@@ -821,6 +909,263 @@ export async function withdrawPolicy(input: {
       });
       return after;
     })
+  );
+}
+
+/**
+ * Whose confirmation a policy needs: everybody who can sign in now and whom it
+ * covers. A policy for one entity covers those with a role there or across the
+ * organisation. Read afresh each time, so a joiner is asked, somebody
+ * suspended is not, and nothing has to keep a list in step. A trial's
+ * simulated colleagues never sign in, so are never asked.
+ */
+async function coveredBy(
+  reader: Tx | typeof db,
+  policy: Pick<Policy, 'organisationId' | 'entityId'>
+) {
+  return reader
+    .selectDistinct({ id: users.id, email: users.email, name: users.name })
+    .from(memberships)
+    .innerJoin(users, eq(users.id, memberships.userId))
+    .leftJoin(roleAssignments, eq(roleAssignments.membershipId, memberships.id))
+    .where(
+      and(
+        eq(memberships.organisationId, policy.organisationId),
+        eq(memberships.isActive, true),
+        eq(users.simulated, false),
+        policy.entityId
+          ? or(
+              eq(roleAssignments.scope, 'organisation'),
+              eq(roleAssignments.entityId, policy.entityId)
+            )
+          : undefined
+      )
+    )
+    .orderBy(asc(users.email));
+}
+
+/** The AI use policies in force, each with who has confirmed it and who has not. */
+export async function policyBriefings(organisationId: string) {
+  return withOrganisation(organisationId, async () => {
+    const inForce = await db
+      .select({
+        policy: policies,
+        versionId: policyVersions.id,
+        versionLabel: policyVersions.label,
+        documentId: policyVersions.documentId
+      })
+      .from(policies)
+      .innerJoin(
+        policyVersions,
+        and(
+          eq(policyVersions.policyId, policies.id),
+          eq(policyVersions.status, 'approved')
+        )
+      )
+      .where(
+        and(
+          eq(policies.organisationId, organisationId),
+          eq(policies.kind, 'ai_use'),
+          eq(policies.status, 'in_force')
+        )
+      )
+      .orderBy(asc(policies.reference));
+    return Promise.all(
+      inForce.map(async (row) => {
+        const [covered, confirmed] = await Promise.all([
+          coveredBy(db, row.policy),
+          db
+            .select({
+              userId: policyAcknowledgements.userId,
+              label: policyAcknowledgements.userLabel,
+              at: policyAcknowledgements.acknowledgedAt
+            })
+            .from(policyAcknowledgements)
+            .where(eq(policyAcknowledgements.versionId, row.versionId))
+            .orderBy(asc(policyAcknowledgements.acknowledgedAt))
+        ]);
+        const done = new Set(confirmed.map((c) => c.userId));
+        return {
+          ...row,
+          covered,
+          confirmed,
+          outstanding: covered.filter((p) => !done.has(p.id))
+        };
+      })
+    );
+  });
+}
+
+export type PolicyBriefing = Awaited<
+  ReturnType<typeof policyBriefings>
+>[number];
+
+/**
+ * People with a role here whom no AI use policy in force covers. Somebody
+ * with no role is left out: they belong to no entity a policy could be for.
+ */
+export async function peopleWithoutAiUsePolicy(organisationId: string) {
+  return withOrganisation(organisationId, async () => {
+    const briefings = await policyBriefings(organisationId);
+    const covered = new Set(
+      briefings.flatMap((b) => b.covered.map((p) => p.id))
+    );
+    const people = await db
+      .selectDistinct({ id: users.id })
+      .from(memberships)
+      .innerJoin(users, eq(users.id, memberships.userId))
+      .innerJoin(
+        roleAssignments,
+        eq(roleAssignments.membershipId, memberships.id)
+      )
+      .where(
+        and(
+          eq(memberships.organisationId, organisationId),
+          eq(memberships.isActive, true),
+          eq(users.simulated, false)
+        )
+      );
+    return people.filter((p) => !covered.has(p.id));
+  });
+}
+
+/**
+ * Whom an AI use policy could still be started for, by the same rule that
+ * refuses a second one: every entity while there is none at all, and each
+ * entity without one unless there is one for them all.
+ */
+export async function aiUsePolicyGaps(organisationId: string) {
+  return withOrganisation(organisationId, async () => {
+    const live = await aiUsePolicies(organisationId);
+    if (live.some((p) => p.entityId === null))
+      return { everyEntity: false, entities: [] };
+    const taken = new Set(live.map((p) => p.entityId));
+    const all = await db
+      .select({ id: entities.id, name: entities.name })
+      .from(entities)
+      .where(eq(entities.organisationId, organisationId))
+      .orderBy(asc(entities.name));
+    return {
+      everyEntity: live.length === 0,
+      entities: all.filter((e) => !taken.has(e.id))
+    };
+  });
+}
+
+/** The AI use policy to work on or read: in force, or else being written. */
+export async function aiUsePolicies(organisationId: string) {
+  return withOrganisation(organisationId, () =>
+    db
+      .select({
+        id: policies.id,
+        reference: policies.reference,
+        entityId: policies.entityId,
+        status: policies.status
+      })
+      .from(policies)
+      .where(
+        and(
+          eq(policies.organisationId, organisationId),
+          eq(policies.kind, 'ai_use'),
+          ne(policies.status, 'withdrawn')
+        )
+      )
+      // For every entity first, as the one most people are covered by.
+      .orderBy(sql`${policies.entityId} is not null`, asc(policies.reference))
+  );
+}
+
+/**
+ * Somebody has read the version in force and will follow it.
+ *
+ * The version they were shown is named, so a confirmation sent just after
+ * another version replaced it is refused rather than counted for rules they
+ * have not seen. Confirming twice changes nothing.
+ */
+export async function acknowledgePolicy(input: {
+  policyId: string;
+  versionId: string;
+  organisationId: string;
+  userId: string;
+  actor: Actor;
+}) {
+  return withOrganisation(input.organisationId, () =>
+    db.transaction(async (tx) => {
+      const policy = await policyForWrite(
+        tx,
+        input.organisationId,
+        input.policyId
+      );
+      if (policy.kind !== 'ai_use')
+        throw new PolicyRefused('Nobody is asked to confirm this policy.');
+      const [version] = await tx
+        .select({ id: policyVersions.id, label: policyVersions.label })
+        .from(policyVersions)
+        .where(
+          and(
+            eq(policyVersions.policyId, policy.id),
+            eq(policyVersions.status, 'approved')
+          )
+        );
+      if (!version || policy.status !== 'in_force')
+        throw new PolicyRefused('This policy is not in force.');
+      if (version.id !== input.versionId)
+        throw new PolicyRefused(
+          `Version ${version.label} has replaced the one you were reading. Reload the page and read that one.`
+        );
+      const covered = await coveredBy(tx, policy);
+      if (!covered.some((p) => p.id === input.userId))
+        throw new PolicyRefused('This policy does not cover you.');
+      const made = await tx
+        .insert(policyAcknowledgements)
+        .values({
+          organisationId: input.organisationId,
+          policyId: policy.id,
+          versionId: version.id,
+          userId: input.userId,
+          userLabel: input.actor.actorLabel
+        })
+        .onConflictDoNothing()
+        .returning({ id: policyAcknowledgements.id });
+      if (made.length === 0) return;
+      await appendAuditEvent(tx, {
+        ...input.actor,
+        organisationId: input.organisationId,
+        entityId: policy.entityId ?? undefined,
+        action: 'policy.acknowledged',
+        subjectType: 'policy',
+        subjectId: policy.id,
+        after: { version: { id: version.id, label: version.label } }
+      });
+    })
+  );
+}
+
+/** The policies in force that one person is asked to confirm and has not. */
+export async function policiesToConfirm(
+  organisationId: string,
+  userId: string
+) {
+  return (await policyBriefings(organisationId))
+    .filter((b) => b.outstanding.some((p) => p.id === userId))
+    .map((b) => ({
+      id: b.policy.id,
+      title: b.policy.title,
+      version: b.versionLabel
+    }));
+}
+
+/**
+ * Whether a file is the text of a policy this person is asked to follow. They
+ * may read that one file without being able to read the registers.
+ */
+export async function isTextToFollow(
+  organisationId: string,
+  documentId: string,
+  userId: string
+): Promise<boolean> {
+  return (await policyBriefings(organisationId)).some(
+    (b) => b.documentId === documentId && b.covered.some((p) => p.id === userId)
   );
 }
 

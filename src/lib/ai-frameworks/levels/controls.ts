@@ -67,7 +67,7 @@ export const CONTROLS: readonly Control[] = [
       'Know which laws and contracts already govern AI use: data protection, equality, consumer protection, employment, contracts and insurance.',
     evidence:
       'A completed obligations checklist, with the date and who reviewed it.',
-    href: '/app/policies',
+    href: '/app/assessments',
     dsit: 'AI Playbook principle 3: use AI lawfully, ethically and responsibly.'
   },
   {

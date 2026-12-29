@@ -129,6 +129,7 @@ describe('which shipped templates an organisation is shown', () => {
       [
         'AI risk assessment',
         'AI risk identification (NIST AI RMF)',
+        'AI obligations check',
         'AI supplier assessment',
         'Supplier due diligence (light)',
         'Supplier due diligence (full)'

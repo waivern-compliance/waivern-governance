@@ -12,11 +12,11 @@ import { ukLawApplies } from '@/lib/dpa2018/applies';
 import { can, scopedEntityIds, withheldByTrial } from '@/lib/rbac';
 import { getActiveSession, visibleEntityIds } from '@/lib/session';
 import { TRIAL_REFUSAL } from '@/lib/trial-rules';
-import { policyRegister } from '@/services/policies';
+import { aiUsePolicyGaps, policyRegister } from '@/services/policies';
 import { policyDocumentRegister } from '@/services/policy-documents';
 
 import { inputClass, Label } from '../requests/fields';
-import { createPolicyAction } from './actions';
+import { createPolicyAction, startAiUsePolicyAction } from './actions';
 
 const day = (d: Date) => d.toISOString().slice(0, 10);
 
@@ -76,6 +76,11 @@ export default async function PoliciesPage() {
           .filter((e) => uploadScope.includes(e.id))
           .map((e) => e.name);
   const writable = orgEntities.filter((e) => can(grants, 'record.write', e.id));
+  const gaps = await aiUsePolicyGaps(org);
+  const aiPolicyForEvery = gaps.everyEntity && organisationWide;
+  const aiPolicyFor = gaps.entities.filter((e) =>
+    can(grants, 'record.write', e.id)
+  );
   const current = rows.filter((r) => r.policy.status !== 'withdrawn');
   const withdrawn = rows.filter((r) => r.policy.status === 'withdrawn');
   // Appropriate policy documents are a UK law requirement.
@@ -101,6 +106,55 @@ export default async function PoliciesPage() {
       </header>
 
       <HelpLink topic="policies" />
+
+      {aiPolicyForEvery || aiPolicyFor.length > 0 ? (
+        <section
+          id="ai-use-policy"
+          className="space-y-3 rounded border border-brand/40 bg-surface p-4"
+        >
+          <h2 className="text-sm font-semibold">AI use policy</h2>
+          <p className="max-w-prose text-sm text-ink-soft">
+            What staff may and may not do with AI. It starts with an outline of
+            nine headings to write from. Once it is in force, everybody it
+            covers is asked to confirm they have read it.
+          </p>
+          <EditForm
+            action={startAiUsePolicyAction}
+            className="flex flex-wrap items-end gap-3"
+          >
+            <label className="block space-y-1">
+              <Label text="For" />
+              <select
+                name="entityId"
+                className={inputClass}
+                defaultValue={aiPolicyForEvery ? '' : aiPolicyFor[0]?.id}
+              >
+                {aiPolicyForEvery ? (
+                  <option value="">Every entity</option>
+                ) : null}
+                {aiPolicyFor.map((e) => (
+                  <option
+                    key={e.id}
+                    value={e.id}
+                  >
+                    {e.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <button
+              type="submit"
+              className="rounded border border-brand bg-brand px-4 py-2 text-sm font-medium text-white hover:opacity-90"
+            >
+              Start the AI use policy
+            </button>
+          </EditForm>
+          <p className="max-w-prose text-xs text-ink-soft">
+            Already have one listed here? Open it and, under Change its details,
+            set its type to AI use policy.
+          </p>
+        </section>
+      ) : null}
 
       {writable.length > 0 || organisationWide ? (
         <details className="rounded border border-line bg-surface">

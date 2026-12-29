@@ -234,7 +234,12 @@ const ROLE_CAPABILITIES: Record<AppRole, readonly Capability[]> = {
  * and splitting a kind's workflow between two owners would leave each stage
  * with nobody clearly answerable for it.
  */
-export const AI_LEAD_KINDS = ['ai_risk', 'supplier_record', 'eia'] as const;
+export const AI_LEAD_KINDS = [
+  'ai_risk',
+  'ai_obligations',
+  'supplier_record',
+  'eia'
+] as const;
 
 /** Capabilities that apply per template kind, and which roles hold them for only some kinds. */
 const KIND_CAPABILITIES: readonly Capability[] = [

@@ -228,6 +228,7 @@ export const TABLES: readonly TableRule[] = [
   own('policy_document'),
   own('policy'),
   own('policy_version'),
+  own('policy_acknowledgement'),
   own('policy_activity'),
   own('policy_ai_system'),
   own('sharing_agreement'),
