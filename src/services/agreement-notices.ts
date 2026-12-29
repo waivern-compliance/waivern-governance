@@ -13,9 +13,9 @@ import { appUrl } from '@/lib/app-url';
 import { appendAuditEvent } from '@/lib/audit';
 import { emailConfig, sendEmail, type EmailConfig } from '@/lib/email/resend';
 import {
+  AGREEMENT_KINDS,
   currentDocument,
   documentPath,
-  LEGAL_DOCUMENT_KINDS,
   type LegalDocument
 } from '@/lib/legal/documents';
 
@@ -150,7 +150,7 @@ export async function notifyAgreementChanges(
       .where(eq(organisations.id, organisationId));
     if (!org) return 0;
     let sent = 0;
-    for (const kind of LEGAL_DOCUMENT_KINDS) {
+    for (const kind of AGREEMENT_KINDS) {
       const doc = currentDocument(kind);
       if (!(await boundByEarlier(organisationId, doc))) continue;
       if (await alreadyNotified(organisationId, doc)) continue;

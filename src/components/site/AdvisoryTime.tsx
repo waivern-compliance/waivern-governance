@@ -2,6 +2,7 @@ import { CheckList } from '@/components/site/CheckList';
 import {
   ADVISORY_PRICES,
   ADVISORY_SECTION_ID,
+  ADVISORY_TERMS_PATH,
   BLOCK_HOURS,
   BLOCK_HOURS_CHARGED,
   EXPIRY_MONTHS,
@@ -126,7 +127,7 @@ export function AdvisoryTime({ offer }: { offer: AdvisoryOffer }) {
           for a refund at any time before then: we charge the hours you have
           used at the one-hour price and refund the rest.{' '}
           <a
-            href={offer.termsUrl}
+            href={ADVISORY_TERMS_PATH}
             target="_blank"
             rel="noopener noreferrer"
             className="text-brand underline underline-offset-2"

@@ -6,7 +6,9 @@ import { httpsUrl } from './https-url';
  *
  * Stripe payment links take the money and work out VAT, and send the buyer on
  * to book. Nothing about a purchase reaches this application, so the prices
- * here only describe what the payment links charge: change both together.
+ * here only describe what the payment links charge: change both together. The
+ * hours, expiry and refund rule are also in the expert time terms
+ * (`legal/documents.ts`).
  */
 
 export const BLOCK_HOURS = 6;
@@ -25,19 +27,20 @@ export const ADVISORY_PRICES = [
   { currency: 'EUR', symbol: '€', hour: 95 }
 ] as const;
 
+/** The terms buyers accept, in their current version. */
+export const ADVISORY_TERMS_PATH = '/legal/expert-time';
+
 /** The section of `/services` that sells it. */
 export const ADVISORY_SECTION_ID = 'book-time';
 
 export type AdvisoryOffer = {
   blockUrl: string;
   hourUrl: string;
-  termsUrl: string;
 };
 
 /**
- * What is on sale, or null for nothing. All three addresses are needed:
- * without the terms a buyer cannot see what they are agreeing to, and without
- * the single hour there is no price the block is a saving on.
+ * What is on sale, or null for nothing. Both addresses are needed: without the
+ * single hour there is no price the block is a saving on.
  */
 export function advisoryOffer(
   env: Record<string, string | undefined> = process.env
@@ -45,7 +48,6 @@ export function advisoryOffer(
   if (!waivernHosted(env)) return null;
   const blockUrl = httpsUrl(env.ADVISORY_BLOCK_URL);
   const hourUrl = httpsUrl(env.ADVISORY_HOUR_URL);
-  const termsUrl = httpsUrl(env.ADVISORY_TERMS_URL);
-  if (!blockUrl || !hourUrl || !termsUrl) return null;
-  return { blockUrl, hourUrl, termsUrl };
+  if (!blockUrl || !hourUrl) return null;
+  return { blockUrl, hourUrl };
 }

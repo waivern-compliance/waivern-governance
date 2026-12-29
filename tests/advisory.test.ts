@@ -3,25 +3,26 @@ import { describe, it } from 'node:test';
 
 import {
   ADVISORY_PRICES,
+  ADVISORY_TERMS_PATH,
   advisoryOffer,
   BLOCK_HOURS,
-  BLOCK_HOURS_CHARGED
+  BLOCK_HOURS_CHARGED,
+  EXPIRY_MONTHS
 } from '@/lib/advisory';
+import { currentDocument } from '@/lib/legal/documents';
 import { bookingUrl } from '@/lib/trial';
 
 const onSale = {
   WAIVERN_HOSTED: 'true',
   ADVISORY_BLOCK_URL: 'https://pay.example/block',
-  ADVISORY_HOUR_URL: 'https://pay.example/hour',
-  ADVISORY_TERMS_URL: 'https://example.com/terms'
+  ADVISORY_HOUR_URL: 'https://pay.example/hour'
 };
 
 describe('advisory time on sale', () => {
-  it('offers both purchases and their terms once all are configured', () => {
+  it('offers both purchases once both are configured', () => {
     assert.deepEqual(advisoryOffer(onSale), {
       blockUrl: 'https://pay.example/block',
-      hourUrl: 'https://pay.example/hour',
-      termsUrl: 'https://example.com/terms'
+      hourUrl: 'https://pay.example/hour'
     });
   });
 
@@ -29,11 +30,7 @@ describe('advisory time on sale', () => {
     assert.equal(advisoryOffer({ ...onSale, WAIVERN_HOSTED: undefined }), null);
   });
 
-  for (const name of [
-    'ADVISORY_BLOCK_URL',
-    'ADVISORY_HOUR_URL',
-    'ADVISORY_TERMS_URL'
-  ]) {
+  for (const name of ['ADVISORY_BLOCK_URL', 'ADVISORY_HOUR_URL']) {
     it(`sells nothing without a usable ${name}`, () => {
       for (const value of [
         undefined,
@@ -55,6 +52,39 @@ describe('advisory time on sale', () => {
       ADVISORY_PRICES.map((p) => `${p.symbol}${p.hour * BLOCK_HOURS_CHARGED}`),
       ['$500', '£400', '€475']
     );
+  });
+});
+
+describe('the expert time terms', () => {
+  const terms = currentDocument('expert-time');
+
+  it('are published where the services page links', () => {
+    assert.equal(ADVISORY_TERMS_PATH, `/legal/${terms.kind}`);
+  });
+
+  it('have no undecided wording', () => {
+    assert.doesNotMatch(terms.body, /\[[^\]]*\](?!\()/);
+    assert.doesNotMatch(terms.body, /draft/i);
+  });
+
+  it('state the expiry and refunds the services page describes', () => {
+    const paid = BLOCK_HOURS_CHARGED;
+    assert.ok(
+      terms.body.includes(`within ${EXPIRY_MONTHS} months of the date`)
+    );
+    for (let used = 1; used < paid; used++)
+      assert.ok(
+        terms.body.includes(
+          `| ${used} | ${paid - used}/${paid} of the price |`
+        ),
+        `the refund after ${used} hours`
+      );
+    assert.ok(terms.body.includes(`| ${paid} or more | Nothing |`));
+    assert.ok(terms.body.includes(`1/${BLOCK_HOURS} of the price`));
+  });
+
+  it('are named by the Terms of Service as covering paid time', () => {
+    assert.ok(currentDocument('terms').body.includes(ADVISORY_TERMS_PATH));
   });
 });
 
