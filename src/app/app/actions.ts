@@ -8,6 +8,7 @@ import { auth, loadMemberships } from '@/auth';
 import type { Persona } from '@/lib/persona';
 import { ORGANISATION_COOKIE, requireSession } from '@/lib/session';
 import { isTourOutcome } from '@/lib/tour/steps';
+import { hideAdvicePrompts } from '@/services/advice-prompts';
 import { setOwnGuidance, type Mode } from '@/services/guidance';
 import { setOwnPersona } from '@/services/persona';
 import { recordTourOutcome } from '@/services/tour';
@@ -28,6 +29,20 @@ export async function recordTourAction(outcome: unknown) {
     outcome
   });
   revalidatePath('/app');
+}
+
+/**
+ * Remember that the caller does not want offers of paid advice. Nothing is
+ * revalidated: the prompt has already gone from the page, and refreshing an
+ * assessment somebody is part way through is not worth it.
+ */
+export async function hideAdvicePromptsAction() {
+  const active = await requireSession();
+  await hideAdvicePrompts({
+    organisationId: active.membership.organisationId,
+    userId: active.userId,
+    actorLabel: active.email
+  });
 }
 
 export async function setGuidanceAction(mode: Mode) {

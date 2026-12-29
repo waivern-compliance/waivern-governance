@@ -1,0 +1,1 @@
+ALTER TABLE "app_user" ADD COLUMN "advice_prompts_hidden_at" timestamp with time zone;

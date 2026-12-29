@@ -117,6 +117,12 @@ It does not generate formatted documents. A rendered DPIA comes from the Waivern
 
 Start at Tasks. It is the only page that shows you what is actually waiting on you, and it is open to everybody - a task that names you is your business whether or not you can read anything else.
 
+### Paid advice from a person
+
+On Waivern's hosted service, when advice is on sale, whoever manages the organisation or gives out its roles has an Expert advice link at the top of every page. It opens the prices for time with a Waivern expert. The tool itself stays free, and nothing in it is held back for people who buy.
+
+The same offer is a single line on two screens: an impact assessment you can edit and submit, and an open subject access request you are answering as controller. It never depends on your answers, a rating or a deadline, and it is not shown in a trial. Choose Don't show these again and you will not see it on either.
+
 ### Telling us what you think
 
 The Feedback button in the bottom corner of every page sends a note to Waivern, who make the tool. It goes to us, not to your organisation's administrators. Text only, up to 4,000 characters; it cannot carry files.

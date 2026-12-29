@@ -41,6 +41,7 @@ import {
 } from '@/db/schema';
 import { currentDocument } from '@/lib/legal/documents';
 import * as access from '@/services/access';
+import * as advicePromptsSvc from '@/services/advice-prompts';
 import * as agreements from '@/services/agreements';
 import * as aiAssurance from '@/services/ai-assurance';
 import * as aiCompetence from '@/services/ai-competence';
@@ -5249,6 +5250,8 @@ const NOT_TENANT_SCOPED: Record<string, string> = {
     "a person's own choices about each kind of alert, held against their account, which belongs to no organisation",
   'member-email.alertChoicesFor':
     'a person reading their own choices about each kind of alert',
+  'advice-prompts.advicePromptsHiddenFor':
+    'a person reading their own choice from their user row, which belongs to no organisation',
   'tour.tourStateFor':
     'a person reading their own answer to the guided tour from their user row, which belongs to no organisation',
   'contributor-links.redeemContributorLink':
@@ -5631,6 +5634,23 @@ describe('the supplier review cycle', () => {
       .from(suppliers)
       .where(eq(suppliers.id, B.partner.id));
     assert.equal(theirs.next?.getTime(), reviewed.getTime());
+  });
+});
+
+describe('offers of paid advice', () => {
+  it("cannot be hidden for another organisation's member", async () => {
+    await assert.rejects(
+      advicePromptsSvc.hideAdvicePrompts({
+        organisationId: A.org.id,
+        userId: B.owner.user.id,
+        actorLabel: A.owner.user.email
+      }),
+      /No such person/
+    );
+    assert.equal(
+      await advicePromptsSvc.advicePromptsHiddenFor(B.owner.user.id),
+      false
+    );
   });
 });
 
