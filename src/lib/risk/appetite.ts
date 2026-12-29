@@ -3,6 +3,7 @@ import {
   categoryLabel,
   type AiFrameworkPack
 } from '@/lib/ai-frameworks';
+import { ACCURACY_CATEGORY } from '@/lib/ai-frameworks/nist-si-pack';
 
 import { generalCategory } from './general-categories';
 import { tierRank, type RiskTier } from './scale';
@@ -68,6 +69,9 @@ export function appetiteGuidanceFor(
   return (
     pack.appetiteGuidance[scope] ??
     generalCategory(scope)?.appetiteGuidance ??
+    (scope === ACCURACY_CATEGORY.value
+      ? ACCURACY_CATEGORY.appetiteGuidance
+      : undefined) ??
     {}
   );
 }

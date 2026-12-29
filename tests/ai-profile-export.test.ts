@@ -119,6 +119,7 @@ describe('GET /api/v1/export/ai-profile', () => {
     const { org, connection } = await organisation('Shape Org');
     await setProfileItem({
       organisationId: org.id,
+      edition: 'ai_rmf_1_0',
       code: 'MEASURE 2.11',
       current: 'partial',
       target: 'achieved',
@@ -127,6 +128,7 @@ describe('GET /api/v1/export/ai-profile', () => {
     });
     await setProfileItem({
       organisationId: org.id,
+      edition: 'ai_rmf_1_0',
       code: 'GOVERN 1.1',
       current: 'achieved',
       target: 'achieved',
@@ -227,6 +229,7 @@ describe('GET /api/v1/export/ai-profile', () => {
     const b = await organisation('Org B');
     await setProfileItem({
       organisationId: b.org.id,
+      edition: 'ai_rmf_1_0',
       code: 'GOVERN 1.6',
       current: 'achieved',
       target: 'achieved',

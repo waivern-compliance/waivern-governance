@@ -44,8 +44,9 @@ import {
 import { requireSession } from '@/lib/session';
 
 import { escalationStatus, LEVEL_DECISIONS } from './ai-competence';
-import { competenceLevelOf } from './ai-framework';
+import { competenceLevelOf, nistEditionOf } from './ai-framework';
 import { OPEN as OPEN_INCIDENTS } from './ai-incidents';
+import { frameworksRead } from './ai-profile';
 import { listRegister, type Gap } from './ai-register';
 import { programmeScope, type ProgrammeScope } from './programme-scope';
 import { EXPIRING_WITHIN_DAYS } from './third-party';
@@ -119,6 +120,7 @@ async function tally(organisationId: string) {
   const rows = async (query: Promise<Array<{ n: number }>>) =>
     (await query)[0]?.n ?? 0;
   const n = { n: count() };
+  const profileFrameworks = frameworksRead(await nistEditionOf(organisationId));
 
   const [
     entityCount,
@@ -411,7 +413,7 @@ async function tally(organisationId: string) {
       .where(
         and(
           eq(frameworkProfileItems.organisationId, organisationId),
-          eq(frameworkProfileItems.framework, 'nist_ai_rmf'),
+          inArray(frameworkProfileItems.framework, profileFrameworks),
           isNotNull(frameworkProfileItems.targetStatus)
         )
       ),

@@ -7,7 +7,16 @@ import { control, type ControlId } from '@/lib/ai-frameworks/levels/controls';
 import { COVERAGE_LABEL, inScope } from '@/lib/ai-frameworks/levels/coverage';
 import { LEVEL_LABEL } from '@/lib/ai-frameworks/levels/levels';
 import { trigger } from '@/lib/ai-frameworks/levels/triggers';
+import {
+  NIST_EDITIONS,
+  type NistEdition
+} from '@/lib/ai-frameworks/nist-editions';
 import { playbookFor } from '@/lib/ai-frameworks/nist-playbook';
+import {
+  DROPPED_FROM_AI_RMF,
+  meaningChanged,
+  SI_RMF_CHANGE_LABEL
+} from '@/lib/ai-frameworks/nist-si-rmf';
 import {
   isGap,
   PROFILE_STATUS_LABEL,
@@ -21,16 +30,22 @@ import { nistProfile, type ProfileRow } from '@/services/ai-profile';
 import { ProfileItemForm } from './ProfileItemForm';
 import { TargetsForLevel } from './TargetsForLevel';
 
-type View = 'scope' | 'all' | 'gaps' | 'unassessed';
+type View = 'scope' | 'all' | 'gaps' | 'unassessed' | 'confirm';
 
-/** A file download, not a page, so a plain link rather than client-side navigation. */
-const EXPORT = '/app/ai/profile/export';
+/** The profile's address, keeping what is on screen; `path` for the download beside it. */
+function hrefOf(params: { view?: View; edition?: NistEdition }, path = '') {
+  const query = new URLSearchParams(
+    Object.entries(params).filter(([, v]) => v !== undefined)
+  ).toString();
+  return `/app/ai/profile${path}${query ? `?${query}` : ''}`;
+}
 
 const VIEWS: Array<{ value: View; label: string }> = [
   { value: 'scope', label: 'In scope at this level' },
   { value: 'all', label: 'All 72' },
   { value: 'gaps', label: 'Short of target' },
-  { value: 'unassessed', label: 'Not assessed' }
+  { value: 'unassessed', label: 'Not assessed' },
+  { value: 'confirm', label: 'To confirm from AI RMF 1.0' }
 ];
 
 const statusText = (s: ProfileStatus | null, unset: string) =>
@@ -46,7 +61,7 @@ const statusText = (s: ProfileStatus | null, unset: string) =>
 export default async function ProfilePage({
   searchParams
 }: {
-  searchParams: Promise<{ view?: string }>;
+  searchParams: Promise<{ view?: string; edition?: string }>;
 }) {
   const active = await getActiveSession();
   if (!active) redirect('/sign-in');
@@ -58,9 +73,21 @@ export default async function ProfilePage({
       />
     );
   }
-  const mayEdit = mayEditAiProfile(active.membership.grants);
-  const { view: rawView } = await searchParams;
-  const profile = await nistProfile(active.membership.organisationId);
+  const { view: rawView, edition: rawEdition } = await searchParams;
+  const organisationId = active.membership.organisationId;
+  // Only an organisation on the draft has a second profile to look at: its
+  // own from 1.0. The draft is opted in to, not browsed from here.
+  const profile = await nistProfile(
+    organisationId,
+    rawEdition === 'ai_rmf_1_0' ? rawEdition : undefined
+  );
+  const { edition, inForce } = profile;
+  const isDraft = edition === 'si_rmf_2_0_draft';
+  const isPast = edition !== inForce;
+  // Read-only while the draft is on, so opting out finds 1.0 as it was.
+  const mayEdit = !isPast && mayEditAiProfile(active.membership.grants);
+  const asked = isPast ? edition : undefined;
+  const toConfirm = profile.rows.filter((r) => r.toConfirm).length;
   const lighter = profile.level !== 'professional';
   // At a lighter level the subcategories it claims towards come first; the
   // rest are one click away, each saying why it waits and what brings it in.
@@ -68,21 +95,27 @@ export default async function ProfilePage({
     rawView === 'gaps' ||
     rawView === 'unassessed' ||
     rawView === 'all' ||
+    (rawView === 'confirm' && isDraft) ||
     (rawView === 'scope' && lighter)
       ? rawView
       : lighter
         ? 'scope'
         : 'all';
-  const views = lighter ? VIEWS : VIEWS.filter((v) => v.value !== 'scope');
+  const views = VIEWS.filter(
+    (v) =>
+      (v.value !== 'scope' || lighter) && (v.value !== 'confirm' || isDraft)
+  );
   const defaultView: View = lighter ? 'scope' : 'all';
   const shown = (r: ProfileRow) =>
     view === 'gaps'
       ? isGap(r.current, r.target)
       : view === 'unassessed'
         ? r.current === null
-        : view === 'scope'
-          ? inScope(r.coverage.coverage)
-          : true;
+        : view === 'confirm'
+          ? r.toConfirm !== null
+          : view === 'scope'
+            ? inScope(r.coverage.coverage)
+            : true;
 
   const tally = lighter ? profile.scope.tally : profile.tally;
   const of = lighter ? profile.scope.count : 72;
@@ -99,10 +132,10 @@ export default async function ProfilePage({
         </Link>
         <div className="flex flex-wrap items-baseline justify-between gap-4">
           <h1 className="text-2xl font-semibold tracking-tight">
-            NIST AI RMF profile
+            {isDraft ? 'SI RMF 2.0 profile (draft)' : 'NIST AI RMF profile'}
           </h1>
           <a
-            href={EXPORT}
+            href={hrefOf({ edition: asked }, '/export')}
             download
             className="text-xs text-ink-soft hover:text-brand"
           >
@@ -110,16 +143,69 @@ export default async function ProfilePage({
           </a>
         </div>
         <p className="max-w-prose text-sm text-ink-soft">
-          Where the organisation stands against each of NIST AI RMF 1.0&rsquo;s
-          72 subcategories, and where it means to be: NIST&rsquo;s current and
-          target profiles, side by side, so the gap between them is what you
-          see. The evidence under each is what Govern already holds towards it.
-          It is counted, not judged; whether it meets the outcome is for you to
-          say.
+          Where the organisation stands against each of the 72 subcategories of
+          NIST {NIST_EDITIONS[edition].label}, and where it means to be:
+          NIST&rsquo;s current and target profiles, side by side, so the gap
+          between them is what you see. The evidence under each is what Govern
+          already holds towards it. It is counted, not judged; whether it meets
+          the outcome is for you to say.
         </p>
       </header>
 
       <HelpLink topic="ai-profile" />
+
+      {isDraft ? (
+        <section className="space-y-2 rounded border-l-2 border-amber-600 bg-amber-50 p-4 text-sm text-amber-950">
+          <p>
+            <strong>This is a draft NIST may change</strong> (
+            {NIST_EDITIONS[edition].publication}). AI RMF 1.0 remains
+            NIST&rsquo;s current version. &ldquo;SI&rdquo; is the draft&rsquo;s
+            term for the systems Govern calls AI.{' '}
+            <Link
+              href={hrefOf({ edition: 'ai_rmf_1_0' })}
+              className="underline"
+            >
+              See the AI RMF 1.0 profile
+            </Link>
+          </p>
+          {toConfirm ? (
+            <p>
+              {toConfirm === 1
+                ? '1 status from 1.0 waits to be confirmed, and does'
+                : `${toConfirm} statuses from 1.0 wait to be confirmed, and do`}{' '}
+              not count below until then. The draft asks for something different
+              there, so judge each against the new wording.
+            </p>
+          ) : null}
+          <details>
+            <summary className="cursor-pointer">
+              What the draft no longer covers
+            </summary>
+            <ul className="list-disc space-y-1 pl-5 pt-2">
+              {DROPPED_FROM_AI_RMF.map((d) => (
+                <li key={d}>{d}</li>
+              ))}
+            </ul>
+            <p className="pt-2">
+              Govern still asks about these, and UK law may still require them.
+              Which subcategories changed, and how, is Waivern&rsquo;s reading;
+              NIST has not published a comparison.
+            </p>
+          </details>
+        </section>
+      ) : null}
+      {isPast ? (
+        <p className="rounded border border-line bg-surface p-4 text-sm">
+          The AI RMF 1.0 profile, as it was when the SI RMF 2.0 draft was
+          switched on. It can be read but not changed while the draft is on.{' '}
+          <Link
+            href="/app/ai/profile"
+            className="underline hover:text-brand"
+          >
+            Back to the draft
+          </Link>
+        </p>
+      ) : null}
 
       {lighter ? (
         <section className="space-y-2 rounded border border-line bg-surface p-4 text-sm">
@@ -167,11 +253,10 @@ export default async function ProfilePage({
         {views.map((v) => (
           <Link
             key={v.value}
-            href={
-              v.value === defaultView
-                ? '/app/ai/profile'
-                : `/app/ai/profile?view=${v.value}`
-            }
+            href={hrefOf({
+              view: v.value === defaultView ? undefined : v.value,
+              edition: asked
+            })}
             aria-current={v.value === view ? 'page' : undefined}
             className={`rounded border px-3 py-1.5 ${v.value === view ? 'border-brand text-brand' : 'border-line hover:border-brand'}`}
           >
@@ -215,6 +300,7 @@ export default async function ProfilePage({
                   <span className="font-mono text-xs text-ink-soft">
                     {fn.fn} {c.category}
                   </span>{' '}
+                  {c.title ? `${c.title}. ` : ''}
                   {c.text}
                 </h3>
                 <ul className="divide-y divide-line rounded border border-line bg-surface">
@@ -222,6 +308,7 @@ export default async function ProfilePage({
                     <Row
                       key={r.id}
                       row={r}
+                      edition={edition}
                       mayEdit={mayEdit}
                       lighter={lighter}
                     />
@@ -235,6 +322,11 @@ export default async function ProfilePage({
 
       {tally.gaps === 0 && view === 'gaps' ? (
         <p className="text-sm text-ink-soft">Nothing is short of its target.</p>
+      ) : null}
+      {toConfirm === 0 && view === 'confirm' ? (
+        <p className="text-sm text-ink-soft">
+          Nothing is waiting to be confirmed.
+        </p>
       ) : null}
     </main>
   );
@@ -268,24 +360,34 @@ const controlName = (id: string) =>
 
 function Row({
   row,
+  edition,
   mayEdit,
   lighter
 }: {
   row: ProfileRow;
+  edition: NistEdition;
   mayEdit: boolean;
   lighter: boolean;
 }) {
   const playbook = playbookFor(row.id);
   const gap = isGap(row.current, row.target);
+  const { draft, toConfirm } = row;
+  const changed = draft !== null && meaningChanged(draft.change);
   const { coverage, controls, deferred } = row.coverage;
   return (
     <li className="space-y-3 px-4 py-3">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <p className="max-w-prose text-sm">
           <span className="font-mono text-xs font-medium">{row.id}</span>{' '}
+          {draft?.title ? <strong>{draft.title}. </strong> : null}
           {row.text}
         </p>
-        <span className="flex gap-2">
+        <span className="flex flex-wrap gap-2">
+          {changed ? (
+            <span className="rounded border border-line px-2 py-0.5 font-mono text-[11px] text-ink-soft">
+              changed from 1.0
+            </span>
+          ) : null}
           {lighter ? (
             <span
               className={`rounded border px-2 py-0.5 font-mono text-[11px] ${inScope(coverage) ? 'border-line text-ink-soft' : 'border-dashed border-line text-ink-soft'}`}
@@ -300,6 +402,13 @@ function Row({
           ) : null}
         </span>
       </div>
+
+      {draft && changed ? (
+        <p className="max-w-prose text-xs text-ink-soft">
+          <strong>{SI_RMF_CHANGE_LABEL[draft.change]}.</strong> {draft.asks}.
+          {draft.dropped ? ` No longer asked: ${draft.dropped}.` : ''}
+        </p>
+      ) : null}
 
       {lighter && controls.length ? (
         <p className="text-xs text-ink-soft">
@@ -333,12 +442,21 @@ function Row({
         </ul>
       ) : null}
 
+      {toConfirm ? (
+        <p className="rounded border-l-2 border-amber-600 bg-amber-50 px-3 py-2 text-xs text-amber-950">
+          {PROFILE_STATUS_LABEL[toConfirm]} under AI RMF 1.0, to confirm against
+          this wording.
+        </p>
+      ) : null}
+
       {mayEdit ? (
         <ProfileItemForm
+          edition={edition}
           code={row.id}
           current={row.current}
           target={row.target}
           notes={row.notes}
+          toConfirm={toConfirm}
         />
       ) : (
         <p className="text-sm">
@@ -359,9 +477,16 @@ function Row({
       {playbook ? (
         <details>
           <summary className="cursor-pointer text-xs text-brand">
-            What the NIST Playbook suggests ({playbook.actions.length} actions,{' '}
-            {playbook.documentation.length} questions)
+            What the NIST Playbook suggests{draft ? ' for AI RMF 1.0' : ''} (
+            {playbook.actions.length} actions, {playbook.documentation.length}{' '}
+            questions)
           </summary>
+          {changed ? (
+            <p className="pt-2 text-xs text-ink-soft">
+              Written for 1.0. This subcategory has changed since, so some of it
+              may not fit.
+            </p>
+          ) : null}
           <div className="grid gap-4 pt-2 text-xs text-ink-soft md:grid-cols-2">
             <div className="space-y-1">
               <p className="font-medium text-ink">Suggested actions</p>

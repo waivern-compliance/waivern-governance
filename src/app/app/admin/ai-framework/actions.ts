@@ -5,7 +5,7 @@ import { redirect } from 'next/navigation';
 
 import { isAiFramework } from '@/lib/ai-frameworks';
 import { isCompetenceLevel } from '@/lib/ai-frameworks/levels/levels';
-import { mayChooseAiFramework } from '@/lib/rbac';
+import { mayChooseAiFramework, mayChooseNistEdition } from '@/lib/rbac';
 import { NotPermitted, requireCapability } from '@/lib/session';
 import {
   CompetenceRefused,
@@ -17,6 +17,7 @@ import {
   FrameworkSwitchRefused,
   switchAiFramework
 } from '@/services/ai-framework-switch';
+import { NistEditionRefused, setNistEdition } from '@/services/nist-edition';
 
 import type { AdminResult } from '../actions';
 
@@ -55,6 +56,31 @@ export async function switchAiFrameworkAction(
     installed: String(done.installed.length)
   });
   redirect(`/app/admin/ai-framework?${outcome}`);
+}
+
+/** Switch the SI RMF 2.0 draft features on or off. */
+export async function setNistEditionAction(
+  to: string,
+  _prev: AdminResult
+): Promise<AdminResult> {
+  const active = await requireCapability('workflow.configure');
+  if (!mayChooseNistEdition(active.membership.grants))
+    throw new NotPermitted('workflow.configure');
+  try {
+    await setNistEdition({
+      organisationId: active.membership.organisationId,
+      to,
+      actor: actorOf(active)
+    });
+  } catch (error) {
+    if (error instanceof NistEditionRefused)
+      return { ok: false, message: error.message };
+    throw error;
+  }
+  revalidatePath('/app', 'layout');
+  redirect(
+    `/app/admin/ai-framework?${new URLSearchParams({ editionSet: to })}#edition`
+  );
 }
 
 export async function setCompetenceLevelAction(

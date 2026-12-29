@@ -1,10 +1,9 @@
-import {
-  GENERAL_CATEGORIES,
-  generalCategory
-} from '@/lib/risk/general-categories';
+import { GENERAL_CATEGORIES } from '@/lib/risk/general-categories';
 import type { TreatmentSuggestion } from '@/lib/risk/treatment-library';
 
+import type { NistEdition } from './nist-editions';
 import { NIST_AI_RMF } from './nist-pack';
+import { ACCURACY_CATEGORY, NIST_SI_RMF_DRAFT } from './nist-si-pack';
 import type { AiFrameworkId, AiFrameworkPack, RiskCategoryDef } from './types';
 import { UK_DSIT } from './uk-dsit';
 
@@ -31,18 +30,34 @@ export function isAiFramework(value: unknown): value is AiFrameworkId {
   return typeof value === 'string' && value in AI_FRAMEWORKS;
 }
 
-/** The pack for a stored value, or the default for one we do not know. */
-export function frameworkPack(id: string | null | undefined): AiFrameworkPack {
+/**
+ * The pack for a stored value, or the default for one we do not know: under
+ * NIST, the one for the edition the organisation works to.
+ */
+export function frameworkPack(
+  id: string | null | undefined,
+  nistEdition?: NistEdition
+): AiFrameworkPack {
+  if (id === 'nist_ai_rmf' && nistEdition === 'si_rmf_2_0_draft')
+    return NIST_SI_RMF_DRAFT;
   return isAiFramework(id)
     ? AI_FRAMEWORKS[id]
     : AI_FRAMEWORKS[DEFAULT_AI_FRAMEWORK];
 }
 
+/**
+ * Categories that bring their own treatments and source, rather than their
+ * framework's: the general ones, and the SI RMF 2.0 draft's. Known whether or
+ * not they are offered now, so a risk filed under the draft still reads after
+ * the organisation opts out of it.
+ */
+const SOURCED_CATEGORIES = [ACCURACY_CATEGORY, ...GENERAL_CATEGORIES];
+
 const ALL_CATEGORIES = new Map<string, RiskCategoryDef>([
   ...Object.values(AI_FRAMEWORKS).flatMap((p) =>
     p.categories.map((c) => [c.value, c] as const)
   ),
-  ...GENERAL_CATEGORIES.map((c) => [c.value, c] as const)
+  ...SOURCED_CATEGORIES.map((c) => [c.value, c] as const)
 ]);
 
 /** Every category Govern knows: each framework's, then those offered whatever the framework. */
@@ -80,7 +95,7 @@ type TreatmentSource = AiFrameworkPack['treatmentSource'];
 const SOURCES: ReadonlyArray<{
   treatments: readonly TreatmentSuggestion[];
   treatmentSource: TreatmentSource;
-}> = [...Object.values(AI_FRAMEWORKS), ...GENERAL_CATEGORIES];
+}> = [...Object.values(AI_FRAMEWORKS), ...SOURCED_CATEGORIES];
 
 /** Every treatment suggested anywhere, by key, so a chosen one is found after a switch. */
 const ALL_TREATMENTS = new Map(
@@ -101,7 +116,7 @@ export function sourceOfSuggestion(key: unknown): TreatmentSource | null {
 }
 
 /**
- * The treatments offered beside a risk, and where they come from: a general
+ * The treatments offered beside a risk, and where they come from: the
  * category's own, such as Cyber Essentials' for cyber security, or else the
  * organisation's framework's.
  */
@@ -109,8 +124,8 @@ export function treatmentsFor(
   category: string | null | undefined,
   pack: AiFrameworkPack
 ): { treatments: readonly TreatmentSuggestion[]; source: TreatmentSource } {
-  const general = generalCategory(category);
-  return general
-    ? { treatments: general.treatments, source: general.treatmentSource }
+  const own = SOURCED_CATEGORIES.find((c) => c.value === category);
+  return own
+    ? { treatments: own.treatments, source: own.treatmentSource }
     : { treatments: pack.treatments, source: pack.treatmentSource };
 }

@@ -1,5 +1,6 @@
 import Link from 'next/link';
 
+import { NIST_EDITIONS } from '@/lib/ai-frameworks/nist-editions';
 import { navFor } from '@/lib/nav';
 import { statusWords, type Persona } from '@/lib/persona';
 import { actingAs, can } from '@/lib/rbac';
@@ -223,7 +224,7 @@ export async function AiHome({
         />
       </Tiles>
 
-      {profile ? <ProfileStrip functions={profile} /> : null}
+      {profile ? <ProfileStrip {...profile} /> : null}
 
       <Panel
         title="Needs attention"
@@ -286,14 +287,21 @@ export async function AiHome({
  * nothing here is a score the platform made up.
  */
 function ProfileStrip({
+  edition,
   functions
-}: {
-  functions: Awaited<ReturnType<typeof nistProfileTally>>;
-}) {
+}: Awaited<ReturnType<typeof nistProfileTally>>) {
   return (
     <Panel
-      title="NIST AI RMF profile"
-      hint="Outcomes met in each function, and those short of your target."
+      title={
+        edition === 'ai_rmf_1_0'
+          ? 'NIST AI RMF profile'
+          : `NIST ${NIST_EDITIONS[edition].label} profile`
+      }
+      hint={
+        edition === 'ai_rmf_1_0'
+          ? 'Outcomes met in each function, and those short of your target.'
+          : 'Outcomes met in each function, and those short of your target. A status from AI RMF 1.0 counts once confirmed, where the draft changed its meaning.'
+      }
       action={{ href: '/app/ai/profile', label: 'Whole profile' }}
     >
       <Tiles>

@@ -6,8 +6,8 @@ import { exportNistProfile } from '@/services/ai-profile';
 
 export const dynamic = 'force-dynamic';
 
-/** The NIST AI RMF profile as a spreadsheet, for a board pack or the Portal. */
-export async function GET() {
+/** The NIST AI RMF profile as a spreadsheet, for a board pack or the Portal: `?edition=ai_rmf_1_0` for 1.0 while the draft is on. */
+export async function GET(request: Request) {
   const active = await getActiveSession();
   if (!active)
     return NextResponse.json({ error: 'Not signed in' }, { status: 401 });
@@ -18,9 +18,11 @@ export async function GET() {
     );
   }
 
+  const edition = new URL(request.url).searchParams.get('edition');
   const exported = await exportNistProfile({
     organisationId: active.membership.organisationId,
     organisationName: active.membership.organisationName,
+    edition: edition === 'ai_rmf_1_0' ? edition : undefined,
     actor: {
       actorKind: 'user',
       actorUserId: active.userId,

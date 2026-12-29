@@ -1226,6 +1226,20 @@
       "when": 1797433743060,
       "tag": "0174_ai_competence_level",
       "breakpoints": true
+    },
+    {
+      "idx": 175,
+      "version": "7",
+      "when": 1798546052813,
+      "tag": "0175_nist_edition",
+      "breakpoints": true
+    },
+    {
+      "idx": 176,
+      "version": "7",
+      "when": 1798546055740,
+      "tag": "0176_nist_edition_guard",
+      "breakpoints": true
     }
   ]
 }

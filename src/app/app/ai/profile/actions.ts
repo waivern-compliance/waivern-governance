@@ -15,6 +15,7 @@ export type ProfileResult = { ok: boolean; message: string } | null;
 const text = (v: FormDataEntryValue | null) => String(v ?? '').trim();
 
 export async function setProfileItemAction(
+  edition: string,
   code: string,
   _prev: ProfileResult,
   formData: FormData
@@ -26,6 +27,7 @@ export async function setProfileItemAction(
     const { changed } = await setProfileItem({
       organisationId: active.membership.organisationId,
       code,
+      edition,
       current: text(formData.get('current')) || null,
       target: text(formData.get('target')) || null,
       notes: text(formData.get('notes')) || null,

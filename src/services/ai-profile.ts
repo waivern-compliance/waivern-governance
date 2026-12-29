@@ -1,6 +1,6 @@
 import { and, count, eq, inArray, isNotNull } from 'drizzle-orm';
 
-import { db, withOrganisation } from '@/db/client';
+import { db, withOrganisation, type Db } from '@/db/client';
 import {
   aiAssuranceRecords,
   aiIncidents,
@@ -21,7 +21,6 @@ import {
 import { GOVERN_FEATURES_TO_NIST } from '@/lib/ai-frameworks/crosswalk';
 import {
   COVERAGE_LABEL,
-  coverageOf,
   inScope,
   suggestedTarget,
   type SubcategoryCoverage
@@ -30,14 +29,17 @@ import {
   LEVEL_LABEL,
   type CompetenceLevel
 } from '@/lib/ai-frameworks/levels/levels';
+import { subcategoryId } from '@/lib/ai-frameworks/nist-ai-rmf';
 import {
-  NIST_AI_RMF_SOURCE,
-  NIST_CATEGORIES,
-  NIST_FUNCTIONS,
-  NIST_SUBCATEGORIES,
-  nistSubcategory,
-  subcategoryId
-} from '@/lib/ai-frameworks/nist-ai-rmf';
+  isNistEdition,
+  NIST_EDITIONS,
+  type NistEdition
+} from '@/lib/ai-frameworks/nist-editions';
+import {
+  meaningChanged,
+  SI_RMF_CHANGE_LABEL,
+  type SiRmfChange
+} from '@/lib/ai-frameworks/nist-si-rmf';
 import {
   isGap,
   isProfileStatus,
@@ -49,7 +51,7 @@ import { appendAuditEvent } from '@/lib/audit';
 import { exportFilename, toCsv } from '@/lib/csv';
 import { isAiSupplierDefinition } from '@/lib/thirdparty/ai-procurement';
 
-import { competenceLevelOf } from './ai-framework';
+import { competenceLevelOf, nistEditionOf } from './ai-framework';
 import type { Actor } from './templates';
 
 /**
@@ -62,9 +64,88 @@ import type { Actor } from './templates';
  * systems on the register goes towards GOVERN 1.6, but whether that inventory
  * is "resourced according to organizational risk priorities" is for someone
  * to say.
+ *
+ * An organisation that opts in to the SI RMF 2.0 draft gets a second profile,
+ * kept apart from the first. It opens on what 1.0 holds: a status stands where
+ * the outcome means the same, and waits to be confirmed where it does not.
  */
 
-const FRAMEWORK = 'nist_ai_rmf';
+const PREVIOUS = NIST_EDITIONS.ai_rmf_1_0.profileFramework;
+
+type Stored = typeof frameworkProfileItems.$inferSelect;
+
+/** Where one outcome stands under an edition, and where that comes from. */
+type Standing = {
+  /** Its own row under this edition, if anybody has set one. */
+  own: Stored | null;
+  /** Whether that row says where the outcome stands, rather than only holding a target. */
+  judged: boolean;
+  current: ProfileStatus | null;
+  target: ProfileStatus | null;
+  notes: string | null;
+  /** The status 1.0 holds, where the draft's outcome means something else and nobody has judged it yet. */
+  toConfirm: ProfileStatus | null;
+  updatedByLabel: string | null;
+  updatedAt: Date | null;
+};
+
+/** The rows an edition's profile is read from: its own, and 1.0's beneath the draft's. */
+export const frameworksRead = (edition: NistEdition) => [
+  ...new Set([NIST_EDITIONS[edition].profileFramework, PREVIOUS])
+];
+
+function standings(
+  edition: NistEdition,
+  stored: readonly Stored[]
+): Map<string, Standing> {
+  const { profileFramework, subcategories, textEdition } =
+    NIST_EDITIONS[edition];
+  const find = (framework: string) =>
+    new Map(
+      stored.filter((i) => i.framework === framework).map((i) => [i.code, i])
+    );
+  const ownRows = find(profileFramework);
+  const earlierRows = find(PREVIOUS);
+  return new Map(
+    subcategories.map((s) => {
+      const code = subcategoryId(s);
+      const own = ownRows.get(code) ?? null;
+      const from = own ?? earlierRows.get(code) ?? null;
+      // A row that only holds a target names no text, so the status is still
+      // read from 1.0 and follows it if it changes there.
+      const judged = own !== null && own.edition === textEdition;
+      const status = judged ? own : (earlierRows.get(code) ?? null);
+      const changed = s.change !== undefined && meaningChanged(s.change);
+      const current =
+        !judged && changed ? null : (status?.currentStatus ?? null);
+      return [
+        code,
+        {
+          own,
+          judged,
+          current,
+          target: from?.targetStatus ?? null,
+          notes: status?.notes ?? null,
+          toConfirm:
+            changed && current === null
+              ? (earlierRows.get(code)?.currentStatus ?? null)
+              : null,
+          updatedByLabel: from?.updatedByLabel ?? null,
+          updatedAt: from?.updatedAt ?? null
+        }
+      ];
+    })
+  );
+}
+
+/** What the audit trail says of the text a change was made under: nothing for 1.0, as before there was a choice. */
+const editionMetadata = (edition: NistEdition) =>
+  edition === 'ai_rmf_1_0'
+    ? {}
+    : {
+        nistEdition: edition,
+        textEdition: NIST_EDITIONS[edition].textEdition
+      };
 
 export class ProfileRefused extends Error {}
 
@@ -250,6 +331,15 @@ export type ProfileRow = {
   current: ProfileStatus | null;
   target: ProfileStatus | null;
   notes: string | null;
+  /** The status under 1.0 that nobody has yet judged against the draft's wording. */
+  toConfirm: ProfileStatus | null;
+  /** The draft's title, and how its outcome compares with 1.0's. Null under 1.0. */
+  draft: {
+    title: string | null;
+    change: SiRmfChange;
+    asks: string | null;
+    dropped: string | null;
+  } | null;
   updatedBy: string | null;
   updatedAt: Date | null;
   evidence: Array<{ feature: string; label: string; count: number }>;
@@ -257,81 +347,115 @@ export type ProfileRow = {
   coverage: SubcategoryCoverage;
 };
 
-/** The whole profile, grouped by function and category, with a tally for each function. */
+function storedItems(
+  tx: Pick<Db, 'select'>,
+  organisationId: string,
+  edition: NistEdition
+) {
+  return tx
+    .select()
+    .from(frameworkProfileItems)
+    .where(
+      and(
+        eq(frameworkProfileItems.organisationId, organisationId),
+        inArray(frameworkProfileItems.framework, frameworksRead(edition))
+      )
+    );
+}
+
 /**
  * Where each function stands, without the evidence counts or the rows: what
  * the home page shows, read from the profile items alone so the home does not
  * pay for the whole profile page.
  */
 export async function nistProfileTally(organisationId: string) {
-  const level = await competenceLevelOf(organisationId);
+  const [level, edition] = await Promise.all([
+    competenceLevelOf(organisationId),
+    nistEditionOf(organisationId)
+  ]);
+  const { functions, subcategories, coverageOf } = NIST_EDITIONS[edition];
   return withOrganisation(organisationId, async () => {
-    const items = await db
-      .select({
-        code: frameworkProfileItems.code,
-        current: frameworkProfileItems.currentStatus,
-        target: frameworkProfileItems.targetStatus
-      })
-      .from(frameworkProfileItems)
-      .where(
-        and(
-          eq(frameworkProfileItems.organisationId, organisationId),
-          eq(frameworkProfileItems.framework, FRAMEWORK)
+    const standing = await standingsOf(db, organisationId, edition);
+    return {
+      edition,
+      functions: functions.map((f) => ({
+        fn: f.fn,
+        label: f.label,
+        // Against the level's scope: a Starter organisation is not shown the
+        // outcomes it has deferred as work it has not started.
+        tally: tally(
+          subcategories
+            .map(subcategoryId)
+            .filter(
+              (code) =>
+                code.startsWith(`${f.fn} `) &&
+                inScope(coverageOf(code, level).coverage)
+            )
+            .map((code) => standing.get(code)!)
         )
-      );
-    const byCode = new Map(items.map((i) => [i.code, i]));
-    return NIST_FUNCTIONS.map((f) => ({
-      fn: f.fn,
-      label: f.label,
-      // Against the level's scope: a Starter organisation is not shown the
-      // outcomes it has deferred as work it has not started.
-      tally: tally(
-        NIST_SUBCATEGORIES.filter(
-          (s) =>
-            s.fn === f.fn &&
-            inScope(coverageOf(subcategoryId(s), level).coverage)
-        ).map((s) => {
-          const item = byCode.get(subcategoryId(s));
-          return {
-            current: item?.current ?? null,
-            target: item?.target ?? null
-          };
-        })
-      )
-    }));
+      }))
+    };
   });
 }
 
-export async function nistProfile(organisationId: string) {
-  const level = await competenceLevelOf(organisationId);
+/** Where every outcome of an edition stands, inside the caller's transaction and organisation. */
+export async function standingsOf(
+  tx: Pick<Db, 'select'>,
+  organisationId: string,
+  edition: NistEdition
+) {
+  return standings(edition, await storedItems(tx, organisationId, edition));
+}
+
+/**
+ * The edition that may be asked for whichever is in force: 1.0, which the draft
+ * leaves readable. The draft is opted in to, so nobody reads it by asking.
+ */
+export type AskableEdition = Extract<NistEdition, 'ai_rmf_1_0'>;
+
+/**
+ * The whole profile, grouped by function and category, with a tally for each
+ * function: against the edition the organisation works to, or the one asked for.
+ */
+export async function nistProfile(
+  organisationId: string,
+  asked?: AskableEdition
+) {
+  const [level, inForce] = await Promise.all([
+    competenceLevelOf(organisationId),
+    nistEditionOf(organisationId)
+  ]);
+  const edition = asked ?? inForce;
+  const text = NIST_EDITIONS[edition];
   return withOrganisation(organisationId, async () => {
-    const [items, counts] = await Promise.all([
-      db
-        .select()
-        .from(frameworkProfileItems)
-        .where(
-          and(
-            eq(frameworkProfileItems.organisationId, organisationId),
-            eq(frameworkProfileItems.framework, FRAMEWORK)
-          )
-        ),
+    const [stored, counts] = await Promise.all([
+      storedItems(db, organisationId, edition),
       featureEvidence(organisationId)
     ]);
-    const byCode = new Map(items.map((i) => [i.code, i]));
+    const standing = standings(edition, stored);
 
-    const rows: ProfileRow[] = NIST_SUBCATEGORIES.map((s) => {
+    const rows: ProfileRow[] = text.subcategories.map((s) => {
       const id = subcategoryId(s);
-      const item = byCode.get(id);
+      const at = standing.get(id)!;
       return {
         id,
         fn: s.fn,
         category: s.category,
         text: s.text,
-        current: item?.currentStatus ?? null,
-        target: item?.targetStatus ?? null,
-        notes: item?.notes ?? null,
-        updatedBy: item?.updatedByLabel ?? null,
-        updatedAt: item?.updatedAt ?? null,
+        current: at.current,
+        target: at.target,
+        notes: at.notes,
+        toConfirm: at.toConfirm,
+        draft: s.change
+          ? {
+              title: s.title ?? null,
+              change: s.change,
+              asks: s.asks ?? null,
+              dropped: s.dropped ?? null
+            }
+          : null,
+        updatedBy: at.updatedByLabel,
+        updatedAt: at.updatedAt,
         evidence: GOVERN_FEATURES_TO_NIST.filter((f) =>
           f.subcategories.includes(id)
         ).map((f) => ({
@@ -339,19 +463,21 @@ export async function nistProfile(organisationId: string) {
           label: f.label,
           count: counts[f.feature] ?? 0
         })),
-        coverage: coverageOf(id, level)
+        coverage: text.coverageOf(id, level)
       };
     });
 
-    const functions = NIST_FUNCTIONS.map((f) => {
+    const functions = text.functions.map((f) => {
       const inFn = rows.filter((r) => r.fn === f.fn);
       return {
         ...f,
         tally: tally(inFn),
-        categories: NIST_CATEGORIES.filter((c) => c.fn === f.fn).map((c) => ({
-          ...c,
-          rows: inFn.filter((r) => r.category === c.category)
-        }))
+        categories: text.categories
+          .filter((c) => c.fn === f.fn)
+          .map((c) => ({
+            ...c,
+            rows: inFn.filter((r) => r.category === c.category)
+          }))
       };
     });
     const scoped = rows.filter((r) => inScope(r.coverage.coverage));
@@ -360,6 +486,8 @@ export async function nistProfile(organisationId: string) {
       tally: tally(rows),
       rows,
       level,
+      edition,
+      inForce,
       /** Against the subcategories the level claims towards. */
       scope: {
         count: scoped.length,
@@ -374,12 +502,18 @@ export async function nistProfile(organisationId: string) {
 export async function setProfileItem(input: {
   organisationId: string;
   code: string;
+  /** The edition the person was reading: a status means nothing against another text. */
+  edition: string;
   current: string | null;
   target: string | null;
   notes?: string | null;
   actor: Actor;
 }) {
-  if (!nistSubcategory(input.code))
+  const { edition } = input;
+  if (!isNistEdition(edition))
+    throw new ProfileRefused('No such edition of the framework.');
+  const text = NIST_EDITIONS[edition];
+  if (!text.subcategories.some((s) => subcategoryId(s) === input.code))
     throw new ProfileRefused('No such NIST AI RMF subcategory.');
   const current = input.current || null;
   const target = input.target || null;
@@ -393,27 +527,27 @@ export async function setProfileItem(input: {
 
   return withOrganisation(input.organisationId, () =>
     db.transaction(async (tx) => {
-      const [before] = await tx
-        .select()
-        .from(frameworkProfileItems)
-        .where(
-          and(
-            eq(frameworkProfileItems.organisationId, input.organisationId),
-            eq(frameworkProfileItems.framework, FRAMEWORK),
-            eq(frameworkProfileItems.code, input.code)
-          )
-        )
-        .for('update');
+      if ((await nistEditionOf(input.organisationId, tx)) !== edition)
+        throw new ProfileRefused(
+          'The organisation has changed which edition of the framework it works to since this page was opened. Reload it before saving.'
+        );
+      const at = standings(
+        edition,
+        await storedItems(tx, input.organisationId, edition).for('update')
+      ).get(input.code)!;
+      const before = at.own;
       const unchanged =
-        (before?.currentStatus ?? null) === current &&
-        (before?.targetStatus ?? null) === target &&
-        (before?.notes ?? null) === notes;
+        at.current === current && at.target === target && at.notes === notes;
       if (unchanged) return { changed: false };
 
+      // Saving only a target judges nothing, so a status showing from 1.0 is
+      // not copied into the draft's row as if somebody had.
+      const judged = at.judged || at.current !== current || at.notes !== notes;
       const values = {
-        currentStatus: current,
+        currentStatus: judged ? current : null,
         targetStatus: target,
-        notes,
+        notes: judged ? notes : null,
+        edition: judged ? text.textEdition : null,
         updatedByUserId: input.actor.actorUserId ?? null,
         updatedByLabel: input.actor.actorLabel,
         updatedAt: new Date()
@@ -428,7 +562,7 @@ export async function setProfileItem(input: {
             .insert(frameworkProfileItems)
             .values({
               organisationId: input.organisationId,
-              framework: FRAMEWORK,
+              framework: text.profileFramework,
               code: input.code,
               ...values
             })
@@ -447,7 +581,11 @@ export async function setProfileItem(input: {
               notes: before.notes
             }
           : null,
-        after: { code: input.code, current, target, notes }
+        after: { code: input.code, current, target, notes },
+        metadata: {
+          ...editionMetadata(edition),
+          ...(at.toConfirm ? { statusUnderAiRmf1: at.toConfirm } : {})
+        }
       });
       return { changed: true };
     })
@@ -461,9 +599,16 @@ export async function setProfileItem(input: {
 export async function exportNistProfile(input: {
   organisationId: string;
   organisationName: string;
+  /** The edition on screen, where it is not the one the organisation works to. */
+  edition?: AskableEdition;
   actor: Actor;
 }) {
-  const { rows } = await nistProfile(input.organisationId);
+  const { rows, edition } = await nistProfile(
+    input.organisationId,
+    input.edition
+  );
+  const { publication, dataset } = NIST_EDITIONS[edition];
+  const isDraft = edition === 'si_rmf_2_0_draft';
   const label = (s: ProfileStatus | null) =>
     s ? PROFILE_STATUS_LABEL[s] : 'Not assessed';
   const body = toCsv(
@@ -478,7 +623,15 @@ export async function exportNistProfile(input: {
       'Notes',
       'Evidence in Govern',
       'Updated by',
-      'Updated at'
+      'Updated at',
+      ...(isDraft
+        ? [
+            'Title',
+            'Compared with AI RMF 1.0',
+            'AI RMF 1.0 status to confirm',
+            'Edition'
+          ]
+        : [])
     ],
     rows.map((r) => [
       r.fn,
@@ -491,7 +644,15 @@ export async function exportNistProfile(input: {
       r.notes ?? '',
       r.evidence.map((e) => `${e.label}: ${e.count}`).join('; '),
       r.updatedBy ?? '',
-      r.updatedAt ? r.updatedAt.toISOString() : ''
+      r.updatedAt ? r.updatedAt.toISOString() : '',
+      ...(isDraft && r.draft
+        ? [
+            r.draft.title ?? '',
+            SI_RMF_CHANGE_LABEL[r.draft.change],
+            r.toConfirm ? PROFILE_STATUS_LABEL[r.toConfirm] : '',
+            publication
+          ]
+        : [])
     ])
   );
 
@@ -503,21 +664,14 @@ export async function exportNistProfile(input: {
         action: 'data.exported',
         subjectType: 'organisation',
         subjectId: input.organisationId,
-        after: {
-          dataset: 'nist-ai-rmf-profile',
-          format: 'csv',
-          rows: rows.length
-        }
+        after: { dataset, format: 'csv', rows: rows.length },
+        metadata: editionMetadata(edition)
       })
     )
   );
   return {
     body,
-    filename: exportFilename(
-      'nist-ai-rmf-profile',
-      input.organisationName,
-      new Date()
-    )
+    filename: exportFilename(dataset, input.organisationName, new Date())
   };
 }
 
@@ -526,7 +680,8 @@ export const PROFILE_EXPORT_VERSION = '1.1';
 
 /**
  * The profile for the Integration API (`GET /api/v1/export/ai-profile`), for
- * the Portal to write an AI RMF profile document from.
+ * the Portal to write an AI RMF profile document from. Always AI RMF 1.0, which
+ * the API promises, whichever edition the organisation works to.
  *
  * Recorded like the CSV download: the profile is people's own account of where
  * the organisation falls short, and who took it out of Govern belongs on the
@@ -537,7 +692,7 @@ export async function aiProfileExport(input: {
   actor: Actor;
 }) {
   const [profile, [org]] = await Promise.all([
-    nistProfile(input.organisationId),
+    nistProfile(input.organisationId, 'ai_rmf_1_0'),
     withOrganisation(input.organisationId, () =>
       db
         .select({
@@ -577,11 +732,11 @@ export async function aiProfileExport(input: {
       competenceLevel: profile.level
     },
     framework: {
-      id: FRAMEWORK,
+      id: NIST_EDITIONS.ai_rmf_1_0.profileFramework,
       name: 'NIST AI Risk Management Framework',
       edition: '1.0',
-      publication: 'NIST AI 100-1',
-      source: NIST_AI_RMF_SOURCE
+      publication: NIST_EDITIONS.ai_rmf_1_0.publication,
+      source: NIST_EDITIONS.ai_rmf_1_0.source
     },
     summary: { subcategories: profile.rows.length, ...profile.tally },
     functions: profile.functions.map((f) => ({
@@ -628,23 +783,19 @@ export async function setTargetsForLevel(input: {
         throw new ProfileRefused(
           'Targets are suggested only at Starter and Basic GRC competence. At GRC Professional, set each one.'
         );
-      const items = await tx
-        .select()
-        .from(frameworkProfileItems)
-        .where(
-          and(
-            eq(frameworkProfileItems.organisationId, input.organisationId),
-            eq(frameworkProfileItems.framework, FRAMEWORK)
-          )
-        )
-        .for('update');
-      const byCode = new Map(items.map((i) => [i.code, i]));
+      const edition = await nistEditionOf(input.organisationId, tx);
+      const text = NIST_EDITIONS[edition];
+      const standing = standings(
+        edition,
+        await storedItems(tx, input.organisationId, edition).for('update')
+      );
       let set = 0;
-      for (const s of NIST_SUBCATEGORIES) {
+      for (const s of text.subcategories) {
         const code = subcategoryId(s);
-        const target = suggestedTarget(coverageOf(code, level).coverage);
-        const before = byCode.get(code);
-        if (!target || before?.targetStatus) continue;
+        const target = suggestedTarget(text.coverageOf(code, level).coverage);
+        const at = standing.get(code)!;
+        const before = at.own;
+        if (!target || at.target) continue;
         const values = {
           targetStatus: target,
           updatedByUserId: input.actor.actorUserId ?? null,
@@ -661,7 +812,7 @@ export async function setTargetsForLevel(input: {
               .insert(frameworkProfileItems)
               .values({
                 organisationId: input.organisationId,
-                framework: FRAMEWORK,
+                framework: text.profileFramework,
                 code,
                 ...values
               })
@@ -681,13 +832,14 @@ export async function setTargetsForLevel(input: {
             : null,
           after: {
             code,
-            current: row.currentStatus,
+            current: at.current,
             target,
-            notes: row.notes
+            notes: at.notes
           },
           metadata: {
             reason: 'targets_for_level',
-            level: LEVEL_LABEL[level]
+            level: LEVEL_LABEL[level],
+            ...editionMetadata(edition)
           }
         });
         set += 1;

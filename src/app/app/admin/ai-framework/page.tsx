@@ -20,7 +20,7 @@ import {
   DECLARATION_LABEL,
   DECLARATIONS
 } from '@/lib/ai-frameworks/levels/triggers';
-import { can, mayChooseAiFramework } from '@/lib/rbac';
+import { can, mayChooseAiFramework, mayChooseNistEdition } from '@/lib/rbac';
 import { APPETITE_LEVEL_LABEL } from '@/lib/risk/appetite';
 import { getActiveSession } from '@/lib/session';
 import {
@@ -35,6 +35,7 @@ import { ConfirmLevel } from './ConfirmLevel';
 import { ConfirmSwitch } from './ConfirmSwitch';
 import { DeclarationsForm } from './DeclarationsForm';
 import { LevelChoiceForm } from './LevelChoiceForm';
+import { NistEditionSection } from './NistEditionSection';
 
 const label =
   'block text-xs font-medium uppercase tracking-wider text-ink-soft';
@@ -52,6 +53,8 @@ type Params = {
   refiled?: string;
   proposed?: string;
   installed?: string;
+  edition?: string;
+  editionSet?: string;
   level?: string;
   levelSet?: string;
   levelKept?: string;
@@ -86,6 +89,8 @@ export default async function AiFrameworkPage({
     refiled,
     proposed,
     installed,
+    edition,
+    editionSet,
     level,
     levelSet,
     levelKept
@@ -293,11 +298,28 @@ export default async function AiFrameworkPage({
             </p>
           </div>
 
-          <ConfirmSwitch
-            to={target}
-            label={AI_FRAMEWORKS[target].label}
-          />
+          {preview.refusal ? (
+            <p
+              role="status"
+              className="rounded border-l-2 border-amber-600 bg-amber-50 px-3 py-2 text-sm text-amber-950"
+            >
+              {preview.refusal}
+            </p>
+          ) : (
+            <ConfirmSwitch
+              to={target}
+              label={AI_FRAMEWORKS[target].label}
+            />
+          )}
         </section>
+      ) : null}
+      {current === 'nist_ai_rmf' ? (
+        <NistEditionSection
+          organisationId={organisationId}
+          mayChoose={mayChooseNistEdition(grants)}
+          asked={edition}
+          justSet={editionSet}
+        />
       ) : null}
       <section
         id="level"

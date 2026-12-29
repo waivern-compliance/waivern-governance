@@ -5,13 +5,11 @@ import { revalidatePath } from 'next/cache';
 import { scopedEntityIds, type Capability } from '@/lib/rbac';
 import {
   APPETITE_LEVELS,
-  isScope,
   SUGGESTED_TOLERANCE,
   type AppetiteLevel
 } from '@/lib/risk/appetite';
 import { TIER_ORDER, type RiskTier } from '@/lib/risk/scale';
 import { requireCapability } from '@/lib/session';
-import { aiFrameworkPackOf } from '@/services/ai-framework';
 import {
   AppetiteRefused,
   decideAppetite,
@@ -66,10 +64,6 @@ export async function proposeAppetiteAction(
   const scope = String(formData.get('scope') ?? '');
   const level = String(formData.get('level') ?? '') as AppetiteLevel;
   const tier = String(formData.get('toleratedTier') ?? '');
-  if (
-    !isScope(scope, await aiFrameworkPackOf(active.membership.organisationId))
-  )
-    return { ok: false, message: 'Choose a category.' };
   if (!APPETITE_LEVELS.includes(level))
     return { ok: false, message: 'Choose an appetite level.' };
 

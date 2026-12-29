@@ -4,11 +4,13 @@ import { redirect } from 'next/navigation';
 import { HelpLink } from '@/components/help/HelpLink';
 import { NotPermitted } from '@/components/NotPermitted';
 import { categoriesOffered } from '@/lib/ai-frameworks';
+import { ACCURACY_CATEGORY } from '@/lib/ai-frameworks/nist-si-pack';
 import { can, scopedEntityIds } from '@/lib/rbac';
 import {
   APPETITE_LEVEL_LABEL,
   APPETITE_LEVELS,
   appetiteGuidanceFor,
+  isScope,
   PLATFORM_TOLERANCE,
   scopeLabel,
   scopesFor,
@@ -49,8 +51,24 @@ export default async function AppetitePage() {
     aiFrameworkPackOf(active.membership.organisationId)
   ]);
   const summary: Record<string, string> = Object.fromEntries(
-    categoriesOffered(framework).map((c) => [c.value, c.summary])
+    [...categoriesOffered(framework), ACCURACY_CATEGORY].map((c) => [
+      c.value,
+      c.summary
+    ])
   );
+  // After opting out of the SI RMF 2.0 draft, whichever framework follows, an
+  // accuracy appetite in force can still be read and replaced when its review
+  // falls due, and one that was waiting can still be decided.
+  const scopes = scopesFor(framework);
+  if (
+    !scopes.includes(ACCURACY_CATEGORY.value) &&
+    rows.some(
+      (r) =>
+        r.category === ACCURACY_CATEGORY.value &&
+        (r.status === 'approved' || r.status === 'proposed')
+    )
+  )
+    scopes.push(ACCURACY_CATEGORY.value);
   const now = new Date();
 
   return (
@@ -74,7 +92,7 @@ export default async function AppetitePage() {
       <HelpLink topic="risk-appetite" />
 
       <ul className="space-y-3">
-        {scopesFor(framework).map((scope) => {
+        {scopes.map((scope) => {
           const forScope = rows.filter((r) => r.category === scope);
           const current = forScope.find((r) => r.status === 'approved') ?? null;
           const pending = forScope.find((r) => r.status === 'proposed') ?? null;
@@ -165,7 +183,9 @@ export default async function AppetitePage() {
                 ) : null}
               </div>
 
-              {mayPropose && !pending ? (
+              {mayPropose &&
+              !pending &&
+              (current || isScope(scope, framework)) ? (
                 <details className="border-t border-line">
                   <summary className="cursor-pointer px-4 py-2.5 text-sm">
                     {current ? 'Propose a change' : 'Propose an appetite'}

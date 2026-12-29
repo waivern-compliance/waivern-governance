@@ -29,6 +29,7 @@ import {
   aiFramework,
   appRole,
   guidanceMode,
+  nistEdition,
   organisationRequestStatus,
   persona,
   recordType,
@@ -58,6 +59,12 @@ export const organisations = pgTable('organisation', {
    * across the whole register. See `lib/ai-frameworks`.
    */
   aiFramework: aiFramework('ai_framework').notNull().default('uk_dsit'),
+  /**
+   * The edition of NIST's framework it works to while it follows NIST. The
+   * draft is opted in to, never moved to; a database check keeps it to
+   * organisations following NIST.
+   */
+  nistEdition: nistEdition('nist_edition').notNull().default('ai_rmf_1_0'),
   /**
    * How much AI governance it is set up to run (`lib/ai-frameworks/levels`).
    * Professional by default, so an organisation that never chose is asked for

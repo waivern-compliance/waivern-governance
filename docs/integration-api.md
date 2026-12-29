@@ -377,6 +377,10 @@ subcategories, where the organisation stands now, where it means to be, and
 what Govern holds towards it. It is what the Portal writes an "AI RMF profile"
 document from.
 
+It is always 1.0. An organisation can also work to NIST's draft of SI RMF 2.0,
+with a second profile kept apart; that one is not exported here, and statuses set
+while the draft is on do not change this one.
+
 It takes **no query parameters**, and refuses any it is given with `400`:
 
 - **No `entity`.** The profile is organisation-wide. An organisation sets one

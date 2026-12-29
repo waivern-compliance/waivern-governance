@@ -1,6 +1,7 @@
 import type { AiRiskCategory } from '@/lib/risk/categories';
 
 import type { TrustworthyCharacteristic } from './nist-ai-rmf';
+import { ACCURACY_CATEGORY } from './nist-si-pack';
 import type { AiFrameworkId } from './types';
 
 /**
@@ -232,5 +233,8 @@ export function refileCategory(
   if (!category) return null;
   if (to === 'nist_ai_rmf')
     return UK_TO_NIST_REFILE[category as AiRiskCategory] ?? null;
+  // From the SI RMF 2.0 draft. DSIT, like NIST before the draft, deals with
+  // accuracy as part of whether a system performs.
+  if (category === ACCURACY_CATEGORY.value) return 'technical_robustness';
   return NIST_TO_DSIT[category as TrustworthyCharacteristic] ?? null;
 }
