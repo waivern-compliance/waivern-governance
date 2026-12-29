@@ -14,7 +14,13 @@ import {
   templateVersions
 } from '@/db/schema';
 import { KINDS_FOR, type AssessableSubject } from '@/lib/assessment-subjects';
+import { refusable, type EditResult } from '@/lib/edit-result';
+import { canForKind } from '@/lib/rbac';
 import { requireCapability } from '@/lib/session';
+import {
+  obligationsEntity,
+  startObligationsCheck
+} from '@/services/ai-obligations';
 import { createAssessment } from '@/services/assessments';
 
 export async function startAssessment(formData: FormData) {
@@ -176,4 +182,32 @@ export async function startAssessmentFor(
 
   revalidatePath('/app/assessments');
   redirect(`/app/assessments/${assessment.id}`);
+}
+
+/** Start the AI obligations check, or open the one already under way. */
+export async function startObligationsCheckAction(
+  _prev: EditResult
+): Promise<EditResult> {
+  return refusable(async () => {
+    const session = await requireCapability('assessment.create');
+    const organisationId = session.membership.organisationId;
+    const entityId = await obligationsEntity(organisationId);
+    const active = await requireCapability('assessment.create', { entityId });
+    const grants = active.membership.grants;
+    const id = await startObligationsCheck({
+      organisationId,
+      entityId,
+      ownerId: active.userId,
+      mayInstall:
+        canForKind(grants, 'template.publish', 'ai_obligations') &&
+        canForKind(grants, 'workflow.configure', 'ai_obligations'),
+      actor: {
+        actorKind: 'user',
+        actorUserId: active.userId,
+        actorLabel: active.email
+      }
+    });
+    revalidatePath('/app/assessments');
+    redirect(`/app/assessments/${id}`);
+  });
 }

@@ -11,6 +11,7 @@ import {
   QuickLinks
 } from '@/components/home/homes';
 import { PersonaSwitcher } from '@/components/home/PersonaSwitcher';
+import { PoliciesToConfirm } from '@/components/policies/PoliciesToConfirm';
 import { Tour } from '@/components/tour/Tour';
 import { PERSONA_LABEL } from '@/lib/persona';
 import { isPlatformAdmin } from '@/lib/platform';
@@ -51,7 +52,8 @@ export default async function Home({
   const guidance = await guidanceFor({
     organisationId: active.membership.organisationId,
     chosen: active.membership.guidance ?? null,
-    scope
+    scope,
+    viewer: { userId: active.userId, grants: active.membership.grants }
   });
   // No first name here. The name field holds whatever an administrator typed —
   // often a job title — and "Here is what needs you, Engineering" is worse than
@@ -96,6 +98,11 @@ export default async function Home({
         steps={tourSteps(scope)}
         offer={offerTour(tour)}
         start={tourRequested(params.tour)}
+      />
+
+      <PoliciesToConfirm
+        organisationId={active.membership.organisationId}
+        userId={active.userId}
       />
 
       <Guide

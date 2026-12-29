@@ -47,6 +47,7 @@ import * as aiCompetence from '@/services/ai-competence';
 import * as aiIncidents from '@/services/ai-incidents';
 import * as aiIntake from '@/services/ai-intake';
 import * as aiLifecycle from '@/services/ai-lifecycle';
+import * as obligationsSvc from '@/services/ai-obligations';
 import * as aiRegister from '@/services/ai-register';
 import * as aiRiskProfile from '@/services/ai-risk-profile';
 import * as appetite from '@/services/appetite-in-force';
@@ -3455,6 +3456,28 @@ describe("changing another organisation's records", () => {
         })
     ],
     [
+      'startObligationsCheck',
+      () =>
+        obligationsSvc.startObligationsCheck({
+          organisationId: A.org.id,
+          entityId: B.entity.id,
+          ownerId: A.owner.user.id,
+          mayInstall: true,
+          actor: as()
+        })
+    ],
+    [
+      'acknowledgePolicy',
+      () =>
+        policiesSvc.acknowledgePolicy({
+          policyId: B.policy.id,
+          versionId: B.policyVersion.id,
+          organisationId: A.org.id,
+          userId: A.owner.user.id,
+          actor: as()
+        })
+    ],
+    [
       'updatePolicy',
       () =>
         policiesSvc.updatePolicy({
@@ -4826,6 +4849,35 @@ describe('lists', () => {
         [
           'policiesSvc.policyRegister',
           policiesSvc.policyRegister(o, null)
+        ] as const,
+        [
+          'policiesSvc.policyBriefings',
+          policiesSvc.policyBriefings(o)
+        ] as const,
+        ['policiesSvc.aiUsePolicies', policiesSvc.aiUsePolicies(o)] as const,
+        [
+          'policiesSvc.aiUsePolicyGaps',
+          policiesSvc.aiUsePolicyGaps(o)
+        ] as const,
+        [
+          'policiesSvc.peopleWithoutAiUsePolicy',
+          policiesSvc.peopleWithoutAiUsePolicy(o)
+        ] as const,
+        [
+          'policiesSvc.policiesToConfirm',
+          policiesSvc.policiesToConfirm(o, A.owner.user.id)
+        ] as const,
+        [
+          "policiesSvc.isTextToFollow B's file",
+          policiesSvc.isTextToFollow(o, B.document.id, A.owner.user.id)
+        ] as const,
+        [
+          'obligationsSvc.obligationsCheck',
+          obligationsSvc.obligationsCheck(o)
+        ] as const,
+        [
+          'obligationsSvc.obligationsEntity',
+          obligationsSvc.obligationsEntity(o)
         ] as const,
         [
           'policiesSvc.policiesDueForReview',

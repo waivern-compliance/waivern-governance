@@ -1240,6 +1240,20 @@
       "when": 1798546055740,
       "tag": "0176_nist_edition_guard",
       "breakpoints": true
+    },
+    {
+      "idx": 177,
+      "version": "7",
+      "when": 1798566068159,
+      "tag": "0177_ai_obligations_and_policy_briefing",
+      "breakpoints": true
+    },
+    {
+      "idx": 178,
+      "version": "7",
+      "when": 1798566070555,
+      "tag": "0178_policy_acknowledgement_guards",
+      "breakpoints": true
     }
   ]
 }

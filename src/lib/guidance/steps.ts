@@ -444,6 +444,10 @@ export const MAINTAIN: Step[] = [
   }
 ];
 
+/** Said beside the briefing once the obligations check puts people in the EU. */
+export const AI_LITERACY_NOTE =
+  'You have people in the EU, so this briefing also counts towards the AI literacy measures the EU AI Act asks for (Article 4).';
+
 export const STEPS: Record<Stage, Step[]> = {
   setup: SETUP,
   maintain: MAINTAIN
@@ -533,28 +537,41 @@ export const AI_SETUP: Step[] = [
       'it, because a small team may have nobody else, but it is worth knowing you are doing it.'
   },
   {
+    id: 'ai-obligations',
+    fn: 'GOVERN',
+    levels: ['starter', 'basic'],
+    title: 'Check which laws already apply to your AI use',
+    what:
+      'Answer a short check, once a year. It asks where your customers, staff and applicants ' +
+      'are, then about privacy, hiring, decisions that seriously affect people, claims about ' +
+      'AI, contracts, insurance, who owns what AI produces, and records. You can answer "Not ' +
+      'sure". An hour or two with an adviser helps most there.',
+    why:
+      'Few laws mention AI, but many already cover what it is used for, and which ones depends on ' +
+      'where the people it affects are (S2).',
+    finishedWhen:
+      'The check has been approved in the last 12 months. Whoever approves it is recorded as having reviewed it.',
+    href: '/app/assessments',
+    watchOut:
+      'Any use that could affect a decision about employment, credit, housing, insurance, ' +
+      'education, health care or legal services is Tier 3 from the start.'
+  },
+  {
     id: 'ai-policy',
     fn: 'GOVERN',
     levels: ['starter', 'basic'],
-    title: 'Check which laws already apply, and tell staff what is allowed',
+    title: 'Put an AI use policy in force and brief everyone',
     what:
-      'Once, ideally with an adviser for an hour or two, check what already governs your AI ' +
-      'use: UK GDPR and the Data Protection Act 2018, including the rules on decisions taken ' +
-      'solely by automated means; the Equality Act 2010 for anything used in hiring or HR; ' +
-      'consumer protection law on claims made to customers; customer contracts limiting data ' +
-      'use; insurance terms; and who owns what AI produces. Then put a one or two page AI use ' +
-      'policy in force: approved tools, data never to be entered, human review of output, when ' +
-      'to disclose AI use, and how to ask for a new tool. Brief everyone on it.',
+      'Write one or two pages from the outline: approved tools, data never to be entered, human ' +
+      'review of output, when to say AI was used, and how to ask for a new tool. Have somebody ' +
+      'else approve it. Everybody it covers is then asked, on their home page, to confirm they ' +
+      'have read it.',
     why:
-      'Being outside a regulated sector does not put AI outside the law (S2), and staff need to ' +
-      'know the rules before they use AI, not after (S3).',
+      'Staff need to know the rules before they use AI, not after, and you need to be able to ' +
+      'show that they did (S3).',
     finishedWhen:
-      'An AI use policy is in force, and the obligations check is recorded with who reviewed it.',
-    href: '/app/policies',
-    also: { href: '/app/training', label: 'Record who has been briefed' },
-    watchOut:
-      'Anything that could affect a decision about someone at work, or their money, housing, ' +
-      'health or education, is Tier 3 from the start.'
+      'Everybody is covered by an AI use policy in force, and has confirmed the current version. A new version, or somebody joining, opens this step again.',
+    href: '/app/policies'
   },
   {
     id: 'ai-appetite',

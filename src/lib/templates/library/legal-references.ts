@@ -1564,6 +1564,195 @@ const REFERENCES = [
     title: 'Internal procedures for access requests, and damages',
     url: 'https://www.irishstatutebook.ie/eli/2011/si/336/made/en/print',
     jurisdiction: 'IE'
+  },
+  // The AI obligations check (`ai-obligations.ts`). The US entries and the EU AI
+  // Act change often, so each says when it was last checked against its source.
+  {
+    code: 'uk.dmcc.s225',
+    regime: 'Digital Markets, Competition and Consumers Act 2024',
+    citation: 'Section 225',
+    title: 'Prohibition of unfair commercial practices',
+    url: 'https://www.legislation.gov.uk/ukpga/2024/13/section/225',
+    jurisdiction: 'UK'
+  },
+  {
+    code: 'uk.asa.cap',
+    regime: 'CAP Code',
+    citation: 'UK Code of Non-broadcast Advertising',
+    title: 'The advertising rules, including on misleading claims and proof',
+    url: 'https://www.asa.org.uk/codes-and-rulings/advertising-codes/non-broadcast-code.html',
+    jurisdiction: 'UK'
+  },
+  {
+    code: 'uk.cdpa.s9',
+    regime: 'Copyright, Designs and Patents Act 1988',
+    citation: 'Section 9',
+    title: 'Authorship of a work, including one that is computer-generated',
+    url: 'https://www.legislation.gov.uk/ukpga/1988/48/section/9',
+    jurisdiction: 'UK'
+  },
+  {
+    code: 'eu.aiact.art4',
+    regime: 'EU AI Act',
+    citation: 'Article 4, as amended by Regulation (EU) 2026/1744',
+    title:
+      'Measures to support the AI literacy of staff (checked 29 December 2026)',
+    url: 'https://eur-lex.europa.eu/eli/reg/2026/1744/oj/eng',
+    jurisdiction: 'EU'
+  },
+  {
+    code: 'eu.aiact.art50',
+    regime: 'EU AI Act',
+    citation: 'Article 50',
+    title:
+      'Telling people they are dealing with AI, or with content it made (checked 29 December 2026)',
+    url: 'https://eur-lex.europa.eu/eli/reg/2024/1689/oj/eng',
+    jurisdiction: 'EU'
+  },
+  {
+    code: 'eu.aiact.annex3',
+    regime: 'EU AI Act',
+    citation: 'Article 6(2) and Annex III',
+    title:
+      'High-risk uses, including employment, credit and education, from 2 December 2027 (checked 29 December 2026)',
+    url: 'https://eur-lex.europa.eu/eli/reg/2026/1744/oj/eng',
+    jurisdiction: 'EU'
+  },
+  {
+    code: 'eu.ucpd',
+    regime: 'Directive 2005/29/EC',
+    citation: 'Unfair Commercial Practices Directive',
+    title: 'Misleading and aggressive practices towards consumers',
+    url: 'https://eur-lex.europa.eu/eli/dir/2005/29/oj/eng',
+    jurisdiction: 'EU'
+  },
+  {
+    code: 'eu.dir2000-78',
+    regime: 'Directive 2000/78/EC',
+    citation: 'Employment Equality Directive',
+    title: 'Equal treatment in employment and occupation',
+    url: 'https://eur-lex.europa.eu/eli/dir/2000/78/oj/eng',
+    jurisdiction: 'EU'
+  },
+  {
+    code: 'us.states.privacy',
+    regime: 'US state law',
+    citation: 'State consumer privacy laws',
+    title: 'Which states have one, kept by the IAPP (checked 29 December 2026)',
+    url: 'https://iapp.org/resources/article/us-state-privacy-legislation-tracker/',
+    jurisdiction: 'US'
+  },
+  {
+    code: 'us.ca.admt',
+    regime: 'California',
+    citation: 'CCPA regulations on automated decision-making technology',
+    title:
+      'Notice, opt-out and access, to be met by 1 January 2027 (checked 29 December 2026)',
+    url: 'https://cppa.ca.gov/regulations/ccpa_updates.html',
+    jurisdiction: 'US'
+  },
+  {
+    code: 'us.title7',
+    regime: 'US federal law',
+    citation: 'Title VII, Civil Rights Act of 1964',
+    title: 'Discrimination in employment (checked 29 December 2026)',
+    url: 'https://www.eeoc.gov/statutes/title-vii-civil-rights-act-1964',
+    jurisdiction: 'US'
+  },
+  {
+    code: 'us.ada',
+    regime: 'US federal law',
+    citation: 'Americans with Disabilities Act of 1990, Title I',
+    title: 'Disability discrimination in employment (checked 29 December 2026)',
+    url: 'https://www.eeoc.gov/statutes/titles-i-and-v-americans-disabilities-act-1990-ada',
+    jurisdiction: 'US'
+  },
+  {
+    code: 'us.nyc.ll144',
+    regime: 'New York City',
+    citation: 'Local Law 144 of 2021',
+    title:
+      'Yearly bias audit of, and notice about, automated hiring tools (checked 29 December 2026)',
+    url: 'https://www.nyc.gov/site/dca/about/automated-employment-decision-tools.page',
+    jurisdiction: 'US'
+  },
+  {
+    code: 'us.il.hb3773',
+    regime: 'Illinois',
+    citation: 'House Bill 3773 (Illinois Human Rights Act)',
+    title:
+      'Discrimination by, and notice of, AI in employment, from 1 January 2026 (checked 29 December 2026)',
+    url: 'https://www.ebglaw.com/workforce-bulletin/illinois-prohibits-discriminatory-artificial-intelligence-in-employment-decisions',
+    jurisdiction: 'US'
+  },
+  {
+    code: 'us.ca.crd-ads',
+    regime: 'California',
+    citation: 'Civil Rights Council regulations on automated-decision systems',
+    title:
+      'Discrimination by automated tools in employment, from 1 October 2025 (checked 29 December 2026)',
+    url: 'https://calcivilrights.ca.gov/2025/06/30/civil-rights-council-secures-approval-for-regulations-to-protect-against-employment-discrimination-related-to-artificial-intelligence/',
+    jurisdiction: 'US'
+  },
+  {
+    code: 'us.co.sb26-189',
+    regime: 'Colorado',
+    citation: 'Senate Bill 26-189',
+    title:
+      'Notice, explanation and human review of automated decisions, from 1 January 2027. It replaced the Colorado AI Act; a federal court paused enforcement in April 2026, so check whether it still is (checked 29 December 2026)',
+    url: 'https://leg.colorado.gov/bills/sb26-189',
+    jurisdiction: 'US'
+  },
+  {
+    code: 'us.tx.hb149',
+    regime: 'Texas',
+    citation: 'House Bill 149 (Responsible AI Governance Act)',
+    title:
+      'AI intended to discriminate unlawfully, among other uses, from 1 January 2026 (checked 29 December 2026)',
+    url: 'https://capitol.texas.gov/BillLookup/History.aspx?LegSess=89R&Bill=HB149',
+    jurisdiction: 'US'
+  },
+  {
+    code: 'us.ecoa',
+    regime: 'US federal law',
+    citation: 'Equal Credit Opportunity Act',
+    title: 'Discrimination in lending (checked 29 December 2026)',
+    url: 'https://www.justice.gov/crt/equal-credit-opportunity-act-3',
+    jurisdiction: 'US'
+  },
+  {
+    code: 'us.fcra',
+    regime: 'US federal law',
+    citation: 'Fair Credit Reporting Act',
+    title:
+      'Decisions made on consumer reports, and telling people of an adverse one (checked 29 December 2026)',
+    url: 'https://www.ftc.gov/legal-library/browse/statutes/fair-credit-reporting-act',
+    jurisdiction: 'US'
+  },
+  {
+    code: 'us.fha',
+    regime: 'US federal law',
+    citation: 'Fair Housing Act',
+    title: 'Discrimination in housing (checked 29 December 2026)',
+    url: 'https://www.justice.gov/crt/fair-housing-act-1',
+    jurisdiction: 'US'
+  },
+  {
+    code: 'us.ftc.act5',
+    regime: 'US federal law',
+    citation: 'Federal Trade Commission Act, Section 5',
+    title: 'Unfair or deceptive acts or practices (checked 29 December 2026)',
+    url: 'https://www.ftc.gov/legal-library/browse/statutes/federal-trade-commission-act',
+    jurisdiction: 'US'
+  },
+  {
+    code: 'us.copyright.ai',
+    regime: 'US Copyright Office',
+    citation: 'Copyright and Artificial Intelligence',
+    title:
+      'Whether output created with generative AI can be protected (Part 2) (checked 29 December 2026)',
+    url: 'https://www.copyright.gov/ai/',
+    jurisdiction: 'US'
   }
 ] as const;
 

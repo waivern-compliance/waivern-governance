@@ -197,6 +197,13 @@ export const templateKind = pgEnum('template_kind', [
    * score, and the scheme is one an organisation takes up, not a legal duty.
    */
   'cyber_essentials',
+  /**
+   * Which existing laws, contracts and insurance terms already govern the
+   * organisation's use of AI (control S2). About the organisation rather than
+   * one system, and a kind of its own so the guide can tell it has been done
+   * whatever it was titled.
+   */
+  'ai_obligations',
   'custom'
 ]);
 
@@ -743,6 +750,12 @@ export const taskType = pgEnum('task_type', [
   /** A proposed risk appetite is waiting for somebody other than its author to sign it off. */
   'appetite_approval'
 ]);
+
+/**
+ * Policies Govern treats specially. The AI use policy (control S3) is the one
+ * everybody it covers confirms they have read, version by version.
+ */
+export const policyKind = pgEnum('policy_kind', ['ai_use']);
 
 /** Where a policy stands: drafted, in force, or withdrawn and kept. */
 export const policyStatus = pgEnum('policy_status', [

@@ -25,11 +25,16 @@ import {
   type AnswerProblem
 } from '@/lib/templates/answers';
 import {
+  countriesUnder,
+  OBLIGATIONS_WHERE
+} from '@/lib/templates/library/ai-obligations';
+import {
   evaluate,
   questionsOf,
   type Answers,
   type AnswerValue
 } from '@/lib/templates/logic';
+import type { TemplateDefinition } from '@/lib/templates/schema';
 import { score } from '@/lib/templates/scoring';
 
 import type { Actor } from './templates';
@@ -52,6 +57,7 @@ const REFERENCE_PREFIX: Record<string, string> = {
   eia: 'EIA',
   breach: 'BR',
   cyber_essentials: 'CER',
+  ai_obligations: 'AIO',
   custom: 'ASMT'
 };
 
@@ -90,6 +96,34 @@ export class SubmissionIncomplete extends Error {
         .join('. ')}.`
     );
   }
+}
+
+/**
+ * What a new assessment starts with already answered: for the AI obligations
+ * check, the countries whose data protection law its entity is under. A
+ * starting point to correct, never the answer: customers may be elsewhere.
+ */
+async function startingAnswers(
+  tx: Parameters<Parameters<typeof db.transaction>[0]>[0],
+  kind: string,
+  definition: TemplateDefinition,
+  entityId: string
+): Promise<Answers> {
+  if (kind !== 'ai_obligations') return {};
+  // A copy the organisation has rewritten may no longer ask it.
+  const asked = definition.schema.sections.some((s) =>
+    s.questions.some((q) => q.key === OBLIGATIONS_WHERE)
+  );
+  if (!asked) return {};
+  const [entity] = await tx
+    .select({
+      dataProtectionLaw: entities.dataProtectionLaw,
+      dataProtectionLawApplies: entities.dataProtectionLawApplies
+    })
+    .from(entities)
+    .where(eq(entities.id, entityId));
+  const countries = entity ? countriesUnder(entity) : [];
+  return countries.length > 0 ? { [OBLIGATIONS_WHERE]: countries } : {};
 }
 
 export async function createAssessment(input: {
@@ -187,6 +221,21 @@ export async function createAssessment(input: {
           status: 'draft'
         })
         .returning();
+      const prefilled = await startingAnswers(
+        tx,
+        version.template.kind,
+        version.version.definition,
+        input.entityId
+      );
+      if (Object.keys(prefilled).length > 0)
+        await tx.insert(assessmentAnswers).values(
+          Object.entries(prefilled).map(([questionKey, value]) => ({
+            assessmentId: assessment.id,
+            questionKey,
+            value,
+            answeredByLabel: "Taken from the entity's data protection law"
+          }))
+        );
 
       await appendAuditEvent(tx, {
         ...input.actor,
@@ -199,7 +248,8 @@ export async function createAssessment(input: {
           reference,
           title: assessment.title,
           template: version.template.name,
-          templateVersion: version.version.version
+          templateVersion: version.version.version,
+          ...(Object.keys(prefilled).length > 0 ? { prefilled } : {})
         }
       });
 

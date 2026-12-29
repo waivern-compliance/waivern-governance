@@ -38,6 +38,7 @@ const STARTABLE: readonly TemplateKind[] = [
   'supplier_record',
   'eia',
   'breach',
+  'ai_obligations',
   'custom'
 ];
 

@@ -26,7 +26,6 @@ import {
   frameworkProfileItems,
   memberships,
   organisations,
-  policies,
   processingActivities,
   riskAppetites,
   roleAssignments,
@@ -36,18 +35,27 @@ import {
   templateVersions
 } from '@/db/schema';
 import {
+  AI_LITERACY_NOTE,
   PROGRAMME_STEPS,
   type Programme,
   type Stage,
   type Step
 } from '@/lib/guidance/steps';
+import { can, canInScope, type Grant } from '@/lib/rbac';
 import { requireSession } from '@/lib/session';
 
 import { escalationStatus, LEVEL_DECISIONS } from './ai-competence';
 import { competenceLevelOf, nistEditionOf } from './ai-framework';
 import { OPEN as OPEN_INCIDENTS } from './ai-incidents';
+import { obligationsCheck } from './ai-obligations';
 import { frameworksRead } from './ai-profile';
 import { listRegister, type Gap } from './ai-register';
+import {
+  aiUsePolicies,
+  aiUsePolicyGaps,
+  peopleWithoutAiUsePolicy,
+  policyBriefings
+} from './policies';
 import { programmeScope, type ProgrammeScope } from './programme-scope';
 import { EXPIRING_WITHIN_DAYS } from './third-party';
 import { OPEN_TASK } from './workflow';
@@ -64,8 +72,23 @@ import { OPEN_TASK } from './workflow';
 
 export type Mode = 'off' | Stage;
 
+/**
+ * Where a step's button goes, and what it says: a screen, or, for the
+ * obligations check, starting one.
+ */
+export type StepButton =
+  { label: string; href: string } | { label: string; start: 'ai-obligations' };
+
+/** Who the guide is for, so that it offers them only what they may use. */
+export type GuidanceViewer = { userId: string; grants: readonly Grant[] };
+
 export type StepState = Step & {
   done: boolean;
+  button: StepButton;
+  /** Said instead of the button, to somebody it would only refuse. */
+  ask?: string;
+  /** Something true of this organisation that bears on the step. */
+  note?: string;
   /** What was counted, said in the words of the step rather than as a number. */
   measure: string;
 };
@@ -147,7 +170,11 @@ async function tally(organisationId: string) {
     profileTargets,
     intakeWaiting,
     openIncidents,
-    policiesInForce,
+    obligations,
+    aiPolicies,
+    briefings,
+    uncoveredPeople,
+    policyGaps,
     lighter,
     aiLeads,
     levelSet
@@ -439,17 +466,11 @@ async function tally(organisationId: string) {
           )
         )
     ),
-    rows(
-      db
-        .select(n)
-        .from(policies)
-        .where(
-          and(
-            eq(policies.organisationId, organisationId),
-            eq(policies.status, 'in_force')
-          )
-        )
-    ),
+    obligationsCheck(organisationId, now),
+    aiUsePolicies(organisationId),
+    policyBriefings(organisationId),
+    peopleWithoutAiUsePolicy(organisationId),
+    aiUsePolicyGaps(organisationId),
     // What the register flags, so the step and the register agree: S8 and S9
     // are asked of Tier 2 and Tier 3 systems only, and only below GRC
     // Professional, where the step is shown.
@@ -520,7 +541,11 @@ async function tally(organisationId: string) {
       .size,
     intakeWaiting,
     openIncidents,
-    policiesInForce,
+    obligations,
+    aiPolicies,
+    briefings,
+    withoutPolicy: uncoveredPeople.length,
+    policyGaps,
     aiWithoutOversight: lighter.withoutOversight,
     triggersMet: lighter.triggersMet,
     aiLeads,
@@ -657,11 +682,13 @@ function measure(step: Step, t: Tally): { done: boolean; measure: string } {
           ? `${plural(t.people, 'person', 'people')} with access, an AI governance lead among them`
           : 'nobody is an AI governance lead yet'
       };
-    case 'ai-policy':
+    case 'ai-obligations':
       return {
-        done: t.policiesInForce > 0,
-        measure: `${plural(t.policiesInForce, 'policy', 'policies')} in force`
+        done: t.obligations.approved?.current ?? false,
+        measure: obligationsMeasure(t.obligations)
       };
+    case 'ai-policy':
+      return policyMeasure(t);
     case 'ai-triage':
       return {
         done: t.aiActive > 0 && t.aiAssessed >= t.aiActive,
@@ -735,6 +762,127 @@ function measure(step: Step, t: Tally): { done: boolean; measure: string } {
   }
 }
 
+const day = (d: Date) => d.toISOString().slice(0, 10);
+
+function obligationsMeasure({ open, approved }: Tally['obligations']): string {
+  const reviewed = approved
+    ? `reviewed${approved.reviewedBy ? ` by ${approved.reviewedBy}` : ''} on ${day(approved.reviewedAt)}`
+    : null;
+  if (reviewed && approved?.current) return reviewed;
+  if (open)
+    return open.status === 'in_review' ? 'waiting for approval' : 'under way';
+  return reviewed ? `last ${reviewed}, over a year ago` : 'not started';
+}
+
+/**
+ * Done when everybody is covered and has confirmed every policy covering
+ * them. People are counted once each, however many entities they work for.
+ */
+function policyMeasure(t: Tally): { done: boolean; measure: string } {
+  const covered = new Set(
+    t.briefings.flatMap((b) => b.covered.map((p) => p.id))
+  );
+  const outstanding = new Set(
+    t.briefings.flatMap((b) => b.outstanding.map((p) => p.id))
+  );
+  const uncovered = t.withoutPolicy
+    ? `; ${plural(t.withoutPolicy, 'person', 'people')} not covered by one`
+    : '';
+  if (t.briefings.length)
+    return {
+      // Nobody covered is nobody briefed.
+      done: covered.size > 0 && outstanding.size === 0 && t.withoutPolicy === 0,
+      measure: `in force; ${covered.size - outstanding.size} of ${plural(covered.size, 'person', 'people')} confirmed${uncovered}`
+    };
+  return {
+    done: false,
+    measure: t.aiPolicies.some((p) => p.status === 'in_force')
+      ? // Brought in from another platform, without its text.
+        'in force, but no version of it is approved here'
+      : t.aiPolicies.length
+        ? 'started, not yet in force'
+        : 'not started'
+  };
+}
+
+const CANNOT_START =
+  'Your role here cannot start this. Ask an owner or an AI governance lead to.';
+const CANNOT_OPEN =
+  'Your role here cannot open this. Ask an owner or an AI governance lead about it.';
+
+type Offer = Pick<StepState, 'button' | 'ask'>;
+
+const offer = (button: StepButton, allowed: boolean, ask: string): Offer =>
+  allowed ? { button } : { button, ask };
+
+/**
+ * The button for a step, named for what it opens where that depends on what
+ * exists, or who to ask where it would refuse the person reading.
+ */
+function offerFor(step: Step, t: Tally, viewer?: GuidanceViewer): Offer {
+  if (step.id === 'ai-obligations') return obligationsOffer(t, viewer);
+  if (step.id === 'ai-policy') return policyOffer(t, viewer);
+  return { button: { label: 'Go there', href: step.href } };
+}
+
+function obligationsOffer(
+  { obligations: { open, approved, recordedUnder } }: Tally,
+  viewer?: GuidanceViewer
+): Offer {
+  const go = open ?? (approved?.current ? approved : null);
+  if (go)
+    return offer(
+      {
+        label: 'Open the obligations check',
+        href: `/app/assessments/${go.id}`
+      },
+      !viewer ||
+        can(viewer.grants, 'record.read', go.entityId) ||
+        can(viewer.grants, 'assessment.answer', go.entityId),
+      CANNOT_OPEN
+    );
+  return offer(
+    { label: 'Start the obligations check', start: 'ai-obligations' },
+    !viewer ||
+      can(viewer.grants, 'assessment.create', recordedUnder ?? undefined),
+    CANNOT_START
+  );
+}
+
+function policyOffer(t: Tally, viewer?: GuidanceViewer): Offer {
+  const { everyEntity, entities: without } = t.policyGaps;
+  // The one holding the step up: waiting for people, or not finished.
+  const waiting = t.briefings.find((b) => b.outstanding.length > 0)?.policy.id;
+  const unfinished = t.aiPolicies.find(
+    (p) => !t.briefings.some((b) => b.policy.id === p.id)
+  )?.id;
+  const startable = everyEntity || (t.withoutPolicy > 0 && without.length > 0);
+  const id =
+    waiting ?? unfinished ?? (startable ? undefined : t.aiPolicies[0]?.id);
+  if (!id)
+    return offer(
+      {
+        label: 'Start the AI use policy',
+        href: '/app/policies#ai-use-policy'
+      },
+      !viewer ||
+        (everyEntity && canInScope(viewer.grants, 'record.write', null)) ||
+        without.some((e) => can(viewer.grants, 'record.write', e.id)),
+      CANNOT_START
+    );
+  const entityId = t.aiPolicies.find((p) => p.id === id)?.entityId;
+  return offer(
+    { label: 'Go to the AI use policy', href: `/app/policies/${id}` },
+    !viewer ||
+      can(viewer.grants, 'record.read', entityId ?? undefined) ||
+      t.briefings.some(
+        (b) =>
+          b.policy.id === id && b.covered.some((p) => p.id === viewer.userId)
+      ),
+    CANNOT_OPEN
+  );
+}
+
 /**
  * Which stage an organisation is in, when nobody has said.
  *
@@ -759,6 +907,8 @@ export async function guidanceFor(input: {
   chosen: Mode | null;
   /** Passed by a page that has already worked it out. */
   scope?: ProgrammeScope;
+  /** Left out, every button is offered. */
+  viewer?: GuidanceViewer;
 }): Promise<Guidance> {
   return withOrganisation(input.organisationId, async () => {
     const [t, scope] = await Promise.all([
@@ -784,7 +934,14 @@ export async function guidanceFor(input: {
           !step.levels ||
           step.levels.includes(scope.competenceLevel)
       )
-      .map((step) => ({ ...step, ...measure(step, t) }));
+      .map((step) => ({
+        ...step,
+        ...measure(step, t),
+        ...offerFor(step, t, input.viewer),
+        ...(step.id === 'ai-policy' && t.obligations.inEu
+          ? { note: AI_LITERACY_NOTE }
+          : {})
+      }));
 
     return {
       programme,

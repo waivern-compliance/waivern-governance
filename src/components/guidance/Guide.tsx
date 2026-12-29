@@ -4,6 +4,8 @@ import { useTransition } from 'react';
 import Link from 'next/link';
 
 import { setGuidanceAction } from '@/app/app/actions';
+import { startObligationsCheckAction } from '@/app/app/assessments/actions';
+import { EditForm } from '@/components/EditForm';
 import {
   FUNCTION_LABEL,
   STAGE_BLURB,
@@ -140,9 +142,14 @@ export function Guide({
                     {step.watchOut}
                   </p>
                 ) : null}
-                {askInstead[step.id] ? (
+                {step.note ? (
+                  <p className="max-w-prose text-xs text-ink-soft">
+                    {step.note}
+                  </p>
+                ) : null}
+                {(askInstead[step.id] ?? step.ask) ? (
                   <p className="max-w-prose rounded border border-line bg-surface px-3 py-2 text-xs">
-                    {askInstead[step.id]}
+                    {askInstead[step.id] ?? step.ask}
                   </p>
                 ) : (
                   <div className="flex flex-wrap gap-2">
@@ -151,7 +158,20 @@ export function Guide({
                         {step.also.label}
                       </StepLink>
                     ) : null}
-                    <StepLink href={step.href}>Go there</StepLink>
+                    {'start' in step.button ? (
+                      <EditForm action={startObligationsCheckAction}>
+                        <button
+                          type="submit"
+                          className={BUTTON}
+                        >
+                          {step.button.label}
+                        </button>
+                      </EditForm>
+                    ) : (
+                      <StepLink href={step.button.href}>
+                        {step.button.label}
+                      </StepLink>
+                    )}
                   </div>
                 )}
               </div>
@@ -196,11 +216,14 @@ export function Guide({
   );
 }
 
+const BUTTON =
+  'inline-block rounded border border-line bg-surface px-3 py-1.5 text-xs font-medium hover:bg-ground focus-visible:outline-2 focus-visible:outline-brand';
+
 function StepLink({ href, children }: { href: string; children: string }) {
   return (
     <Link
       href={href}
-      className="inline-block rounded border border-line bg-surface px-3 py-1.5 text-xs font-medium hover:bg-ground focus-visible:outline-2 focus-visible:outline-brand"
+      className={BUTTON}
     >
       {children}
     </Link>
