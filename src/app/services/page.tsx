@@ -2,9 +2,11 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 
+import { AdvisoryTime } from '@/components/site/AdvisoryTime';
 import { CheckList } from '@/components/site/CheckList';
 import { PageTag } from '@/components/site/PageTag';
 import { headerAction, PublicHeader } from '@/components/site/PublicHeader';
+import { ADVISORY_SECTION_ID, advisoryOffer } from '@/lib/advisory';
 import { HOSTED, waivernHosted } from '@/lib/hosting';
 import {
   PRODUCT_NAME,
@@ -134,6 +136,7 @@ function ContactButtons({ tone }: { tone: 'light' | 'dark' }) {
 
 export default function Services() {
   if (!waivernHosted()) notFound();
+  const offer = advisoryOffer();
 
   return (
     <div>
@@ -187,6 +190,14 @@ export default function Services() {
                   items={s.points}
                   className="space-y-2 text-sm text-ink-soft"
                 />
+                {offer && s.id === 'advisory' ? (
+                  <a
+                    href={`#${ADVISORY_SECTION_ID}`}
+                    className="inline-block text-sm font-semibold text-brand underline underline-offset-4 hover:no-underline"
+                  >
+                    Prices for advisory time <span aria-hidden>↓</span>
+                  </a>
+                ) : null}
               </li>
             ))}
             <li className="flex flex-col justify-between gap-4 rounded-lg border border-dashed border-brand/40 bg-brand/5 p-6">
@@ -210,6 +221,8 @@ export default function Services() {
             </li>
           </ul>
         </section>
+
+        {offer ? <AdvisoryTime offer={offer} /> : null}
 
         <section
           aria-labelledby="always-free"

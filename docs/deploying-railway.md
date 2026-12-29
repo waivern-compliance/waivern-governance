@@ -195,6 +195,7 @@ Then:
 | `AUTH_GOOGLE_ID` / `AUTH_GOOGLE_SECRET` | from step 4 |
 | `PLATFORM_ADMINS` | optional: Waivern operators' emails, comma-separated |
 | `WAIVERN_HOSTED` | `true` on Waivern's own hosted service only; see below |
+| `ADVISORY_BLOCK_URL` / `ADVISORY_HOUR_URL` / `ADVISORY_TERMS_URL` | optional, Waivern's own hosted service only: advisory time on sale; see below |
 | `RESEND_API_KEY` / `EMAIL_FROM` | optional: the Resend account and sender for any email; see below |
 | `NOTIFICATION_EMAILS` | optional, `true` to send alert and action emails to people who opt in; on Waivern's hosted service, only for legal entities switched on at `/platform`; see below |
 | `CLAMAV_HOST` / `CLAMAV_PORT` | optional: virus scanning of uploads; see *Virus scanning* below |
@@ -223,6 +224,13 @@ the public `/security` page. They describe Waivern's promises (the provider, the
 region, daily backups) and the figures live in `src/lib/hosting.ts`; keep them in
 step with this deployment. Anybody else running the code leaves it unset, and the
 page then describes only the protections built into the software.
+
+**Advisory time.** With `WAIVERN_HOSTED=true`, setting `ADVISORY_BLOCK_URL` and
+`ADVISORY_HOUR_URL` (Stripe payment links) and `ADVISORY_TERMS_URL` (the terms
+buyers accept) puts advisory time on sale on `/services`, with a link from the
+help page. Unset any one and it is off sale. Payment, VAT and booking all happen
+outside the application, which records nothing about a purchase. The prices shown
+are in `src/lib/advisory.ts`; change them and the payment links together.
 
 **Emails to Waivern's operators.** With `WAIVERN_HOSTED=true`, `RESEND_API_KEY`
 (an API key with sending access, from Resend → API Keys) and `EMAIL_FROM` (an

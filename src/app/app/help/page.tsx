@@ -3,6 +3,7 @@ import Link from 'next/link';
 
 import { Chat } from '@/components/assistant/Chat';
 import { HelpSearch } from '@/components/help/HelpSearch';
+import { ADVISORY_SECTION_ID, advisoryOffer } from '@/lib/advisory';
 import { HELP_GROUPS, HELP_TOPICS } from '@/lib/help/topics';
 import { getActiveSession } from '@/lib/session';
 import { TOUR_START_HREF } from '@/lib/tour/steps';
@@ -51,6 +52,19 @@ export default async function HelpPage() {
             of how the tool is meant to be used.
           </span>
         </p>
+        {advisoryOffer() ? (
+          <p className="text-sm">
+            <Link
+              href={`/services#${ADVISORY_SECTION_ID}`}
+              className="text-brand underline underline-offset-2 hover:opacity-80"
+            >
+              Book paid time with an expert
+            </Link>{' '}
+            <span className="text-ink-soft">
+              if you would rather work through it with a person.
+            </span>
+          </p>
+        ) : null}
       </header>
 
       <HelpSearch autoFocus />
