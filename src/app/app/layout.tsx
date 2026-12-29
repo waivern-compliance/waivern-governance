@@ -4,6 +4,7 @@ import { FeedbackButton } from '@/components/FeedbackButton';
 import { HomeLink } from '@/components/HomeLink';
 import { TrialBanner } from '@/components/trial/TrialBanner';
 import { Wordmark } from '@/components/Wordmark';
+import { ADVISORY_HREF, advisoryOffer } from '@/lib/advisory';
 import { isPlatformAdmin } from '@/lib/platform';
 import { can } from '@/lib/rbac';
 import { getActiveSession } from '@/lib/session';
@@ -113,6 +114,16 @@ export default async function AppLayout({
                 className="rounded border border-white/25 px-2.5 py-1 text-xs text-white hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
               >
                 Profile
+              </Link>
+            ) : null}
+            {/* For the people who run the programme, who are the ones who can
+                decide to buy it, and only where it is on sale. */}
+            {mayAdminister && advisoryOffer() ? (
+              <Link
+                href={ADVISORY_HREF}
+                className="rounded border border-white/25 px-2.5 py-1 text-xs text-white hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+              >
+                Expert advice
               </Link>
             ) : null}
             <Link

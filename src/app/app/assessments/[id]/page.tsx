@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 
+import { AdvicePrompt } from '@/components/advice/AdvicePrompt';
 import { AssessmentForm } from '@/components/AssessmentForm';
 import { Chat } from '@/components/assistant/Chat';
 import { Discussion } from '@/components/Discussion';
@@ -11,6 +12,7 @@ import { NotPermitted } from '@/components/NotPermitted';
 import { RaiseRiskForm } from '@/components/RaiseRiskForm';
 import { RiskTierBadge } from '@/components/RiskTierBadge';
 import { TrialNotice } from '@/components/trial/TrialNotice';
+import { isImpactAssessment } from '@/lib/advisory';
 import { categoryLabel } from '@/lib/ai-frameworks';
 import { legalRefMap } from '@/lib/legal-refs';
 import {
@@ -192,6 +194,12 @@ export default async function AssessmentPage({
         />
       ) : (
         <>
+          {editable && maySubmit && isImpactAssessment(loaded.templateKind) ? (
+            <AdvicePrompt
+              about="impactAssessment"
+              active={active}
+            />
+          ) : null}
           <AssessmentForm
             definition={definition}
             initialAnswers={answers}

@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import { and, asc, eq, inArray } from 'drizzle-orm';
 
+import { AdvicePrompt } from '@/components/advice/AdvicePrompt';
 import { RequestClock } from '@/components/dsr/RequestClock';
 import { EditForm } from '@/components/EditForm';
 import { ConfirmImported } from '@/components/imports/ConfirmImported';
@@ -445,6 +446,14 @@ export default async function RequestPage({
         decisions={decisions}
       />
 
+      {open &&
+      request.rights.includes('access') &&
+      request.controllerRole !== 'processor' ? (
+        <AdvicePrompt
+          about="accessRequest"
+          active={active}
+        />
+      ) : null}
       {request.rights.includes('access') ? (
         <section className="space-y-1 rounded border border-line bg-surface p-5">
           <h2 className="text-sm font-semibold">Records and redaction</h2>

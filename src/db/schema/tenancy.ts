@@ -425,7 +425,15 @@ export const users = pgTable('app_user', {
    * answer, so it is still offered.
    */
   tourOutcome: tourOutcome('tour_outcome'),
-  tourOutcomeAt: timestamp('tour_outcome_at', { withTimezone: true })
+  tourOutcomeAt: timestamp('tour_outcome_at', { withTimezone: true }),
+  /**
+   * When this person asked not to be shown offers of paid advice beside their
+   * work. Per person, like the tour: they turned the offer down, not one
+   * organisation's copy of it. Null means they are still shown.
+   */
+  advicePromptsHiddenAt: timestamp('advice_prompts_hidden_at', {
+    withTimezone: true
+  })
 });
 
 /**

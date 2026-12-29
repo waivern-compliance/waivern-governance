@@ -33,6 +33,27 @@ export const ADVISORY_TERMS_PATH = '/legal/expert-time';
 /** The section of `/services` that sells it. */
 export const ADVISORY_SECTION_ID = 'book-time';
 
+/** Where every offer of it inside the application leads. */
+export const ADVISORY_HREF = `/services#${ADVISORY_SECTION_ID}`;
+
+/**
+ * What is said beside each kind of work. Fixed wording that says it is paid,
+ * and claims nothing about the work or the deadline it is under.
+ */
+export const ADVICE_PROMPTS = {
+  impactAssessment:
+    'Want a second pair of eyes on this? Work through it with a Waivern expert, as a paid session.',
+  accessRequest:
+    'Not sure what to withhold? Talk it through with a Waivern expert, as a paid session.'
+} as const;
+
+/** Data protection and transfer assessments: what the experts on sale advise on. */
+const IMPACT_ASSESSMENT_KINDS: readonly string[] = ['dpia', 'tra', 'tia'];
+
+export function isImpactAssessment(templateKind: string): boolean {
+  return IMPACT_ASSESSMENT_KINDS.includes(templateKind);
+}
+
 export type AdvisoryOffer = {
   blockUrl: string;
   hourUrl: string;
