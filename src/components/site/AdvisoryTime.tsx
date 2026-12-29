@@ -5,7 +5,6 @@ import {
   BLOCK_HOURS,
   BLOCK_HOURS_CHARGED,
   EXPIRY_MONTHS,
-  REFUND_DAYS,
   type AdvisoryOffer
 } from '@/lib/advisory';
 
@@ -123,10 +122,9 @@ export function AdvisoryTime({ offer }: { offer: AdvisoryOffer }) {
           in US dollars. For businesses and other organisations only.
         </p>
         <p className="text-sm text-ink-soft">
-          Use your time within {EXPIRY_MONTHS} months of buying it. If you have
-          not used any, you can have a full refund within {REFUND_DAYS} days of
-          buying. Otherwise we refund what is left after charging the hours you
-          used at the one-hour price.{' '}
+          Use your time within {EXPIRY_MONTHS} months of buying it. You can ask
+          for a refund at any time before then: we charge the hours you have
+          used at the one-hour price and refund the rest.{' '}
           <a
             href={offer.termsUrl}
             target="_blank"

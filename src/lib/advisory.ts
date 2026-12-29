@@ -14,8 +14,6 @@ export const BLOCK_HOURS = 6;
 export const BLOCK_HOURS_CHARGED = 5;
 /** How long bought time can be used for. */
 export const EXPIRY_MONTHS = 12;
-/** How long an untouched purchase can be refunded in full. */
-export const REFUND_DAYS = 14;
 
 /**
  * Set by hand rather than converted, so a price does not move between
