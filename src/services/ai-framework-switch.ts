@@ -9,6 +9,7 @@ import {
   type AiFrameworkId
 } from '@/lib/ai-frameworks';
 import { refileCategory } from '@/lib/ai-frameworks/crosswalk';
+import type { NistEdition } from '@/lib/ai-frameworks/nist-editions';
 import { appendAuditEvent } from '@/lib/audit';
 import { APPETITE_LEVELS, type AppetiteLevel } from '@/lib/risk/appetite';
 import { tierRank, type RiskTier } from '@/lib/risk/scale';
@@ -46,6 +47,8 @@ export class FrameworkSwitchRefused extends Error {}
 export type FrameworkSwitchPreview = {
   from: AiFrameworkId;
   to: AiFrameworkId;
+  /** Why the move cannot be made yet, or null where it can. */
+  refusal: string | null;
   /** Shipped templates the organisation will be given. */
   templatesToInstall: string[];
   /** Risks that will move category, open or closed. */
@@ -174,18 +177,32 @@ async function compute(
   return { from, to, templatesToInstall, refiled, appetite, withoutAppetite };
 }
 
+/**
+ * The SI RMF 2.0 draft belongs to NIST's framework, and fewer people may
+ * switch it off than may move framework. So a move waits for one of them
+ * rather than switching it off for them.
+ */
+function refusalOf(nistEdition: NistEdition, to: AiFrameworkId) {
+  return nistEdition === 'si_rmf_2_0_draft' && to !== 'nist_ai_rmf'
+    ? 'The SI RMF 2.0 draft features are on, and they need NIST AI RMF. An owner or an AI governance lead has to switch them off before the organisation can move.'
+    : null;
+}
+
 async function currentFramework(
   tx: Tx | Db,
   organisationId: string,
   lock: boolean
 ) {
   const query = tx
-    .select({ aiFramework: organisations.aiFramework })
+    .select({
+      aiFramework: organisations.aiFramework,
+      nistEdition: organisations.nistEdition
+    })
     .from(organisations)
     .where(eq(organisations.id, organisationId));
   const [org] = lock ? await query.for('update') : await query;
   if (!org) throw new FrameworkSwitchRefused('No such organisation');
-  return org.aiFramework;
+  return org;
 }
 
 /** What moving to `to` would change, without changing it. */
@@ -195,7 +212,11 @@ export async function previewAiFrameworkSwitch(
 ): Promise<FrameworkSwitchPreview> {
   if (!isAiFramework(to)) throw new FrameworkSwitchRefused('No such framework');
   return withOrganisation(organisationId, async () => {
-    const from = await currentFramework(db, organisationId, false);
+    const { aiFramework: from, nistEdition } = await currentFramework(
+      db,
+      organisationId,
+      false
+    );
     const { refiled, appetite, ...rest } = await compute(
       db,
       organisationId,
@@ -204,6 +225,7 @@ export async function previewAiFrameworkSwitch(
     );
     return {
       ...rest,
+      refusal: refusalOf(nistEdition, to),
       refiled: refiled.map((r) => ({
         riskId: r.riskId,
         reference: r.reference,
@@ -237,11 +259,17 @@ export async function switchAiFramework(input: {
   const outcome = await withOrganisation(input.organisationId, () =>
     db.transaction(async (tx) => {
       // Locked, so two people switching at once cannot each re-file the register.
-      const from = await currentFramework(tx, input.organisationId, true);
+      const { aiFramework: from, nistEdition } = await currentFramework(
+        tx,
+        input.organisationId,
+        true
+      );
       if (from === to)
         throw new FrameworkSwitchRefused(
           `This organisation already follows ${AI_FRAMEWORKS[to].label}.`
         );
+      const refusal = refusalOf(nistEdition, to);
+      if (refusal) throw new FrameworkSwitchRefused(refusal);
       const plan = await compute(tx, input.organisationId, from, to);
 
       await tx

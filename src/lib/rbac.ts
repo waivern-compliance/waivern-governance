@@ -452,6 +452,19 @@ export function mayChooseAiFramework(grants: readonly Grant[]): boolean {
 }
 
 /**
+ * May this person switch the features of NIST's SI RMF 2.0 draft on or off?
+ *
+ * Narrower than choosing the framework: an owner or an AI governance lead
+ * across the whole organisation, not a privacy administrator. Working to a
+ * text NIST may still change is a decision for whoever answers for AI.
+ */
+export function mayChooseNistEdition(grants: readonly Grant[]): boolean {
+  return mayChooseAiFramework(
+    grants.filter((g) => g.role === 'owner' || g.role === 'ai_governance_lead')
+  );
+}
+
+/**
  * Whether these grants may publish or withdraw a freedom of information web
  * form: as for data protection forms, somebody who handles the requests and
  * configures the whole organisation.

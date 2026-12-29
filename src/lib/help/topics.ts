@@ -3643,6 +3643,12 @@ export const HELP_TOPICS: HelpTopic[] = [
         ]
       },
       {
+        heading: 'SI RMF 2.0 features (draft)',
+        body: [
+          "An organisation following NIST AI RMF can also opt in to what NIST's draft successor adds. It is off unless an owner or an AI governance lead switches it on. See the SI RMF 2.0 draft help for what it changes."
+        ]
+      },
+      {
         heading: 'Competence level',
         body: [
           'Below the framework, the same page sets how much of it the organisation runs: Starter, Basic GRC competence or GRC Professional. See the competence level help for what each asks and claims.'
@@ -3678,11 +3684,13 @@ export const HELP_TOPICS: HelpTopic[] = [
       {
         heading: 'Moving back',
         body: [
-          'Nothing is deleted, so switching back is the same operation the other way: risks are re-filed again, and appetite statements already signed off for the old categories still stand.'
+          'Nothing is deleted, so switching back is the same operation the other way: risks are re-filed again, and appetite statements already signed off for the old categories still stand.',
+          'While the SI RMF 2.0 draft features are on, the organisation cannot move to the UK framework. An owner or an AI governance lead switches them off first.'
         ]
       }
     ],
     related: [
+      'si-rmf-draft',
       'ai-competence-level',
       'risk-appetite',
       'risks',
@@ -3690,6 +3698,67 @@ export const HELP_TOPICS: HelpTopic[] = [
       'approval-workflows',
       'ai-profile'
     ]
+  },
+  {
+    id: 'si-rmf-draft',
+    title: 'SI RMF 2.0 features (draft)',
+    summary:
+      "Opting in to what NIST's draft successor to AI RMF 1.0 adds, and what happens to the profile, risks and appetite.",
+    path: '/app/admin/ai-framework#edition',
+    keywords: [
+      'si rmf',
+      'si rmf 2.0',
+      'nist',
+      'draft',
+      'sp 2400-101',
+      'accuracy',
+      'systematic error',
+      'bias',
+      'edition',
+      'opt in'
+    ],
+    sections: [
+      {
+        heading: 'What it is',
+        body: [
+          "On 9 December 2026 NIST published an Initial Public Draft of SI RMF 2.0 (NIST SP 2400-101 ipd), to follow AI RMF 1.0. It is open for comment until 8 February 2027 and may change. AI RMF 1.0 remains NIST's current version, and NIST does not endorse Govern.",
+          'The draft says SI where 1.0 says AI. It means the same systems, so Govern goes on saying AI, and shows SI only in the name of the framework and in words quoted from NIST.'
+        ]
+      },
+      {
+        heading: 'Switching it on and off',
+        body: [
+          'On the AI governance framework settings page, for an organisation following NIST AI RMF. The page shows what would change before anything does.',
+          'An owner or an AI governance lead, holding the role across the whole organisation, can switch it. A privacy administrator can choose the framework but not this.',
+          'It only adds. No question, risk category, treatment or recorded status is removed. Switching it off puts the AI RMF 1.0 profile back exactly as it was, and keeps what was recorded under the draft in case it is switched on again.'
+        ]
+      },
+      {
+        heading: 'The profile',
+        body: [
+          "The draft keeps the same 72 subcategories and changes what 48 of them ask. The profile shows the draft's title and wording, and for those 48 what is new and what is no longer asked. That comparison is Waivern's reading; NIST has not published one.",
+          'A status from 1.0 stands where the subcategory means the same. Where it does not, it is shown to confirm and does not count until somebody judges it against the new wording: press Still achieved, or choose where it stands now. To confirm from AI RMF 1.0 lists them. Targets carry over.',
+          'The 1.0 profile stays one click away to read, but cannot be changed while the draft is on. The spreadsheet is of the profile on screen, and one of the draft says so in its name and in every row. The Integration API always gives AI RMF 1.0.',
+          'At Starter and Basic GRC competence the same subcategories are in scope, but more are claimed only partly, because the draft asks for more: 17 of 27 at Starter and 5 of 42 at Basic.'
+        ]
+      },
+      {
+        heading: 'Accuracy as a risk category',
+        body: [
+          'The draft adds an eighth characteristic of trustworthy systems. Risks can be filed under Accurate, with systematic error managed, with its own appetite and treatments: outputs that are consistently wrong in one direction, for example. Unfair outcomes for people still belong under Fair, with harmful bias managed.',
+          'No risk moves. If an appetite is approved for Valid and reliable, the same one is proposed for accuracy, for an approver to decide. If they reject it, it is not proposed again unless a new one is approved for Valid and reliable.',
+          'After switching off, risks filed there stay there and are still judged against its appetite, but new ones cannot be. An appetite in force there can still be replaced when its review falls due, and one waiting for sign-off can still be decided. If the organisation later moves to the UK framework, they are re-filed under technical robustness.'
+        ]
+      },
+      {
+        heading: 'What the draft no longer covers',
+        body: [
+          'Harmful bias, including the bias of institutions and people; equity, inclusion and demographic diversity; affected communities as a group of their own; environmental impact; and weighing alternatives that do not use AI.',
+          'Govern still asks about these with the draft on. UK law may still require them: the Equality Act 2010 and, for public bodies, the equality duty apply whichever framework is followed.'
+        ]
+      }
+    ],
+    related: ['ai-framework', 'ai-profile', 'risk-appetite', 'risks']
   },
   {
     id: 'ai-competence-level',
@@ -3826,11 +3895,18 @@ export const HELP_TOPICS: HelpTopic[] = [
         heading: 'Who sets it, and who sees it',
         body: [
           'AI governance, the AI governance lead, privacy administrators and owners, holding their role across the whole organisation, set statuses and notes. Every change is in the audit log. Anyone who can read records can see the profile and download it as a spreadsheet.',
-          'The profile is there whichever framework the organisation follows, so an organisation on the UK framework can still show where it stands against NIST.'
+          'The profile is there whichever framework the organisation follows, so an organisation on the UK framework can still show where it stands against NIST.',
+          'An organisation that opts in to the SI RMF 2.0 draft sees a second profile against that text, kept apart from this one.'
         ]
       }
     ],
-    related: ['ai-framework', 'ai-competence-level', 'ai-register', 'exports']
+    related: [
+      'ai-framework',
+      'si-rmf-draft',
+      'ai-competence-level',
+      'ai-register',
+      'exports'
+    ]
   },
   {
     id: 'cyber-essentials',
@@ -4011,6 +4087,7 @@ export const HELP_GROUPS: Array<{ heading: string; ids: string[] }> = [
       'templates',
       'approval-workflows',
       'ai-framework',
+      'si-rmf-draft',
       'ai-competence-level',
       'integrations',
       'imports',

@@ -5269,6 +5269,13 @@ const NOT_TENANT_SCOPED: Record<string, string> = {
   'template-relevance.hiddenTemplates':
     "reads the caller's own organisation's library, every query filtered by it",
   'ai-framework.aiFrameworkPackOf': "reads the caller's own organisation",
+  'ai-framework.nistEditionOf': "reads the caller's own organisation",
+  'ai-profile.standingsOf':
+    "called inside a caller's withOrganisation, and filters by that organisation",
+  'risk-policy.insertProposal':
+    "called inside a caller's transaction, with that caller's organisation",
+  'nist-edition.previewNistEdition': "reads the caller's own organisation",
+  'nist-edition.setNistEdition': "acts on the caller's own organisation",
   'ai-lifecycle.icoConsultationOutstanding':
     'called from gateContext after it loads the system within the organisation',
   'assessments.assessmentHistory':

@@ -237,6 +237,49 @@ async function tellOwnersNowOutside(
   }
 }
 
+/** Records a proposal and asks an approver for it, inside the caller's transaction and organisation. */
+export async function insertProposal(
+  tx: Tx,
+  input: {
+    organisationId: string;
+    scope: AppetiteScope;
+    level: AppetiteLevel;
+    toleratedTier: RiskTier;
+    statement: string;
+    actor: Actor;
+    metadata?: Record<string, unknown>;
+  }
+) {
+  const [row] = await tx
+    .insert(riskAppetites)
+    .values({
+      organisationId: input.organisationId,
+      category: input.scope,
+      level: input.level,
+      toleratedTier: input.toleratedTier,
+      statement: input.statement,
+      proposedByUserId: input.actor.actorUserId ?? null,
+      proposedByLabel: input.actor.actorLabel
+    })
+    .returning();
+
+  await appendAuditEvent(tx, {
+    ...input.actor,
+    organisationId: input.organisationId,
+    action: 'risk_appetite.proposed',
+    subjectType: 'risk_appetite',
+    subjectId: row.id,
+    after: {
+      category: row.category,
+      level: row.level,
+      toleratedTier: row.toleratedTier
+    },
+    metadata: input.metadata
+  });
+  await askForSignOff(tx, row, input.actor);
+  return row;
+}
+
 /**
  * Write down an appetite for one category, or the default.
  *
@@ -252,8 +295,13 @@ export async function proposeAppetite(input: {
   actor: Actor;
 }) {
   return withOrganisation(input.organisationId, async () => {
-    if (!isScope(input.scope, await aiFrameworkPackOf(input.organisationId)))
-      throw new AppetiteRefused('Unknown category');
+    // A statement in force is still judged against and falls due for review
+    // after its category stops being offered, so it can still be replaced.
+    if (
+      !isScope(input.scope, await aiFrameworkPackOf(input.organisationId)) &&
+      !(await appetiteInForce(input.organisationId))[input.scope]
+    )
+      throw new AppetiteRefused('Choose a category.');
     if (!APPETITE_LEVELS.includes(input.level))
       throw new AppetiteRefused('Unknown appetite level');
     if (!TIER_ORDER.includes(input.toleratedTier))
@@ -282,33 +330,7 @@ export async function proposeAppetite(input: {
         );
       }
 
-      const [row] = await tx
-        .insert(riskAppetites)
-        .values({
-          organisationId: input.organisationId,
-          category: input.scope,
-          level: input.level,
-          toleratedTier: input.toleratedTier,
-          statement,
-          proposedByUserId: input.actor.actorUserId ?? null,
-          proposedByLabel: input.actor.actorLabel
-        })
-        .returning();
-
-      await appendAuditEvent(tx, {
-        ...input.actor,
-        organisationId: input.organisationId,
-        action: 'risk_appetite.proposed',
-        subjectType: 'risk_appetite',
-        subjectId: row.id,
-        after: {
-          category: row.category,
-          level: row.level,
-          toleratedTier: row.toleratedTier
-        }
-      });
-      await askForSignOff(tx, row, input.actor);
-      return row;
+      return insertProposal(tx, { ...input, statement });
     });
   });
 }

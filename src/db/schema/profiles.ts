@@ -29,6 +29,12 @@ export const frameworkProfileItems = pgTable(
     framework: text('framework').notNull(),
     /** The outcome as the framework writes it: "MEASURE 2.11". */
     code: text('code').notNull(),
+    /**
+     * Which published text a status was judged against, where the framework
+     * has drafts: `ipd-2026-12`. Null for AI RMF 1.0, which has one text, and
+     * for a draft's row that holds only a target, its status still 1.0's.
+     */
+    edition: text('edition'),
     /** Where the organisation is now. Null until somebody says. */
     currentStatus: profileStatus('current_status'),
     /** Where it means to be. Null until somebody decides. */

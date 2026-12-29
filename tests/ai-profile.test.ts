@@ -96,6 +96,7 @@ describe('the profile', () => {
     const { org } = await organisation();
     await setProfileItem({
       organisationId: org.id,
+      edition: 'ai_rmf_1_0',
       code: 'MEASURE 2.11',
       current: 'partial',
       target: 'achieved',
@@ -104,6 +105,7 @@ describe('the profile', () => {
     });
     const again = await setProfileItem({
       organisationId: org.id,
+      edition: 'ai_rmf_1_0',
       code: 'MEASURE 2.11',
       current: 'partial',
       target: 'achieved',
@@ -113,6 +115,7 @@ describe('the profile', () => {
     assert.equal(again.changed, false);
     await setProfileItem({
       organisationId: org.id,
+      edition: 'ai_rmf_1_0',
       code: 'MEASURE 2.11',
       current: 'achieved',
       target: 'achieved',
@@ -145,6 +148,7 @@ describe('the profile', () => {
     await assert.rejects(
       setProfileItem({
         organisationId: org.id,
+        edition: 'ai_rmf_1_0',
         code: 'MEASURE 9.9',
         current: 'partial',
         target: null,
@@ -155,6 +159,7 @@ describe('the profile', () => {
     await assert.rejects(
       setProfileItem({
         organisationId: org.id,
+        edition: 'ai_rmf_1_0',
         code: 'GOVERN 1.1',
         current: 'mostly',
         target: null,
@@ -196,6 +201,7 @@ describe('the profile', () => {
     const { org } = await organisation();
     await setProfileItem({
       organisationId: org.id,
+      edition: 'ai_rmf_1_0',
       code: 'GOVERN 2.2',
       current: 'not_started',
       target: 'achieved',

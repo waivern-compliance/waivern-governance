@@ -283,6 +283,17 @@ export const riskScale = pgEnum('risk_scale', ['4x4', '5x5']);
 export const aiFramework = pgEnum('ai_framework', ['uk_dsit', 'nist_ai_rmf']);
 
 /**
+ * Which edition of NIST's framework an organisation following NIST works to:
+ * AI RMF 1.0, or the draft of its successor for those that opt in to it. An
+ * enum, so the final SI RMF 2.0 becomes one more value. See
+ * `lib/ai-frameworks/nist-editions`.
+ */
+export const nistEdition = pgEnum('nist_edition', [
+  'ai_rmf_1_0',
+  'si_rmf_2_0_draft'
+]);
+
+/**
  * How much AI governance an organisation is set up to run: Starter, Basic GRC
  * competence or GRC Professional. Decides what Govern asks of it and what it
  * claims for it, beside the framework. See `lib/ai-frameworks/levels`.

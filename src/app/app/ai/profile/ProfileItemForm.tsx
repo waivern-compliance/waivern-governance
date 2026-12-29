@@ -1,5 +1,6 @@
 'use client';
 
+import type { NistEdition } from '@/lib/ai-frameworks/nist-editions';
 import {
   PROFILE_STATUS_LABEL,
   PROFILE_STATUSES,
@@ -17,18 +18,24 @@ const label =
 
 /** Where the organisation stands on one subcategory, and where it means to be. */
 export function ProfileItemForm({
+  edition,
   code,
   current,
   target,
-  notes
+  notes,
+  toConfirm
 }: {
+  /** The edition on screen, so a status is never saved against another text. */
+  edition: NistEdition;
   code: string;
   current: ProfileStatus | null;
   target: ProfileStatus | null;
   notes: string | null;
+  /** The status under 1.0 that waits to be judged against the draft's wording. */
+  toConfirm: ProfileStatus | null;
 }) {
   const save = useRefusableAction<ProfileResult>(
-    setProfileItemAction.bind(null, code),
+    setProfileItemAction.bind(null, edition, code),
     { resetOnSuccess: false }
   );
   return (
@@ -95,6 +102,20 @@ export function ProfileItemForm({
         >
           {save.pending ? 'Saving…' : 'Save'}
         </button>
+        {/* In this form, so confirming keeps a note or target just typed. After
+            Save, so Enter in a field saves rather than confirms. */}
+        {toConfirm ? (
+          <button
+            type="submit"
+            name="current"
+            value={toConfirm}
+            disabled={save.pending}
+            aria-label={`Confirm ${code} as ${PROFILE_STATUS_LABEL[toConfirm]}`}
+            className="rounded border border-amber-700 bg-surface px-3 py-1.5 text-xs hover:border-brand disabled:opacity-50"
+          >
+            Still {PROFILE_STATUS_LABEL[toConfirm].toLowerCase()}
+          </button>
+        ) : null}
       </form>
       {save.result ? (
         <p
